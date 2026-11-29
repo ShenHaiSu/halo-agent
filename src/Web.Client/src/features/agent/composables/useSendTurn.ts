@@ -18,7 +18,11 @@ export function useSendTurn(c: ComposerApi) {
   const stream = useAgentStream();
   const cards = useAgentCards();
   const telemetry = useAgentTelemetry();
-  const canSend = computed(() => !!(workspaceStore.activeSessionId || workspaceStore.activeSession?.id) && !(workspaceStore as unknown as { isHistoryReadonly?: boolean }).isHistoryReadonly);
+  const canSend = computed(
+    () =>
+      !!(workspaceStore.activeSessionId || workspaceStore.activeSession?.id) &&
+      !(workspaceStore as unknown as { isHistoryReadonly?: boolean }).isHistoryReadonly
+  );
   const subWaiting = computed(() => cards.subAgents?.waiting === true);
   const subDone = computed(() => cards.subAgents?.done ?? 0);
   const subTotal = computed(() => cards.subAgents?.total ?? 0);
@@ -92,36 +96,44 @@ export function useSendTurn(c: ComposerApi) {
     if (hasInvalid && attachments.length === 0 && text.trim()) message.warning('不可用的图片已跳过，仅发送文字');
     if (attachments.length > 0 && !c.supportsVision.value) {
       try {
-        if (window.localStorage.getItem('halo-skip-novision-warn') !== '1') {
-          const confirmed = await new Promise<boolean>((resolve) => {
+        const skipKey = 'halo-skip-novision-warn';
+        const alreadySkipped = window.localStorage.getItem(skipKey) === '1';
+        if (!alreadySkipped) {
+          const confirmed = await new Promise<'strip' | 'cancel' | null>((resolve) => {
             dialog.warning({
               title: '当前模型不支持看图',
               content: '发送时将自动忽略图片（文字仍发送），是否继续？',
-              positiveText: '仍发送',
+              positiveText: '剥离图片后发送',
               negativeText: '取消',
               onPositiveClick: () => {
                 try {
-                  window.localStorage.setItem('halo-skip-novision-warn', '1');
+                  window.localStorage.setItem(skipKey, '1');
                 } catch {
                   /* ignore */
                 }
-                resolve(true);
+                resolve('strip');
                 return true;
               },
               onNegativeClick: () => {
-                resolve(false);
+                resolve('cancel');
                 return true;
               },
               onClose: () => {
-                resolve(false);
+                resolve(null);
                 return true;
               },
             });
           });
-          if (!confirmed) return;
+          if (confirmed === 'cancel' || confirmed === null) return;
+          // confirmed === 'strip'：剥离图片后发送（并记住「不再提示」，下次直接剥离发送）
         }
+        // 「不再提示」已开启，或用户选「剥离图片后发送」：去图并仅发文字
+        for (const a of attachments) {
+          text = text.split(`[image:${a.attId}]`).join('');
+        }
+        attachments = [];
       } catch {
-        /* 确认框异常则继续发送 */
+        /* 确认框异常则保留原图继续发送（由后端剥离/拒绝） */
       }
     }
     if (await turn.sendPrompt(text, attachments)) c.clearDraft();
