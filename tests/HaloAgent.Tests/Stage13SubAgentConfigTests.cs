@@ -95,29 +95,55 @@ public sealed class Stage13SubAgentConfigTests : IDisposable
         }
     }
 
-    [Fact(DisplayName = "S13: subMaxIterations 越界拒绝且 field 正确")]
+    [Fact(DisplayName = "S13: subMaxIterations 下限拒绝且 field 正确；上限不再拒绝")]
     public void SubValidation_IterationsRejected()
     {
-        foreach (int bad in new[] { 0, 101 })
-        {
-            var ex = Assert.Throws<AgentConfigValidationException>(
-                () =>
-                    _agentService.SaveAgentConfig(
-                        new AgentConfigDocument
-                        {
-                            ExecDefaultTimeoutMs = 30000,
-                            ExecMaxTimeoutMs = 300000,
-                            MaxIterations = 25,
-                            SubAgentEnabled = true,
-                            SubMaxParallel = 3,
-                            SubMaxIterations = bad,
-                            SubAllowExecCommand = true,
-                            SubAllowFileWrite = true,
-                        }
-                    )
-            );
-            Assert.Equal("subMaxIterations", ex.Field);
-        }
+        // 下限：0 仍被拒绝
+        var ex0 = Assert.Throws<AgentConfigValidationException>(
+            () =>
+                _agentService.SaveAgentConfig(
+                    new AgentConfigDocument
+                    {
+                        ExecDefaultTimeoutMs = 30000,
+                        ExecMaxTimeoutMs = 300000,
+                        MaxIterations = 25,
+                        SubAgentEnabled = true,
+                        SubMaxParallel = 3,
+                        SubMaxIterations = 0,
+                        SubAllowExecCommand = true,
+                        SubAllowFileWrite = true,
+                    }
+                )
+        );
+        Assert.Equal("subMaxIterations", ex0.Field);
+
+        // 上限已取消：101、9999 均应通过，不抛异常
+        _agentService.SaveAgentConfig(
+            new AgentConfigDocument
+            {
+                ExecDefaultTimeoutMs = 30000,
+                ExecMaxTimeoutMs = 300000,
+                MaxIterations = 25,
+                SubAgentEnabled = true,
+                SubMaxParallel = 3,
+                SubMaxIterations = 101,
+                SubAllowExecCommand = true,
+                SubAllowFileWrite = true,
+            }
+        );
+        _agentService.SaveAgentConfig(
+            new AgentConfigDocument
+            {
+                ExecDefaultTimeoutMs = 30000,
+                ExecMaxTimeoutMs = 300000,
+                MaxIterations = 25,
+                SubAgentEnabled = true,
+                SubMaxParallel = 3,
+                SubMaxIterations = 9999,
+                SubAllowExecCommand = true,
+                SubAllowFileWrite = true,
+            }
+        );
     }
 
     [Fact(DisplayName = "S13: subAllowAskUser=true 保存后读回 false")]

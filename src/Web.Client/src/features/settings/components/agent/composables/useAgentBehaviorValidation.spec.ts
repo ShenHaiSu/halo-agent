@@ -64,7 +64,6 @@ describe('validateAgentBehavior 非法边界', () => {
     ['子代理并发为 0', createConfig({ subMaxParallel: 0 }), 'subMaxParallel', 'subagents'],
     ['子代理并发超过最大值', createConfig({ subMaxParallel: 9 }), 'subMaxParallel', 'subagents'],
     ['子代理轮次为 0', createConfig({ subMaxIterations: 0 }), 'subMaxIterations', 'subagents'],
-    ['子代理轮次超过最大值', createConfig({ subMaxIterations: 101 }), 'subMaxIterations', 'subagents'],
   ])('%s非法并映射到正确卡片', (_label, config, key, card) => {
     const issues = validateAgentBehavior(config);
 
@@ -93,9 +92,8 @@ describe('validateAgentBehavior 错误顺序', () => {
       'maxIterations',
       'turnTimeoutMs',
       'subMaxParallel',
-      'subMaxIterations',
     ]);
-    expect(issues.map((issue) => issue.card)).toEqual(['timeout', 'timeout', 'iterations', 'iterations', 'subagents', 'subagents']);
+    expect(issues.map((issue) => issue.card)).toEqual(['timeout', 'timeout', 'iterations', 'iterations', 'subagents']);
   });
 
   it('跨字段错误在单项范围错误之后返回，且不重复报默认超时', () => {

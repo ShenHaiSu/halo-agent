@@ -10,7 +10,7 @@ import { mount } from '@vue/test-utils';
 import naive from 'naive-ui';
 import SubAgentConfigCard from './SubAgentConfigCard.vue';
 import SubRuntimeMonitorCard from './SubRuntimeMonitorCard.vue';
-import { clampSubNum, SUB_MAX_ITERATIONS_MAX, SUB_MAX_PARALLEL_MAX, type SubAgentConfig } from './subAgentFields';
+import { clampSubNum, SUB_MAX_PARALLEL_MAX, type SubAgentConfig } from './subAgentFields';
 import type { SubRuntimeRow } from './subRuntimeTypes';
 
 const cfg: SubAgentConfig = {
@@ -118,11 +118,11 @@ describe('clampSubNum（写 agent.json 前的边界裁剪）', () => {
     expect(clampSubNum('subMaxParallel', null)).toBe(1);
     expect(clampSubNum('subMaxIterations', undefined)).toBe(1);
   });
-  it('裁剪到后端区间：并发 1..8，轮次 1..100', () => {
+  it('裁剪到后端区间：并发 1..8，轮次仅下限保护（上限由后端透传）', () => {
     expect(clampSubNum('subMaxParallel', 0)).toBe(1);
     expect(clampSubNum('subMaxParallel', 99)).toBe(SUB_MAX_PARALLEL_MAX);
     expect(clampSubNum('subMaxIterations', 0)).toBe(1);
-    expect(clampSubNum('subMaxIterations', 999)).toBe(SUB_MAX_ITERATIONS_MAX);
+    expect(clampSubNum('subMaxIterations', 999)).toBe(999);
   });
   it('区间内的值原样保留', () => {
     expect(clampSubNum('subMaxParallel', 4)).toBe(4);
