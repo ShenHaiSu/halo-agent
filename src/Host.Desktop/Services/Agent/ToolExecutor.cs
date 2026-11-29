@@ -100,6 +100,7 @@ public sealed partial class AgentOrchestrator
                     )
                         ? "project"
                         : "project",
+                    ModelSupportsVision = ctx.SnapVision,
                 };
                 // need17-01/02/联调：执行走本轮冻结集 + strict 闭合开关（与声明同源；Off 回滚时未知字段降级 warning）。
                 toolResult = await _toolRegistry

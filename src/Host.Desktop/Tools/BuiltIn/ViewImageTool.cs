@@ -44,6 +44,9 @@ public sealed class ViewImageTool : IToolHandler
         public const string NotAnImage = "NOT_AN_IMAGE";
         public const string ImageMissing = "IMAGE_MISSING";
         public const string PathTraversal = "PATH_TRAVERSAL";
+
+        // P006：模型不支持视觉时，view_image 门控拒绝的机器可判错误码。
+        public const string ModelNonVision = "MODEL_NON_VISION";
     }
 
     public ToolDefinition GetDefinition()
@@ -68,6 +71,18 @@ public sealed class ViewImageTool : IToolHandler
         var sw = Stopwatch.StartNew();
         try
         {
+            // P006：视觉能力门控。模型不支持视觉时拒绝 view_image，不读取任何图片。
+            if (context.ModelSupportsVision == false)
+            {
+                return Task.FromResult(
+                    ToolResult.FailCode(
+                        ErrorCodes.ModelNonVision,
+                        $"当前模型不支持看图（SupportsVision=false），view_image 已拒绝，未读取任何图片。请改用 read_file 按文本读取图片，或切换支持视觉的模型后重试。",
+                        durationMs: sw.ElapsedMilliseconds
+                    )
+                );
+            }
+
             string? pathArg = null;
             string detail = "high";
             try

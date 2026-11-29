@@ -66,6 +66,9 @@ public sealed partial class AgentOrchestrator
                     return " Hint: verify the path with list_dir, then retry with the exact file name.";
                 case "PATH_TRAVERSAL":
                     return " Hint: use a path inside the workspace root (no ../, no system dirs, no index files like _index.json).";
+                // P006：模型不支持视觉时，view_image 门控拒绝，给模型明确下一步动作。
+                case "MODEL_NON_VISION":
+                    return " Hint: 当前模型不支持视觉输入，view_image 已被门控拒绝；请改用 read_file 按文本读取图片，或切换 SupportsVision=true 的模型后重试。";
                 // NEED17-07 §7.1：全仓库唯一中文 Hint（逐字）。07 快照/Gate 落子后保持文案不变。
                 case "PYTHON_NOT_AVAILABLE":
                     return " Hint: 本机无 Python，请用 runner:'cmd' 继续；需要 Python 请按上方指引安装后重启 HaloAgent。";
@@ -209,6 +212,11 @@ public sealed partial class AgentOrchestrator
             if (code is "EDITS_OVERLAP")
             {
                 return "\nNextAction: split edit_batch into disjoint [offset,offset+limit) ranges, or retry failed ranges as single edit_lines calls.";
+            }
+
+            if (code is "MODEL_NON_VISION")
+            {
+                return "\nNextAction: 当前模型不支持视觉输入，view_image 已被门控拒绝；改用 read_file 按文本读取图片，或切换 SupportsVision=true 的模型后重试。";
             }
         }
         catch { }

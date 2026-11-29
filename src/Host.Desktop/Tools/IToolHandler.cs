@@ -80,6 +80,9 @@ public sealed class ToolContext
     /// <summary>need09-07：skill/memory 工具默认写域（模型不填 scope 即写 Project，防污染全局）。</summary>
     public string SkillMemoryScopeDefault { get; init; } = "project";
 
+    /// <summary>P006：本轮模型是否支持视觉（由 TurnContext.SnapVision 映射；null=未知，不拦截）。</summary>
+    public bool? ModelSupportsVision { get; init; }
+
     /// <summary>
     /// 会话临时目录：&lt;DataRoot&gt;/sessions/&lt;ws&gt;/&lt;sess&gt;/tmp
     /// </summary>
