@@ -159,7 +159,7 @@ import AgentIterationsCard from './agent/cards/AgentIterationsCard.vue';
 import SubAgentConfigCard from './agent/cards/SubAgentConfigCard.vue';
 import SubRuntimeMonitorCard from './agent/cards/SubRuntimeMonitorCard.vue';
 import RejectionLogCard from './agent/cards/RejectionLogCard.vue';
-import { clampSubNum, type SubBoolField, type SubNumField } from './agent/cards/subAgentFields';
+import { clampSubNum, SUB_MAX_ITERATIONS_CONFIRM_THRESHOLD, type SubBoolField, type SubNumField } from './agent/cards/subAgentFields';
 import type { SubRejectionRow, SubRuntimeRow } from './agent/cards/subRuntimeTypes';
 import { useAgentBehaviorCards } from './agent/composables/useAgentBehaviorCards';
 import { validateAgentBehavior } from './agent/composables/useAgentBehaviorValidation';
@@ -246,6 +246,24 @@ async function onSave(): Promise<void> {
     message.error(issues[0].message);
     return;
   }
+
+  // 前端保存二次确认：子轮次上限超过确认阈值时，保存前二次确认
+  if (cfg.subMaxIterations > SUB_MAX_ITERATIONS_CONFIRM_THRESHOLD) {
+    const confirmed = await new Promise<boolean>((resolve) => {
+      dialog.warning({
+        title: '子代理轮次超过建议上限',
+        content: `您设置的子代理轮次上限为 ${cfg.subMaxIterations}，超过建议值 ${SUB_MAX_ITERATIONS_CONFIRM_THRESHOLD}，可能导致子代理长时间空转，是否仍然保存？`,
+        positiveText: '确认保存',
+        negativeText: '取消',
+        onPositiveClick: () => resolve(true),
+        onNegativeClick: () => resolve(false),
+      });
+    });
+    if (!confirmed) {
+      return; // 用户取消，中止保存
+    }
+  }
+
   const res = await agentStore.saveConfig();
   if (res.ok) {
     message.success('智能体行为配置已保存，下一轮对话起生效');

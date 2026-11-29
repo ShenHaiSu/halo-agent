@@ -399,7 +399,7 @@ public sealed class AgentConfigService
                 $"Barrier 超时余量非法：{doc.SubBarrierBufferMs}（允许 0..{AgentDefaults.HardTimeoutCeilMs} 毫秒）"
             );
         }
-        // need13：子代理校验（老文件缺字段已在上回默认；此处只判显式超限）
+        // need13：子代理并发校验（保持现有上限，不在本次取消范围内）。
         if (doc.SubMaxParallel < 1 || doc.SubMaxParallel > AgentDefaults.SubHardParallelCeil)
         {
             throw new AgentConfigValidationException(
@@ -407,11 +407,12 @@ public sealed class AgentConfigService
                 $"子代理并发非法：{doc.SubMaxParallel}（允许 1..{AgentDefaults.SubHardParallelCeil}）"
             );
         }
-        if (doc.SubMaxIterations < 1 || doc.SubMaxIterations > AgentDefaults.SubHardIterationsCeil)
+        // need13：子代理轮次校验（老文件缺字段已在上回默认；后端不再设硬上限，仅保留下限 1 保护）。
+        if (doc.SubMaxIterations < 1)
         {
             throw new AgentConfigValidationException(
                 "subMaxIterations",
-                $"子代理轮次非法：{doc.SubMaxIterations}（允许 1..{AgentDefaults.SubHardIterationsCeil}）"
+                $"子代理轮次非法：{doc.SubMaxIterations}（允许 1..任意正整数）"
             );
         }
         // v1 锁定：true 归一为 false + Warn（不抛错，保证手改不炸会话）

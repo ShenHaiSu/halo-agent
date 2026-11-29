@@ -61,6 +61,11 @@ public sealed partial class AgentOrchestrator : IAgentOrchestrator
     /// <summary>need13：本实例角色 main|sub（子实例由 Coordinator 构造时传入 sub）。</summary>
     public string AgentRole { get; }
 
+    /// <summary>200 轮阈值硬中断时由 RunAgentTurnCoreAsync 设置，供 SubAgentCoordinator 区分 reason。</summary>
+    public string? SubTerminateReason { get; private set; }
+
+    internal void SetSubTerminateReason(string? reason) => SubTerminateReason = reason;
+
     /// <summary>need13：本实例轮首策略快照（子实例构造时传入；主实例每轮刷新）。</summary>
     public SubPolicySnapshot SubPolicy { get; private set; } = new();
 

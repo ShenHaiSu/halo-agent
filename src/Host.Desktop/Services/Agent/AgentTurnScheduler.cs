@@ -11,6 +11,7 @@ using Host.Desktop.Infrastructure.Storage;
 using Host.Desktop.LlmGateway;
 using Host.Desktop.LlmGateway.Models;
 using Host.Desktop.Tools;
+using Host.Desktop.Tools.BuiltIn;
 
 namespace Host.Desktop.Services;
 
@@ -79,6 +80,34 @@ public sealed partial class AgentOrchestrator
             )
             {
                 currentIteration = iteration;
+
+                // 200 的倍数轮阈值阻塞询问（仅子代理角色触发，subMaxIter >= 200 时才拦截）
+                if (
+                    string.Equals(AgentRole, "sub", StringComparison.OrdinalIgnoreCase)
+                    && MaxIterations >= 200
+                    && iteration % 200 == 0
+                )
+                {
+                    var decision = await RequestUserDecisionAtThresholdAsync(
+                            ctx.SessionId,
+                            iteration,
+                            ctx.CancellationToken
+                        )
+                        .ConfigureAwait(false);
+                    switch (decision)
+                    {
+                        case ThresholdDecision.Continue:
+                            // 继续不做任何干扰，本轮正常执行，下次将在下一个 200 的倍数轮再次询问
+                            break;
+                        case ThresholdDecision.SoftStop:
+                        case ThresholdDecision.Timeout:
+                            return await FinalizeSubWithSoftStopAsync(ctx, iteration);
+                        case ThresholdDecision.HardStop:
+                            SetSubTerminateReason("hard_stop_200_iterations");
+                            return AgentTurnResult.Cancelled(iteration, ctx.ToolExecutions);
+                    }
+                }
+
                 var (headOutcome, batch) = await BuildRequestAsync(
                         ctx,
                         iteration,
@@ -168,5 +197,138 @@ public sealed partial class AgentOrchestrator
                 .ConfigureAwait(false);
             throw;
         }
+    }
+
+    /// <summary>子代理 200 轮阈值决策结果。</summary>
+    private enum ThresholdDecision
+    {
+        Continue,
+        SoftStop,
+        HardStop,
+        Timeout
+    }
+
+    /// <summary>向用户发起 200 的倍数轮阈值阻塞询问，等待 30s 用户决策或超时。</summary>
+    private async Task<ThresholdDecision> RequestUserDecisionAtThresholdAsync(
+        string subSessionId,
+        int iteration,
+        CancellationToken ct
+    )
+    {
+        var questions = new List<AskUserQuestion>
+        {
+            new AskUserQuestion
+            {
+                Id = "sub_200_iter_decision",
+                Question = $"子代理已运行 {iteration} 轮，是否继续？",
+                Options = new List<AskUserOption>
+                {
+                    new AskUserOption { Label = "继续不做任何干扰", Description = "子代理继续当前轮次，不中断" },
+                    new AskUserOption
+                    {
+                        Label = "中断，总结收尾",
+                        Description = "软中断，向子代理发送总结指令，任务临时终止，mainAgent 可自行决策后续"
+                    },
+                    new AskUserOption { Label = "中断，硬掐断", Description = "直接掐断子代理进程" }
+                },
+                MultiSelect = false,
+                AllowCustom = true,
+                Default = "中断，总结收尾"
+            }
+        };
+
+        var (created, ticketId, _conflictTicket) = AskUserGate.TryCreate(
+            subSessionId,
+            $"sub_200_iter_{iteration}",
+            questions,
+            30
+        );
+        if (!created)
+            return ThresholdDecision.Timeout;
+
+        AskUserGate.PublishRequested(
+            subSessionId,
+            ticketId,
+            $"sub_200_iter_{iteration}",
+            questions
+        );
+
+        var pending = AskUserGate.GetPending(subSessionId);
+        if (pending == null)
+            return ThresholdDecision.Timeout;
+
+        try
+        {
+            var result = await pending.Tcs.Task.WaitAsync(ct).ConfigureAwait(false);
+            if (result.Outcome == "submitted")
+            {
+                var selected = ParseSelectedOption(result.AnswersJson);
+                if (string.Equals(selected, "中断，硬掐断", StringComparison.Ordinal))
+                    return ThresholdDecision.HardStop;
+                // "继续不做任何干扰" 或 "中断，总结收尾"（含默认）
+                return string.Equals(selected, "继续不做任何干扰", StringComparison.Ordinal)
+                    ? ThresholdDecision.Continue
+                    : ThresholdDecision.SoftStop;
+            }
+            return ThresholdDecision.Timeout;
+        }
+        catch (OperationCanceledException)
+        {
+            return ThresholdDecision.Timeout;
+        }
+    }
+
+    private static string? ParseSelectedOption(string answersJson)
+    {
+        if (string.IsNullOrWhiteSpace(answersJson))
+            return null;
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(answersJson);
+            var root = doc.RootElement;
+            if (
+                root.TryGetProperty("answers", out var answers)
+                && answers.ValueKind == System.Text.Json.JsonValueKind.Array
+            )
+            {
+                foreach (var ans in answers.EnumerateArray())
+                {
+                    if (
+                        ans.TryGetProperty("selected", out var sel)
+                        && sel.ValueKind == System.Text.Json.JsonValueKind.Array
+                    )
+                    {
+                        foreach (var s in sel.EnumerateArray())
+                            return s.GetString();
+                    }
+                }
+            }
+        }
+        catch
+        { /* 解析失败返回 null，视为未选择 */
+        }
+        return null;
+    }
+
+    /// <summary>软中断收尾：向子会话历史追加固定模板 user 消息，返回 Truncated。</summary>
+    private Task<AgentTurnResult> FinalizeSubWithSoftStopAsync(TurnContext ctx, int iteration)
+    {
+        try
+        {
+            var summary = new System.Text.StringBuilder();
+            summary.AppendLine("【系统通知】本子代理已达到第 " + iteration + " 轮软阈值（200 的倍数轮）。");
+            summary.AppendLine("请立即停止新的工具调用与推理循环，对已有进度与未完成任务进行总结报告。");
+            summary.AppendLine("总结结果将转交给 mainAgent 进行后续判定与执行。");
+            summary.AppendLine("剩余轮次数量不乐观，请直接完成报告。");
+
+            var userMsg = UnifiedChatMessage.User(summary.ToString());
+            ctx.History.Add(userMsg);
+            ctx.RequestMessages.Add(userMsg);
+        }
+        catch
+        { /* 消息追加失败不阻断软中断 */
+        }
+
+        return Task.FromResult(AgentTurnResult.Truncated(iteration, ctx.ToolExecutions));
     }
 }

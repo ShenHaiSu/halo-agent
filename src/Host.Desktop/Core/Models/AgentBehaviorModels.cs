@@ -65,9 +65,14 @@ public static class AgentDefaults
     public const int SubMaxParallelDefault = 3;
     public const int SubMaxParallelCeil = 8;
     public const int SubMaxIterationsDefault = 15;
+
+    /// <summary>后端不再对子代理轮次设硬上限（原 50，现 int.MaxValue）。保留常量以兼容旧引用，但不再用于校验。</summary>
+    [Obsolete("后端不再设子代理轮次硬上限，改用 SubHardIterationsCeil=int.MaxValue，此常量不再参与校验。")]
     public const int SubMaxIterationsCeil = 50;
     public const int SubHardParallelCeil = 8;
-    public const int SubHardIterationsCeil = 100;
+
+    /// <summary>后端子代理轮次硬上限，已取消（int.MaxValue），保留下限 1 保护。</summary>
+    public const int SubHardIterationsCeil = int.MaxValue;
 
     /// <summary>单轮总体超时默认 10min（config/agent.json: turnTimeoutMs 可配；设置与诊断中心·智能体行为可配）。</summary>
     public const int TurnTimeoutMs = 600000;

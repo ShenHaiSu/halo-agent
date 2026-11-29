@@ -185,7 +185,7 @@ public sealed partial class SubAgentCoordinator
                 if (!string.IsNullOrWhiteSpace(spec.ProviderId))
                     providerId = spec.ProviderId!;
                 int subMaxIter = spec.MaxIterations ?? policy.SubMaxIterations;
-                subMaxIter = Math.Clamp(subMaxIter, 1, 50);
+                subMaxIter = Math.Max(1, subMaxIter);
 
                 var meta = await _sessions
                     .CreateSubSessionAsync(
@@ -306,16 +306,24 @@ public sealed partial class SubAgentCoordinator
         CancellationToken subCt
     )
     {
+        AgentOrchestrator? subOrch = null;
         try
         {
             await SetSubStatusAsync(workspaceId, subSessionId, "running").ConfigureAwait(false);
             Publish(
                 parentSessionId,
                 "SubAgentProgress",
-                new { subId = subSessionId, status = "running" }
+                new
+                {
+                    subId = subSessionId,
+                    status = "running",
+                    reason = (string?)null,
+                    iteration = 0,
+                    toolCount = 0
+                }
             );
             var subReg = ToolRoleRegistries.ForSubRole(policy);
-            var subOrch = new AgentOrchestrator(
+            subOrch = new AgentOrchestrator(
                 _sessions,
                 _budget,
                 _gateway,
@@ -333,23 +341,45 @@ public sealed partial class SubAgentCoordinator
                 .RunAgentTurnAsync(workspaceId, subSessionId, task, providerId, modelId, subCt)
                 .ConfigureAwait(false);
             string subStatus = MapSubStatus(r);
+            string subReason = MapSubReason(r, subOrch);
             await SetSubStatusAsync(workspaceId, subSessionId, subStatus).ConfigureAwait(false);
             Publish(
                 parentSessionId,
                 "SubAgentProgress",
-                new { subId = subSessionId, status = subStatus }
+                new
+                {
+                    subId = subSessionId,
+                    status = subStatus,
+                    reason = subReason,
+                    iteration = r.Iterations,
+                    toolCount = r.ToolExecutions
+                }
             );
             return r;
         }
         catch (OperationCanceledException)
         {
+            string cancelReason = subOrch?.SubTerminateReason ?? "user_cancel";
+            int canceledIteration = subOrch?.ResolvedMaxIterations ?? 0;
             try
             {
                 await SetSubStatusAsync(workspaceId, subSessionId, "cancelled")
                     .ConfigureAwait(false);
             }
             catch { }
-            return AgentTurnResult.Cancelled(0, 0);
+            Publish(
+                parentSessionId,
+                "SubAgentProgress",
+                new
+                {
+                    subId = subSessionId,
+                    status = "cancelled",
+                    reason = cancelReason,
+                    iteration = canceledIteration,
+                    toolCount = 0
+                }
+            );
+            return AgentTurnResult.Cancelled(canceledIteration, 0);
         }
         catch (Exception ex)
         {
@@ -373,4 +403,16 @@ public sealed partial class SubAgentCoordinator
                 : result.Success
                     ? "succeeded"
                     : "failed";
+
+    /// <summary>推断子代理终止原因：truncated→soft_stop；Cancelled→优先读取 orchestrator 标记的 hard_stop，否则 user_cancel。</summary>
+    private static string MapSubReason(AgentTurnResult result, AgentOrchestrator? orch)
+    {
+        if (result.WasTruncated)
+            return "soft_stop_200_iterations";
+        if (result.WasCancelled)
+            return string.IsNullOrWhiteSpace(orch?.SubTerminateReason)
+                ? "user_cancel"
+                : orch.SubTerminateReason;
+        return null!;
+    }
 }

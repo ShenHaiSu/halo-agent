@@ -40,10 +40,13 @@ public static class AskUserGate
     {
         public string TicketId { get; init; } = string.Empty;
         public string CallId { get; init; } = string.Empty;
+        public string SessionId { get; init; } = string.Empty;
         public List<AskUserQuestion> Questions { get; init; } = new();
+        public int? TimeoutSec { get; init; }
         public TaskCompletionSource<AskUserOutcome> Tcs { get; } =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
         public DateTime CreatedAtUtc { get; init; } = DateTime.UtcNow;
+        internal System.Threading.Timer? _timeoutTimer;
     }
 
     private static readonly ConcurrentDictionary<string, Pending> _pendings =
@@ -59,10 +62,12 @@ public static class AskUserGate
         _pendings.TryGetValue((sessionId ?? string.Empty).Trim(), out var p) ? p.TicketId : null;
 
     /// <summary>尝试创建待回答；已有未完成 pending 则返回 Created=false（第二个并发 Fail）。</summary>
+    /// <param name="timeoutSec">可选超时秒数；子代理 200 轮场景传入 30，主会话保持默认 300。</param>
     public static (bool Created, string TicketId, string? ConflictTicket) TryCreate(
         string sessionId,
         string callId,
-        List<AskUserQuestion> questions
+        List<AskUserQuestion> questions,
+        int? timeoutSec = null
     )
     {
         string sid = (sessionId ?? string.Empty).Trim();
@@ -71,13 +76,18 @@ public static class AskUserGate
         {
             TicketId = ticket,
             CallId = callId ?? string.Empty,
+            SessionId = sid,
             Questions = questions,
+            TimeoutSec = timeoutSec,
         };
 
         while (true)
         {
             if (_pendings.TryAdd(sid, pending))
+            {
+                StartTimeoutTimer(pending);
                 return (true, ticket, null);
+            }
             if (_pendings.TryGetValue(sid, out var existing))
             {
                 if (existing.Tcs.Task.IsCompleted)
@@ -114,6 +124,7 @@ public static class AskUserGate
                 $"ticket 不匹配：期待 {pending.TicketId}，收到 {(ticketId ?? string.Empty).Trim()}。"
             );
         _pendings.TryRemove(new KeyValuePair<string, Pending>(sid, pending));
+        StopTimeoutTimer(pending);
         pending.Tcs.TrySetResult(
             new AskUserOutcome
             {
@@ -152,6 +163,7 @@ public static class AskUserGate
         )
         {
             _pendings.TryRemove(new KeyValuePair<string, Pending>(sid, pending));
+            StopTimeoutTimer(pending);
             pending.Tcs.TrySetResult(new AskUserOutcome { Resolved = false, Outcome = outcome });
             try
             {
@@ -169,6 +181,55 @@ public static class AskUserGate
             catch
             { /* ignore */
             }
+        }
+    }
+
+    private static void StartTimeoutTimer(Pending pending)
+    {
+        if (!pending.TimeoutSec.HasValue || pending.TimeoutSec.Value <= 0)
+            return;
+        pending._timeoutTimer = new System.Threading.Timer(
+            _ => TryTimeout(pending),
+            null,
+            pending.TimeoutSec.Value * 1000,
+            System.Threading.Timeout.Infinite
+        );
+    }
+
+    private static void StopTimeoutTimer(Pending? pending)
+    {
+        if (pending == null)
+            return;
+        try
+        {
+            pending._timeoutTimer?.Change(
+                System.Threading.Timeout.Infinite,
+                System.Threading.Timeout.Infinite
+            );
+            pending._timeoutTimer?.Dispose();
+        }
+        catch { }
+        pending._timeoutTimer = null;
+    }
+
+    private static void TryTimeout(Pending pending)
+    {
+        StopTimeoutTimer(pending);
+        pending.Tcs.TrySetResult(new AskUserOutcome { Resolved = false, Outcome = "timeout" });
+        try
+        {
+            HaloAgent.Bridge.Contracts.BridgeEvents.Publish(
+                "agent:ask-user-resolved",
+                new
+                {
+                    sessionId = pending.SessionId,
+                    ticketId = pending.TicketId,
+                    outcome = "timeout"
+                }
+            );
+        }
+        catch
+        { /* ignore */
         }
     }
 
@@ -203,6 +264,7 @@ public static class AskUserGate
                             multiSelect = q.MultiSelect,
                             // 冻结下发 true，老前端也显示输入框。
                             allowCustom = true,
+                            @default = q.Default,
                         })
                         .ToList(),
                 }
