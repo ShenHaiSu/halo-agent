@@ -206,4 +206,50 @@ public sealed class Stage09ViewImageErrorCodeTests : IDisposable
             Assert.Contains(" Hint: ", hint);
         }
     }
+
+    [Fact(DisplayName = "P006-1: 非视觉模型调用 view_image → MODEL_NON_VISION，不读取图片")]
+    public async Task NonVisionModel_Rejected_ModelNonVision()
+    {
+        File.WriteAllBytes(
+            Path.Combine(_workspace, "ok.png"),
+            Convert.FromBase64String(Png1x1Base64)
+        );
+        var tool = new ViewImageTool();
+        var result = await tool.ExecuteAsync(Call("{\"file_path\":\"ok.png\"}"), CtxNonVision());
+        Assert.False(result.Success);
+        Assert.Equal(ViewImageTool.ErrorCodes.ModelNonVision, result.ErrorCode);
+        Assert.Equal(
+            ViewImageTool.ErrorCodes.ModelNonVision,
+            ToolResult.TryExtractCode(result.Error)
+        );
+        Assert.StartsWith(
+            ViewImageTool.ErrorCodes.ModelNonVision + "：",
+            result.Error,
+            StringComparison.Ordinal
+        );
+        Assert.Contains("不支持看图", result.Error, StringComparison.Ordinal);
+        // 门控拒绝时不读图，不应产生任何图片引用。
+        Assert.Null(result.Images);
+    }
+
+    [Fact(DisplayName = "P006-2: MODEL_NON_VISION hint 可下发（模型可自愈）")]
+    public void ModelNonVision_HasHint()
+    {
+        string hint = Host.Desktop.Services.AgentOrchestrator.HintForTool(
+            "view_image",
+            ViewImageTool.ErrorCodes.ModelNonVision
+        );
+        Assert.Contains(" Hint: ", hint);
+        Assert.Contains("read_file", hint);
+    }
+
+    private ToolContext CtxNonVision() =>
+        new()
+        {
+            WorkspaceRoot = _workspace,
+            WorkspaceId = "ws_s3",
+            SessionId = "sess_s3",
+            DataRoot = _dataRoot,
+            ModelSupportsVision = false,
+        };
 }
