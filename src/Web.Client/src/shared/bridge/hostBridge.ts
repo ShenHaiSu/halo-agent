@@ -235,6 +235,7 @@ export { normalizeVisionFlag } from './protocol/types';
 export type {
   AgentConfigDocument,
   AppearanceSettingsDto,
+  ApplyImportRequest,
   BridgeResponse,
   ChatImageRef,
   CatalogModelState,
@@ -261,6 +262,9 @@ export type {
   HostBridgeApi,
   HostEventEnvelope,
   ImportDiscoveredModelsRequest,
+  ImportManifest,
+  ImportModelManifest,
+  ImportProviderManifest,
   LastSentPromptSnapshot,
   LlmProtocolType,
   LogChannelStatus,

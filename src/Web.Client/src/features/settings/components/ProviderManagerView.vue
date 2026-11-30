@@ -6,6 +6,8 @@
       :selected-id="p.selectedProviderId"
       @select="p.selectProvider($event)"
       @add="p.handleAddNewProvider()"
+      @export="openExport"
+      @import="openImport"
     />
     <ProviderEditDrawer
       :provider="p.editingProvider"
@@ -57,22 +59,101 @@
       @goto-baseurl="onGotoBaseUrl"
       @set-default="onCatalogSetDefault"
     />
+    <ProviderTransferDialog :show="transferOpen" @close="closeTransfer" />
+    <n-modal
+      :show="exportOpen"
+      preset="card"
+      style="width: 520px"
+      title="导出配置"
+      data-testid="provider-export-dialog"
+      @close="closeExport"
+    >
+      <div class="space-y-2">
+        <n-input
+          v-model:value="exportPassword"
+          type="password"
+          show-password-on="click"
+          placeholder="设置导出口令（留空表示仅混淆，文件不含任何密钥）"
+          data-testid="export-password"
+          @keydown="exportCaps.onKeydown($event)"
+          @keyup="exportCaps.onKeyup($event)"
+          @blur="exportCaps.onBlur()"
+        />
+        <CapsLockHint :show="exportCaps.capsLockOn.value" />
+        <div class="text-[11px] text-secondary">导出文件不含 API Key 与代理密码；导入方需逐个服务商重新填写 Key。</div>
+        <div class="flex items-center justify-end gap-2">
+          <n-button size="small" secondary data-testid="export-cancel" @click="closeExport">取消</n-button>
+          <n-button size="small" type="primary" :loading="exporting" data-testid="export-confirm" @click="doExport"> 导出 </n-button>
+        </div>
+      </div>
+    </n-modal>
   </div>
 </template>
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue';
+import { useMessage } from 'naive-ui';
 import ProviderListView from './ProviderListView.vue';
 import ProviderEditDrawer from './ProviderEditDrawer.vue';
 import ProviderModelCatalogDialog from './ProviderModelCatalogDialog.vue';
+import ProviderTransferDialog from './ProviderTransferDialog.vue';
+import CapsLockHint from './CapsLockHint.vue';
+import { useCapsLock } from '../composables/useCapsLock';
 import { useProviders } from '../composables/useProviders';
 import { useModelCatalog } from '../composables/useModelCatalog';
 import { useConfigStore } from '@/stores/configStore';
+import { useProviderTransferStore } from '@/stores/providerTransferStore';
+import { getHostBridge } from '@shared/bridge/hostBridge';
 import { setVisionField, type VisionField } from '../composables/providerOptions';
 
 const p = reactive(useProviders());
 const catalog = useModelCatalog();
 const configStore = useConfigStore();
+const transfer = useProviderTransferStore();
+const message = useMessage();
 const catalogOpen = ref(false);
+const transferOpen = ref(false);
+const exportOpen = ref(false);
+const exportPassword = ref('');
+const exporting = ref(false);
+const exportCaps = useCapsLock();
+
+function openImport(): void {
+  transfer.reset();
+  transferOpen.value = true;
+}
+
+function closeTransfer(): void {
+  transferOpen.value = false;
+  transfer.reset();
+}
+
+function openExport(): void {
+  exportPassword.value = '';
+  exportOpen.value = true;
+}
+
+function closeExport(): void {
+  exportOpen.value = false;
+}
+
+async function doExport(): Promise<void> {
+  exporting.value = true;
+  try {
+    const res = await getHostBridge().exportProviders(exportPassword.value);
+    if (res.ok && res.data) {
+      message.success(`导出完成：${res.data}`);
+      exportOpen.value = false;
+    } else if (res.code === 'EXPORT_CANCELLED') {
+      exportOpen.value = false;
+    } else {
+      message.error(res.message || '导出失败');
+    }
+  } catch (err) {
+    message.error(err instanceof Error ? err.message : String(err));
+  } finally {
+    exporting.value = false;
+  }
+}
 const fetchDisabled = computed(() => {
   if (!p.editingProvider) return true;
   if (!p.catalogSupported) return true;

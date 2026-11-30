@@ -36,6 +36,7 @@ export function shouldShowMockBanner(): boolean {
 import type { HostBridgeApi } from '@shared/bridge/protocol/types';
 import { createMockState } from './mockState';
 import { mockModelCatalogMethods } from './mockModelCatalog';
+import { mockProviderTransferMethods } from './mockProviderTransfer';
 import { mockSystemMethods } from './mockSystem';
 import { mockWorkspaceMethods } from './mockWorkspace';
 
@@ -45,6 +46,7 @@ export function createBrowserMockBridge(): HostBridgeApi {
   const bridge = {
     ...mockSystemMethods(s),
     ...mockModelCatalogMethods(s),
+    ...mockProviderTransferMethods(s),
     ...mockWorkspaceMethods(s),
   } as HostBridgeApi;
   s.self = bridge;

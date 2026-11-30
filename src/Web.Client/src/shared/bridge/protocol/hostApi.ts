@@ -11,7 +11,9 @@ import type {
   WorkspaceCompactionResult,
 } from './base';
 import type {
+  ApplyImportRequest,
   GlobalNetworkSettings,
+  ImportManifest,
   ProviderConfig,
   ProviderEndpointPreviewDto,
   ProvidersConfigDocument,
@@ -98,6 +100,14 @@ export interface HostBridgeApi {
   upsertProvider: (provider: ProviderConfig | string) => Promise<BridgeResponse<ProvidersConfigDocument>>;
   deleteProvider: (providerId: string) => Promise<BridgeResponse<ProvidersConfigDocument>>;
   setActiveModel: (providerId: string, modelId: string) => Promise<BridgeResponse<ProvidersConfigDocument>>;
+  /** 导出配置为单文件（不含密钥），返回落盘路径；取消返回 EXPORT_CANCELLED。 */
+  exportProviders: (password: string) => Promise<BridgeResponse<string>>;
+  /** 解密导出文件并生成导入清单（含 manifestToken）。 */
+  decodeExportFile: (filePath: string, password: string) => Promise<BridgeResponse<ImportManifest>>;
+  /** 按清单令牌应用导入：按 baseUrl 去重复写并合并用量。 */
+  applyImport: (request: ApplyImportRequest | string) => Promise<BridgeResponse<ProvidersConfigDocument>>;
+  /** 弹出原生文件对话框选择导出文件，仅返回路径。 */
+  selectExportFileDialog: (initialPath?: string) => Promise<BridgeResponse<string | null>>;
   previewProviderResolution: (
     provider: ProviderConfig | string,
     modelId?: string,

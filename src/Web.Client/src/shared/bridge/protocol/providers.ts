@@ -133,3 +133,42 @@ export interface ProviderEndpointPreviewDto {
   workspaceHash: string;
   resolvedHeaders: Record<string, string>;
 }
+
+/** 迁移清单中的单个模型与本地已有模型的关系。 */
+export interface ImportModelManifest {
+  id: string;
+  displayName: string;
+  relation: 'new' | 'overlap' | 'local-only';
+  localEnabled: boolean;
+  defaultAction: boolean;
+}
+
+export interface ImportProviderManifest {
+  tempId: string;
+  name: string;
+  baseUrl: string;
+  enabled: boolean;
+  proxySummary: string;
+  requiresApiKey: boolean;
+  models: ImportModelManifest[];
+}
+
+export interface ImportManifest {
+  schemaVersion: number;
+  exportedAtUtc: string;
+  sourceMachine: string;
+  usageRowCount: number;
+  providers: ImportProviderManifest[];
+  manifestToken: string;
+}
+
+export interface ApplyProviderRequest {
+  tempId: string;
+  apiKey: string;
+  importedModelIds: string[];
+}
+
+export interface ApplyImportRequest {
+  manifestToken: string;
+  providers: ApplyProviderRequest[];
+}

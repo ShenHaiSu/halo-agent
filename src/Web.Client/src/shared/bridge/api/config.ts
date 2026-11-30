@@ -2,9 +2,11 @@
 import type { BridgeTransport } from '../transport/transport';
 import type {
   AgentConfigDocument,
+  ApplyImportRequest,
   BridgeResponse,
   GlobalNetworkSettings,
   HostBridgeApi,
+  ImportManifest,
   PromptConfigDocument,
   PromptDiagnosticsDto,
   PromptPreviewDto,
@@ -35,6 +37,10 @@ export function createConfigApi(
   | 'upsertProvider'
   | 'deleteProvider'
   | 'setActiveModel'
+  | 'exportProviders'
+  | 'decodeExportFile'
+  | 'applyImport'
+  | 'selectExportFileDialog'
   | 'previewProviderResolution'
   | 'getPromptConfig'
   | 'savePromptConfig'
@@ -99,6 +105,20 @@ export function createConfigApi(
     async setActiveModel(providerId: string, modelId: string) {
       const res = normalizeBridgePayload<BridgeResponse<ProvidersConfigDocument>>(await t.call('setActiveModel', providerId, modelId));
       return normalizeProvidersDocDto(res);
+    },
+    async exportProviders(password: string) {
+      return normalizeBridgePayload<BridgeResponse<string>>(await t.call('exportProviders', password ?? ''));
+    },
+    async decodeExportFile(filePath: string, password: string) {
+      return normalizeBridgePayload<BridgeResponse<ImportManifest>>(await t.call('decodeExportFile', filePath ?? '', password ?? ''));
+    },
+    async applyImport(request: ApplyImportRequest | string) {
+      const payload = typeof request === 'string' ? request : JSON.stringify(request);
+      const res = normalizeBridgePayload<BridgeResponse<ProvidersConfigDocument>>(await t.call('applyImport', payload));
+      return normalizeProvidersDocDto(res);
+    },
+    async selectExportFileDialog(initialPath?: string) {
+      return normalizeBridgePayload<BridgeResponse<string | null>>(await t.call('selectExportFileDialog', initialPath ?? ''));
     },
     async previewProviderResolution(provider: ProviderConfig | string, modelId?: string, sessionId?: string, workspacePath?: string) {
       const payload = typeof provider === 'string' ? provider : JSON.stringify(provider);
