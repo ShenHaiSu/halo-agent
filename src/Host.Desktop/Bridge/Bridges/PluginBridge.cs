@@ -7,14 +7,19 @@ using Host.Desktop.Plugins;
 namespace Host.Desktop.Bridge;
 
 /// <summary>
-/// 插件管理固定桥方法（P0 四个）：全部返回 Task&lt;BridgeResponse&lt;T&gt;&gt;，不放业务逻辑，只做参数校验 + 委托 + 错误信封。
-/// 插件方法不是 window.hostBridge 一等公民；通用 invoke 通道留待 P1。不改绑定、不改协议版本。
+/// 插件管理固定桥方法：全部返回 Task&lt;BridgeResponse&lt;T&gt;&gt;，只做参数校验 + 委托 + 错误信封，不放业务逻辑。
+/// 插件方法不是 window.hostBridge 一等公民；经通用 invoke 通道分派。不改绑定、不改协议版本。
 /// </summary>
 public sealed partial class HostBridgeFacade
 {
     private PluginLoader? _pluginLoader;
+    private PluginMethodDispatcher? _methodDispatcher;
 
     private PluginLoader PluginLoaderInternal => _pluginLoader ??= BuildDefaultPluginLoader();
+
+    /// <summary>复用同一方法目录构建分派器，DI 注入与默认构建路径行为一致。</summary>
+    private PluginMethodDispatcher MethodDispatcherInternal =>
+        _methodDispatcher ??= new PluginMethodDispatcher(PluginLoaderInternal.MethodRegistry);
 
     private PluginLoader BuildDefaultPluginLoader()
     {
@@ -130,6 +135,51 @@ public sealed partial class HostBridgeFacade
             HaloLogger.App.Error("UninstallPlugin failed", ex);
             return BridgeResponse<PluginOpResultDto>.Fail(
                 "PLUGIN_UNINSTALL_ERROR",
+                HaloLogger.MaskSensitiveText(ex.Message)
+            );
+        }
+    }
+
+    /// <summary>列出已启用插件的桥方法（前端能力探测）。</summary>
+    public Task<BridgeResponse<List<PluginMethodViewDto>>> ListPluginMethods()
+    {
+        try
+        {
+            var list = PluginLoaderInternal.MethodRegistry.ListEnabled().ToList();
+            return Task.FromResult(BridgeResponse<List<PluginMethodViewDto>>.Success(list));
+        }
+        catch (Exception ex)
+        {
+            HaloLogger.App.Error("ListPluginMethods failed", ex);
+            return Task.FromResult(
+                BridgeResponse<List<PluginMethodViewDto>>.Fail(
+                    "PLUGIN_INVOKE_ERROR",
+                    HaloLogger.MaskSensitiveText(ex.Message)
+                )
+            );
+        }
+    }
+
+    /// <summary>通用 invoke 通道：委托分派器，异常不越宿主边界。</summary>
+    public async Task<BridgeResponse<JsonElement>> InvokePluginMethod(
+        string method,
+        string argsJson
+    )
+    {
+        try
+        {
+            var result = await MethodDispatcherInternal
+                .InvokeAsync(method, argsJson)
+                .ConfigureAwait(false);
+            return result.Ok
+                ? BridgeResponse<JsonElement>.Success(result.Data)
+                : BridgeResponse<JsonElement>.Fail(result.ErrorCode!, result.ErrorMessage!);
+        }
+        catch (Exception ex)
+        {
+            HaloLogger.App.Error("InvokePluginMethod failed", ex);
+            return BridgeResponse<JsonElement>.Fail(
+                "PLUGIN_INVOKE_ERROR",
                 HaloLogger.MaskSensitiveText(ex.Message)
             );
         }

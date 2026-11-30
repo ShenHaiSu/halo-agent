@@ -25,8 +25,23 @@ internal static class Program
     }
 
     [STAThread]
-    static void Main()
+    static void Main(string[] args)
     {
+        // 插件沙箱子进程入口：必须在单实例守卫/CEF 初始化之前分流，子进程只走 stdio 帧循环。
+        if (
+            args != null
+            && args.Length >= 2
+            && string.Equals(
+                args[0],
+                Host.Desktop.Plugins.SandboxHost.CommandLineFlag,
+                StringComparison.OrdinalIgnoreCase
+            )
+        )
+        {
+            Environment.ExitCode = Host.Desktop.Plugins.SandboxHost.Run(args[1]);
+            return;
+        }
+
         ProgramBoot.TraceStartup("stage=main-enter");
         if (
             !ProgramSingleInstance.TryAcquireAppGuard(
@@ -105,6 +120,14 @@ internal static class Program
         finally
         {
             pluginLoader.Dispose();
+            try
+            {
+                provider.GetRequiredService<Host.Desktop.Plugins.PluginSandbox>().KillAll();
+            }
+            catch
+            {
+                // 沙箱清理失败不阻断退出。
+            }
             GuardData?.Dispose();
             GuardData = null;
             GuardApp?.Dispose();

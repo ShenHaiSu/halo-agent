@@ -108,7 +108,10 @@ public static class ServiceRegistration
         p.AddSingleton<IPluginCapabilityRegistrar>(sp => new PluginCapabilityRegistrar(
             sp.GetRequiredService<ToolRegistry>()
         ));
-        p.AddSingleton<IPluginExecutorFactory>(sp => new TrustedPluginExecutorFactory());
+        p.AddSingleton(sp => new PluginSandbox(new SandboxProcessFactory()));
+        p.AddSingleton<IPluginExecutorFactory>(sp => new KindAwarePluginExecutorFactory(
+            sp.GetRequiredService<PluginSandbox>()
+        ));
         p.AddSingleton<IBridgeEventSink>(sp => new BridgeEventSink());
         p.AddSingleton(sp => new PluginLoader(
             sp.GetRequiredService<IPluginStore>(),
