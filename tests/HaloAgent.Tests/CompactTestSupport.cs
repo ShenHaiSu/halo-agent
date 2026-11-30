@@ -228,8 +228,9 @@ internal sealed class MetadataFailingRepository : ISessionRepository
     public Task<SessionDeletionStorageResult> DeleteSessionTreeAsync(
         string workspaceId,
         IReadOnlyList<SessionDeletionNode> nodes,
-        CancellationToken ct = default
-    ) => _inner.DeleteSessionTreeAsync(workspaceId, nodes, ct);
+        CancellationToken ct = default,
+        bool purgeFileBackups = false
+    ) => _inner.DeleteSessionTreeAsync(workspaceId, nodes, ct, purgeFileBackups);
 
     public Task<HistoryRollbackResult> RollbackCreatedSessionAsync(
         string workspaceId,

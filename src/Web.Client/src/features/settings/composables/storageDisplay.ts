@@ -1,5 +1,6 @@
 /** 存储与日志面板的展示口径：纯函数集中于此，便于组件复用与单元测试。 */
 import type { StorageValidationResult } from '@shared/bridge/protocol/base';
+import type { FileBackupCleanupReport } from '@shared/bridge/hostBridge';
 
 export type StorageHealth = 'healthy' | 'degraded' | 'readonly';
 
@@ -128,4 +129,26 @@ export function parseAttachmentReport(json: string | null | undefined): Attachme
     // 报告仅作展示，坏数据按空报告处理，不打断清理主流程。
     return empty;
   }
+}
+
+/** 文件备份清理报告防御性解析：坏数据回退空报告，不抛给 UI。 */
+export function parseFileBackupReport(raw: unknown): FileBackupCleanupReport | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  const scope = r.scope === 'orphan' || r.scope === 'expiredAndOrphan' ? r.scope : 'expired';
+  return {
+    dryRun: r.dryRun !== false,
+    scope,
+    retentionDays: Number(r.retentionDays) || 0,
+    scannedFiles: Number(r.scannedFiles) || 0,
+    scannedBytes: Number(r.scannedBytes) || 0,
+    matchedFiles: Number(r.matchedFiles) || 0,
+    matchedBytes: Number(r.matchedBytes) || 0,
+    deletedFiles: Number(r.deletedFiles) || 0,
+    freedBytes: Number(r.freedBytes) || 0,
+    failedEntries: Number(r.failedEntries) || 0,
+    removedOrphanDirs: Number(r.removedOrphanDirs) || 0,
+    removedEmptyDirs: Number(r.removedEmptyDirs) || 0,
+    warnings: Array.isArray(r.warnings) ? (r.warnings as string[]) : [],
+  };
 }

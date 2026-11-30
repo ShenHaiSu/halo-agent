@@ -3,6 +3,8 @@ import type { BridgeTransport } from '../transport/transport';
 import type {
   AppearanceSettingsDto,
   BridgeResponse,
+  FileBackupCleanupReport,
+  FileBackupCleanupRequest,
   HostBridgeApi,
   SkillMemoryDetail,
   SkillMemoryKind,
@@ -48,6 +50,7 @@ export function createSystemApi(
   | 'getStorageBreakdown'
   | 'compactWorkspaceHistory'
   | 'deleteWorkspaceBackup'
+  | 'cleanupFileBackups'
   | 'getRecentHostEvents'
   | 'cleanupImageAttachments'
   | 'listSkillMemory'
@@ -144,6 +147,17 @@ export function createSystemApi(
       } catch (e) {
         console.warn('[bridge] deleteWorkspaceBackup unsupported:', (e as Error)?.message ?? e);
         return { ok: false, code: 'STORAGE_UNSUPPORTED', message: '备份清理通道不可用' };
+      }
+    },
+    async cleanupFileBackups(request: FileBackupCleanupRequest) {
+      try {
+        if (!t.supports('cleanupFileBackups')) return { ok: false, code: 'STORAGE_UNSUPPORTED', message: '文件备份清理通道不可用' };
+        return normalizeBridgePayload<BridgeResponse<FileBackupCleanupReport>>(
+          await t.call('cleanupFileBackups', JSON.stringify(request ?? { scope: 'expired', retentionDays: 30, dryRun: true }))
+        );
+      } catch (e) {
+        console.warn('[bridge] cleanupFileBackups unsupported:', (e as Error)?.message ?? e);
+        return { ok: false, code: 'STORAGE_UNSUPPORTED', message: '文件备份清理通道不可用' };
       }
     },
     async getRecentHostEvents(limit = 20) {

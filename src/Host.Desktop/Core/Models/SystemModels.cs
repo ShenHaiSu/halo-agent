@@ -23,6 +23,13 @@ public sealed class AppSettingsConfig
     public string Theme { get; set; } = "dark";
     public string PreferredShell { get; set; } = "cmd";
     public int LogRetentionDays { get; set; } = 14;
+
+    /// <summary>文件备份保留天数（0 表示不按天数清理，仅清孤儿）。默认 30。</summary>
+    public int FileBackupRetentionDays { get; set; } = 30;
+
+    /// <summary>会话/工作区删除时是否级联清理对应文件备份。默认 false（保留审计留档）。</summary>
+    public bool PurgeFileBackupsOnSessionDelete { get; set; } = false;
+
     public string LastUpdatedUtc { get; set; } = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ");
 }
 

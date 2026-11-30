@@ -131,7 +131,13 @@ public sealed partial class WorkspaceSessionService
 
             return mode == WorkspaceRemovalMode.Unbind
                 ? UnbindPhysicalStages(removed, ct)
-                : PurgePhysicalStages(removed, sessionRoot, projectRoot, ct);
+                : PurgePhysicalStages(
+                    removed,
+                    sessionRoot,
+                    projectRoot,
+                    ct,
+                    _sessionRepository.Storage.LoadAppSettings().PurgeFileBackupsOnSessionDelete
+                );
         }
         catch (OperationCanceledException)
         {
@@ -206,11 +212,12 @@ public sealed partial class WorkspaceSessionService
         };
     }
 
-    private static WorkspaceRemovalResult PurgePhysicalStages(
+    private WorkspaceRemovalResult PurgePhysicalStages(
         WorkspaceInfo workspace,
         string sessionRoot,
         string projectRoot,
-        CancellationToken ct
+        CancellationToken ct,
+        bool purgeFileBackups
     )
     {
         var failedPaths = new List<string>();
@@ -241,6 +248,22 @@ public sealed partial class WorkspaceSessionService
         {
             warnings.Add("HALO_AGENT_DELETE_FAILED");
             failedPaths.AddRange(haloFailures);
+        }
+
+        bool backupDeleted = true;
+        if (purgeFileBackups)
+        {
+            backupDeleted = FileBackupVault.DeleteWorkspaceDir(
+                _sessionRepository.Storage.CurrentDataRoot,
+                workspace.Id,
+                ct,
+                out var backupFailures
+            );
+            if (!backupDeleted)
+            {
+                warnings.Add("BACKUP_DELETE_FAILED");
+                failedPaths.AddRange(backupFailures);
+            }
         }
 
         LogRemoval(

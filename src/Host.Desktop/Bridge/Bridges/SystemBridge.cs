@@ -179,6 +179,60 @@ public sealed partial class HostBridgeFacade
         }
     }
 
+    /// <summary>清理文件备份（backups 目录）。dryRun=true 只统计不删。</summary>
+    public async Task<BridgeResponse<FileBackupCleanupReport>> CleanupFileBackups(
+        FileBackupCleanupRequest request
+    )
+    {
+        try
+        {
+            var cleanup = new FileBackupCleanupService(_storageManager, _sessionRepository);
+            var report = await cleanup.CleanupAsync(request).ConfigureAwait(false);
+            return BridgeResponse<FileBackupCleanupReport>.Success(
+                report,
+                report.DryRun
+                    ? $"已统计 {report.MatchedFiles} 个备份（{report.MatchedBytes} 字节），未删除任何文件"
+                    : $"已清理 {report.DeletedFiles} 个备份，释放 {report.FreedBytes} 字节"
+            );
+        }
+        catch (OperationCanceledException)
+        {
+            return BridgeResponse<FileBackupCleanupReport>.Fail("DELETE_CANCELLED", "操作已取消");
+        }
+        catch (Exception ex) when (ex.Message is "INVALID_RETENTION_DAYS" or "INVALID_SCOPE")
+        {
+            return BridgeResponse<FileBackupCleanupReport>.Fail(
+                ex.Message,
+                FileBackupCleanupErrorMessage(ex.Message)
+            );
+        }
+        catch (Exception ex) when (ex.Message == "STORAGE_MAINTENANCE_BUSY")
+        {
+            return BridgeResponse<FileBackupCleanupReport>.Fail(
+                "STORAGE_MAINTENANCE_BUSY",
+                FileBackupCleanupErrorMessage("STORAGE_MAINTENANCE_BUSY")
+            );
+        }
+        catch (Exception ex)
+        {
+            HaloLogger.App.Error("CleanupFileBackups failed", ex);
+            return BridgeResponse<FileBackupCleanupReport>.Fail(
+                "BACKUP_CLEANUP_FAILED",
+                FileBackupCleanupErrorMessage("BACKUP_CLEANUP_FAILED")
+            );
+        }
+    }
+
+    private static string FileBackupCleanupErrorMessage(string? code) =>
+        code switch
+        {
+            "INVALID_RETENTION_DAYS" => "保留天数不合法",
+            "INVALID_SCOPE" => "清理范围不合法",
+            "STORAGE_MAINTENANCE_BUSY" => "存储维护正在进行，请稍后重试",
+            "DELETE_CANCELLED" => "操作已取消",
+            _ => "备份清理失败，请查看日志后重试",
+        };
+
     private static string CompactionErrorMessage(string? code) =>
         code switch
         {

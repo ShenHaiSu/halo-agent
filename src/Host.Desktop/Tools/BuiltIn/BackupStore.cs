@@ -1,5 +1,7 @@
+using System.Linq;
 using System.Text.Json;
 using Host.Desktop.Infrastructure.Logging;
+using Host.Desktop.Infrastructure.Storage;
 using Host.Desktop.Tools.Safety;
 
 namespace Host.Desktop.Tools.BuiltIn;
@@ -47,7 +49,9 @@ internal static class BackupStore
         string dataRoot,
         string workspaceId,
         string sessionId,
-        string? tool = null
+        string? tool = null,
+        IReadOnlySet<string>? liveWorkspaceIds = null,
+        IReadOnlySet<string>? liveSessionKeys = null
     )
     {
         if (!File.Exists(fullPath))
@@ -65,14 +69,43 @@ internal static class BackupStore
 
         lock (_backupLock)
         {
-            // need22-P0 S4：全局配额（超限拒绝并告警 BACKUP_QUOTA_EXCEEDED；调用方阻塞写盘）
+            // 全局配额：超限先自救（L1 超额 → L2 孤儿），仍不足才拒绝。
             long used = GetGlobalBackupBytes(root);
+            if (used + bytes.Length > GlobalQuotaBytes)
+            {
+                long reclaimed = FileBackupVault.ReclaimForQuota(
+                    root,
+                    KeepPerSession,
+                    liveWorkspaceIds,
+                    liveSessionKeys,
+                    out var reclaimedDeletions
+                );
+                if (reclaimed > 0)
+                {
+                    // 先清索引再追加新条目，避免新条目被误删。
+                    RebuildIndexAfterSweep(
+                        new FileBackupSweepResult { DeletedBySessionDir = reclaimedDeletions }
+                    );
+                    try
+                    {
+                        HaloLogger.App.Info(
+                            $"[Backup] 配额自救：释放 {reclaimed} 字节（超额 {KeepPerSession}/会话 + 孤儿目录）。"
+                        );
+                    }
+                    catch
+                    {
+                        // 日志失败不影响自救
+                    }
+                    used = GetGlobalBackupBytes(root);
+                }
+            }
+
             if (used + bytes.Length > GlobalQuotaBytes)
             {
                 try
                 {
                     HaloLogger.App.Warn(
-                        $"[Backup] {QuotaExceededCode}：全局备份已用 {used} 字节，本次 +{bytes.Length} 将超配额 {GlobalQuotaBytes}。写入已阻塞。"
+                        $"[Backup] {QuotaExceededCode}：已用 {used}，本次 +{bytes.Length} 超配额 {GlobalQuotaBytes}，自救后仍不足。"
                     );
                 }
                 catch
@@ -80,7 +113,8 @@ internal static class BackupStore
                     // 日志失败不影响拒绝语义
                 }
                 throw new InvalidOperationException(
-                    $"{QuotaExceededCode}：备份配额超限（已用 {used} 字节/配额 {GlobalQuotaBytes} 字节）。已拒绝本次备份，写盘已中止以防无退路覆盖；请清理 <DataRoot>/backups 后重试。"
+                    $"{QuotaExceededCode}：备份配额超限（已用 {used} 字节/配额 {GlobalQuotaBytes} 字节）。"
+                        + "已尝试清理超额与孤儿备份仍不足，写盘已中止。请在「设置 - 存储」中清理文件备份后重试。"
                 );
             }
 
@@ -144,74 +178,25 @@ internal static class BackupStore
     /// <summary>超限按 mtime 删最旧，只保留 keep 个 .bak（含配套 .meta.json + index 条目）。</summary>
     internal static void Prune(string sessionDir, int keep)
     {
-        if (keep < 0)
+        var result = FileBackupVault.SweepSession(sessionDir, keep, dryRun: false);
+        if (result.DeletedBakNames.Count > 0)
         {
-            keep = 0;
+            RebuildIndexAfterPrune(
+                sessionDir,
+                result.DeletedBakNames.ToHashSet(StringComparer.OrdinalIgnoreCase)
+            );
         }
+    }
 
-        if (!Directory.Exists(sessionDir))
+    /// <summary>清理后按已删文件名重建会话索引；索引损坏则重建为空表。</summary>
+    internal static void RebuildIndexAfterSweep(FileBackupSweepResult sweep)
+    {
+        foreach (var (sessionDir, deletedNames) in sweep.DeletedBySessionDir)
         {
-            return;
-        }
-
-        string[] baks = Directory.GetFiles(sessionDir, "*.bak");
-        if (baks.Length <= keep)
-        {
-            return;
-        }
-
-        // need22-P0 S4：按 mtime（非文件名字典序）删旧
-        Array.Sort(
-            baks,
-            (a, b) =>
-            {
-                DateTime ta,
-                    tb;
-                try
-                {
-                    ta = File.GetLastWriteTimeUtc(a);
-                }
-                catch
-                {
-                    ta = DateTime.MinValue;
-                }
-                try
-                {
-                    tb = File.GetLastWriteTimeUtc(b);
-                }
-                catch
-                {
-                    tb = DateTime.MinValue;
-                }
-                int c = ta.CompareTo(tb);
-                return c != 0 ? c : string.Compare(a, b, StringComparison.Ordinal);
-            }
-        );
-        var doomed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        int remove = baks.Length - keep;
-        for (int i = 0; i < remove; i++)
-        {
-            doomed.Add(baks[i]);
-            try
-            {
-                File.Delete(baks[i]);
-            }
-            catch { }
-
-            try
-            {
-                string meta = baks[i] + ".meta.json";
-                if (File.Exists(meta))
-                {
-                    File.Delete(meta);
-                }
-            }
-            catch { }
-        }
-
-        if (doomed.Count > 0)
-        {
-            RebuildIndexAfterPrune(sessionDir, doomed);
+            RebuildIndexAfterPrune(
+                sessionDir,
+                deletedNames.ToHashSet(StringComparer.OrdinalIgnoreCase)
+            );
         }
     }
 
@@ -410,7 +395,7 @@ internal static class BackupStore
         }
     }
 
-    private static void RebuildIndexAfterPrune(string sessionDir, HashSet<string> removedFullPaths)
+    internal static void RebuildIndexAfterPrune(string sessionDir, HashSet<string> removedFullPaths)
     {
         try
         {
@@ -446,6 +431,9 @@ internal static class BackupStore
             list.RemoveAll(e => e != null && removedNames.Contains(e.Bak));
             if (list.Count != before)
             {
+                // index.json 已存在时先删再原子写（AtomicWriteBytes 用 overwrite:false）
+                if (File.Exists(indexPath))
+                    File.Delete(indexPath);
                 AtomicWriteText(indexPath, JsonSerializer.Serialize(list));
             }
         }

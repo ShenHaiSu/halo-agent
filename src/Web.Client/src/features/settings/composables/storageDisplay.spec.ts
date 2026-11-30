@@ -11,6 +11,7 @@ import {
   healthTagType,
   isLogChannelEmpty,
   parseAttachmentReport,
+  parseFileBackupReport,
 } from './storageDisplay';
 
 describe('磁盘占用率口径', () => {
@@ -169,5 +170,44 @@ describe('附件清理报告解析', () => {
       dryRun: true,
       retentionDays: 0,
     });
+  });
+});
+
+describe('parseFileBackupReport', () => {
+  it('正常解析完整报告', () => {
+    const r = parseFileBackupReport({
+      dryRun: false,
+      scope: 'expiredAndOrphan',
+      retentionDays: 30,
+      scannedFiles: 128,
+      scannedBytes: 1000,
+      matchedFiles: 12,
+      matchedBytes: 340,
+      deletedFiles: 12,
+      freedBytes: 340,
+      failedEntries: 0,
+      removedOrphanDirs: 2,
+      removedEmptyDirs: 2,
+      warnings: ['w1'],
+    });
+    expect(r).not.toBeNull();
+    expect(r!.deletedFiles).toBe(12);
+    expect(r!.scope).toBe('expiredAndOrphan');
+    expect(r!.warnings).toEqual(['w1']);
+  });
+
+  it('null / 非对象回退 null', () => {
+    expect(parseFileBackupReport(null)).toBeNull();
+    expect(parseFileBackupReport('str')).toBeNull();
+    expect(parseFileBackupReport(42)).toBeNull();
+  });
+
+  it('字段缺失回退默认值，warnings 非数组回退空', () => {
+    const r = parseFileBackupReport({ scope: 'orphan', warnings: 'not-array' });
+    expect(r).not.toBeNull();
+    expect(r!.scannedFiles).toBe(0);
+    expect(r!.warnings).toEqual([]);
+    expect(r!.scope).toBe('orphan');
+    expect(r!.dryRun).toBe(true);
   });
 });

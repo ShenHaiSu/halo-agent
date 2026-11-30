@@ -219,6 +219,28 @@ export function mockSystemMethods(s: MockState): Partial<HostBridgeApi> {
         },
       };
     },
+    async cleanupFileBackups(request: { scope: 'expired' | 'orphan' | 'expiredAndOrphan'; retentionDays: number; dryRun: boolean }) {
+      const report = {
+        dryRun: request.dryRun,
+        scope: request.scope,
+        retentionDays: request.retentionDays,
+        scannedFiles: 128,
+        scannedBytes: 1258291,
+        matchedFiles: request.scope === 'orphan' ? 0 : 12,
+        matchedBytes: request.scope === 'orphan' ? 0 : 348160,
+        deletedFiles: request.dryRun ? 0 : 12,
+        freedBytes: request.dryRun ? 0 : 348160,
+        failedEntries: 0,
+        removedOrphanDirs: request.scope === 'expired' ? 0 : 2,
+        removedEmptyDirs: request.dryRun ? 0 : 2,
+        warnings: [],
+      };
+      return {
+        ok: true,
+        data: report,
+        message: request.dryRun ? '统计完成（Mock）' : '清理完成（Mock）',
+      };
+    },
     async getRecentHostEvents(limit = 20) {
       return {
         ok: true,

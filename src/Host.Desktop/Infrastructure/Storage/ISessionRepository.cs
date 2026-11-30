@@ -103,7 +103,8 @@ public interface ISessionRepository
     Task<SessionDeletionStorageResult> DeleteSessionTreeAsync(
         string workspaceId,
         IReadOnlyList<SessionDeletionNode> nodes,
-        CancellationToken ct = default
+        CancellationToken ct = default,
+        bool purgeFileBackups = false
     );
 
     /// <summary>
