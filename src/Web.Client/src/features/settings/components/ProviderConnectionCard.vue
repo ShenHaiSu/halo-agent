@@ -82,7 +82,11 @@
             class="font-mono text-xs"
             data-testid="provider-apikey-input"
             @update:value="emit('update:api-key', $event)"
+            @keydown="caps.onKeydown($event)"
+            @keyup="caps.onKeyup($event)"
+            @blur="caps.onBlur()"
           />
+          <CapsLockHint :show="caps.capsLockOn.value" />
         </div>
         <div class="space-y-1" data-testid="provider-proxy-block">
           <label class="text-xs text-secondary">服务商代理策略 (默认继承全局)</label>
@@ -135,6 +139,10 @@
 <script setup lang="ts">
 import type { ProviderConfig, ProviderEndpointPreviewDto, ProviderProxyMode } from '@shared/bridge/hostBridge';
 import { providerProxyModeOptions, proxySchemeOptions } from '../composables/providerOptions';
+import { useCapsLock } from '../composables/useCapsLock';
+import CapsLockHint from './CapsLockHint.vue';
+
+const caps = useCapsLock();
 
 const props = defineProps<{
   provider: ProviderConfig;
