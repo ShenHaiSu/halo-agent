@@ -63,4 +63,28 @@ describe('plugin API 桥方法名与降级', () => {
     await createPluginApi(t).setPluginEnabled('hello-world', true);
     expect(t.call).toHaveBeenCalledWith('setPluginEnabled', 'hello-world', true);
   });
+
+  it('invoke/listPluginMethods 调用 camelCase 方法名并透传参数', async () => {
+    const t = transport({ reply: { ok: true, data: { value: 1 } } });
+    const api = createPluginApi(t);
+    await api.listPluginMethods();
+    await api.invokePluginMethod('demo.echo', '{"text":"hi"}');
+    expect(t.call).toHaveBeenCalledWith('listPluginMethods');
+    expect(t.call).toHaveBeenCalledWith('invokePluginMethod', 'demo.echo', '{"text":"hi"}');
+  });
+
+  it('invokePluginMethod 在 supports=false 时返回 PLUGIN_UNSUPPORTED 且不调 call', async () => {
+    const t = transport({ supports: false });
+    const res = await createPluginApi(t).invokePluginMethod('demo.echo', '{}');
+    expect(res.ok).toBe(false);
+    expect(res.code).toBe('PLUGIN_UNSUPPORTED');
+    expect(t.call).not.toHaveBeenCalled();
+  });
+
+  it('invokePluginMethod 透传后端错误码', async () => {
+    const t = transport({ reply: { ok: false, code: 'PLUGIN_HOST_CRASHED', message: '进程退出' } });
+    const res = await createPluginApi(t).invokePluginMethod('demo.echo', '{}');
+    expect(res.ok).toBe(false);
+    expect(res.code).toBe('PLUGIN_HOST_CRASHED');
+  });
 });

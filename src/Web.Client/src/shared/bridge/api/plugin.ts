@@ -1,9 +1,10 @@
 /** 插件域 API：薄封装 t.call + supports 降级 + normalizeBridgePayload camel 归一。 */
 import type { BridgeTransport } from '../transport/transport';
-import type { BridgeResponse, HostBridgeApi, PluginDetail, PluginListItem, PluginOpResult } from '../protocol/types';
+import type { BridgeResponse, HostBridgeApi, PluginDetail, PluginListItem, PluginMethodView, PluginOpResult } from '../protocol/types';
 import { normalizeBridgePayload } from './normalize';
 
-type PluginMethods = 'listPlugins' | 'getPluginDetail' | 'setPluginEnabled' | 'uninstallPlugin';
+type PluginMethods =
+  'listPlugins' | 'getPluginDetail' | 'setPluginEnabled' | 'uninstallPlugin' | 'listPluginMethods' | 'invokePluginMethod';
 
 function unsupported<T>(code: string, message: string): BridgeResponse<T> {
   return { ok: false, code, message };
@@ -49,6 +50,26 @@ export function createPluginApi(t: BridgeTransport): Pick<HostBridgeApi, PluginM
         return normalizeBridgePayload<BridgeResponse<PluginOpResult>>(await t.call('uninstallPlugin', id ?? ''));
       } catch (e) {
         return unsupported<PluginOpResult>('PLUGIN_UNINSTALL_ERROR', (e as Error)?.message ?? '卸载插件失败');
+      }
+    },
+    async listPluginMethods() {
+      if (!t.supports('listPluginMethods')) {
+        return unsupported<PluginMethodView[]>('PLUGIN_UNSUPPORTED', '当前宿主不支持插件方法探测');
+      }
+      try {
+        return normalizeBridgePayload<BridgeResponse<PluginMethodView[]>>(await t.call('listPluginMethods'));
+      } catch (e) {
+        return unsupported<PluginMethodView[]>('PLUGIN_INVOKE_ERROR', (e as Error)?.message ?? '列出插件方法失败');
+      }
+    },
+    async invokePluginMethod(method: string, argsJson: string) {
+      if (!t.supports('invokePluginMethod')) {
+        return unsupported<unknown>('PLUGIN_UNSUPPORTED', '当前宿主不支持插件桥方法');
+      }
+      try {
+        return normalizeBridgePayload<BridgeResponse<unknown>>(await t.call('invokePluginMethod', method ?? '', argsJson ?? '{}'));
+      } catch (e) {
+        return unsupported<unknown>('PLUGIN_INVOKE_ERROR', (e as Error)?.message ?? '调用插件方法失败');
       }
     },
   };

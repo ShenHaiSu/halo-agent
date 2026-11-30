@@ -137,6 +137,12 @@
             </div>
           </n-collapse-item>
         </n-collapse>
+        <div v-if="panelComponent" class="pm-plugin-panel-wrap">
+          <div class="pm-plugin-panel-title text-secondary">插件面板</div>
+          <div :data-plugin-id="store.detail.summary.id" class="plugin-panel-slot" data-testid="pm-plugin-panel-slot">
+            <component :is="panelComponent" />
+          </div>
+        </div>
       </template>
       <n-alert v-else type="warning" :show-icon="true">未找到插件详情</n-alert>
     </n-modal>
@@ -144,11 +150,12 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue';
+import { ref, computed, watch, defineAsyncComponent, type Component, onMounted, onUnmounted } from 'vue';
 import { useMessage, useDialog } from 'naive-ui';
 import { Puzzle } from 'lucide-vue-next';
 import { usePluginStore } from '@/stores/pluginStore';
 import { PLUGIN_STATUS_LABELS, PLUGIN_PERMISSION_LABELS, type PluginListItem, type PluginStatus } from '@shared/bridge/hostBridge';
+import { findPanelEntry, resolvePluginPanelUrl } from '@shared/bridge/pluginPanel';
 
 const store = usePluginStore();
 const message = useMessage();
@@ -157,6 +164,35 @@ const dialog = useDialog();
 const statusFilter = ref<'all' | PluginStatus>('all');
 const keyword = ref('');
 const showDetail = ref(false);
+
+/** 懒加载的插件面板组件；详情关闭或插件停用时置空，实现卸载。 */
+const panelComponent = ref<Component | null>(null);
+const EmptyPanel = { template: '<div />' };
+
+/**
+ * 仅对已启用的沙箱插件渲染 plugin-panel 槽位：校验 entry、解析宿主资源 URL 后动态 import。
+ * 运行时路径必须 @vite-ignore，避免 Vite 静态解析；加载失败降级空面板，不打断管理页。
+ */
+function syncPanelComponent(): void {
+  const detail = store.detail;
+  const summary = detail?.summary;
+  if (!showDetail.value || !summary?.enabled || summary.kind !== 'sandboxed') {
+    panelComponent.value = null;
+    return;
+  }
+  const entry = findPanelEntry(detail?.ui ?? []);
+  const url = entry ? resolvePluginPanelUrl(summary.id, entry) : null;
+  if (!url) {
+    panelComponent.value = null;
+    return;
+  }
+  panelComponent.value = defineAsyncComponent({
+    loader: () => import(/* @vite-ignore */ url).catch(() => EmptyPanel),
+    timeout: 8000,
+  });
+}
+
+watch([showDetail, () => store.detail], syncPanelComponent);
 
 const statusOptions = [
   { label: '全部', value: 'all' },
@@ -304,5 +340,19 @@ onUnmounted(() => {
 }
 .mb-3 {
   margin-bottom: 12px;
+}
+.pm-plugin-panel-wrap {
+  margin-top: 12px;
+  border-top: 1px solid rgba(128, 128, 128, 0.15);
+  padding-top: 10px;
+}
+.pm-plugin-panel-title {
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+.plugin-panel-slot {
+  min-height: 40px;
+  max-width: 100%;
+  overflow-x: hidden;
 }
 </style>

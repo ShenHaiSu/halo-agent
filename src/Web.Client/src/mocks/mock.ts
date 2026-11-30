@@ -61,6 +61,12 @@ export function createBrowserMockBridge(): HostBridgeApi {
     async uninstallPlugin() {
       return { ok: true, data: { ok: true } };
     },
+    async listPluginMethods() {
+      return { ok: true, data: [] };
+    },
+    async invokePluginMethod() {
+      return { ok: false, code: 'PLUGIN_UNSUPPORTED', message: 'Mock 模式无插件方法' };
+    },
   } as HostBridgeApi;
   s.self = bridge;
   return bridge;

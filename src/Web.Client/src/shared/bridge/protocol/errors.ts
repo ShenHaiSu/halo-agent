@@ -79,6 +79,10 @@ export type PluginErrorCode =
   | 'PLUGIN_DISABLE_ERROR'
   | 'PLUGIN_UNINSTALL_ERROR'
   | 'PLUGIN_TIMEOUT'
+  | 'PLUGIN_HOST_CRASHED'
+  | 'PLUGIN_EXEC_ERROR'
+  | 'PLUGIN_PATH_OUTSIDE_WORKSPACE'
+  | 'CANCELLED'
   | 'PLUGIN_UNSUPPORTED';
 
 const PLUGIN_ERROR_MESSAGES: Record<string, string> = {
@@ -92,6 +96,10 @@ const PLUGIN_ERROR_MESSAGES: Record<string, string> = {
   PLUGIN_DISABLE_ERROR: '插件停用失败，请重试',
   PLUGIN_UNINSTALL_ERROR: '插件卸载失败，请检查目录权限后重试',
   PLUGIN_TIMEOUT: '插件调用超时，请稍后重试',
+  PLUGIN_HOST_CRASHED: '插件进程已退出，宿主不受影响，请检查插件后重试',
+  PLUGIN_EXEC_ERROR: '插件执行失败，请查看插件状态',
+  PLUGIN_PATH_OUTSIDE_WORKSPACE: '插件试图访问工作区以外的路径，已被拦截',
+  CANCELLED: '调用已取消',
   PLUGIN_UNSUPPORTED: '当前宿主不支持插件功能，请升级宿主',
 };
 
