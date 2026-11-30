@@ -40,10 +40,6 @@ public static class ServiceRegistration
         ));
         p.AddSingleton(sp => new SessionHistoryDb(sp.GetRequiredService<StoragePathManager>()));
         p.AddSingleton(sp => new SessionHistoryStore(sp.GetRequiredService<SessionHistoryDb>()));
-        p.AddSingleton(sp => new FileBackupCleanupService(
-            sp.GetRequiredService<StoragePathManager>(),
-            sp.GetRequiredService<ISessionRepository>()
-        ));
     }
 
     public static void AddConfig(HaloServiceProvider p)

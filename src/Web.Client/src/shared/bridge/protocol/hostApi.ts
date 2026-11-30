@@ -1,8 +1,6 @@
 /** need21-F02: HostBridgeApi 接口（旧 src/bridge/types.ts 尾部原样迁移，签名不变）。 */
 import type {
   BridgeResponse,
-  FileBackupCleanupReport,
-  FileBackupCleanupRequest,
   StorageBreakdown,
   StorageConfigInfo,
   StorageEventDto,
@@ -85,8 +83,6 @@ export interface HostBridgeApi {
   compactWorkspaceHistory: (workspaceId: string) => Promise<BridgeResponse<WorkspaceCompactionResult>>;
   /** 手动清理工作区历史库备份；旧宿主缺失时由 transport 探测禁用。 */
   deleteWorkspaceBackup: (workspaceId: string) => Promise<BridgeResponse<WorkspaceBackupCleanupResult>>;
-  /** 清理文件备份（backups 目录）；dryRun=true 只统计不删。 */
-  cleanupFileBackups: (request: FileBackupCleanupRequest) => Promise<BridgeResponse<FileBackupCleanupReport>>;
   getRecentHostEvents: (limit?: number) => Promise<BridgeResponse<StorageEventDto[]>>;
   cleanupImageAttachments: (retentionDays?: number, dryRun?: boolean) => Promise<BridgeResponse<string>>;
 

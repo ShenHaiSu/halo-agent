@@ -38,27 +38,6 @@ describe('存储增强桥契约一致性', () => {
     await api.deleteWorkspaceBackup('ws_a');
     expect(call).toHaveBeenLastCalledWith('deleteWorkspaceBackup', 'ws_a');
 
-    call.mockResolvedValue({
-      ok: true,
-      data: {
-        dryRun: true,
-        scope: 'expired',
-        retentionDays: 30,
-        scannedFiles: 0,
-        scannedBytes: 0,
-        matchedFiles: 0,
-        matchedBytes: 0,
-        deletedFiles: 0,
-        freedBytes: 0,
-        failedEntries: 0,
-        removedOrphanDirs: 0,
-        removedEmptyDirs: 0,
-        warnings: [],
-      },
-    });
-    await api.cleanupFileBackups({ scope: 'expired', retentionDays: 30, dryRun: true });
-    expect(call).toHaveBeenLastCalledWith('cleanupFileBackups', JSON.stringify({ scope: 'expired', retentionDays: 30, dryRun: true }));
-
     call.mockResolvedValue({ ok: true, data: [] });
     await api.getRecentHostEvents(5);
     expect(call).toHaveBeenLastCalledWith('getRecentHostEvents', 5);

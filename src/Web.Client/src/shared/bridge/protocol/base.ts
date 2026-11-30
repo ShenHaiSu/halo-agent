@@ -135,30 +135,6 @@ export interface StorageMigrationResult {
   message: string;
 }
 
-export type FileBackupCleanupScope = 'expired' | 'orphan' | 'expiredAndOrphan';
-
-export interface FileBackupCleanupRequest {
-  scope: FileBackupCleanupScope;
-  retentionDays: number;
-  dryRun: boolean;
-}
-
-export interface FileBackupCleanupReport {
-  dryRun: boolean;
-  scope: FileBackupCleanupScope;
-  retentionDays: number;
-  scannedFiles: number;
-  scannedBytes: number;
-  matchedFiles: number;
-  matchedBytes: number;
-  deletedFiles: number;
-  freedBytes: number;
-  failedEntries: number;
-  removedOrphanDirs: number;
-  removedEmptyDirs: number;
-  warnings: string[];
-}
-
 export interface HostEventEnvelope<T = unknown> {
   type: string;
   payload: T;

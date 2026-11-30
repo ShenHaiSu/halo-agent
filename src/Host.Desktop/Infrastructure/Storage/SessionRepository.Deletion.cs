@@ -14,8 +14,7 @@ public sealed partial class SessionRepository : ISessionRepository
     public async Task<SessionDeletionStorageResult> DeleteSessionTreeAsync(
         string workspaceId,
         IReadOnlyList<SessionDeletionNode> nodes,
-        CancellationToken ct = default,
-        bool purgeFileBackups = false
+        CancellationToken ct = default
     )
     {
         var stableNodes = nodes
@@ -130,30 +129,6 @@ public sealed partial class SessionRepository : ISessionRepository
                         $"DIRECTORY_RESIDUAL workspaceId={workspaceId} sessionId={sessionId} path={directory}"
                     );
                     LogDeletionWarning(warnings[^1]);
-                }
-                else if (purgeFileBackups)
-                {
-                    // 目录阶段成功后才级联删备份，避免回滚后备份已被删。
-                    if (
-                        FileBackupVault.DeleteSessionDir(
-                            _storageManager.CurrentDataRoot,
-                            workspaceId,
-                            sessionId,
-                            ct,
-                            out var backupFailures
-                        )
-                    )
-                    {
-                        // 成功：无残留
-                    }
-                    else
-                    {
-                        residual.Add(sessionId);
-                        warnings.Add(
-                            $"BACKUP_DELETE_FAILED workspaceId={workspaceId} sessionId={sessionId}"
-                        );
-                        LogDeletionWarning(warnings[^1]);
-                    }
                 }
             }
             catch (Exception ex)

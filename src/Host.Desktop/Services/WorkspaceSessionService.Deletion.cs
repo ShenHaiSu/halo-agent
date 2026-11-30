@@ -147,11 +147,8 @@ public sealed partial class WorkspaceSessionService : IWorkspaceSessionService
                     }
 
                     string backupFileName = Path.GetFileName(backup.BackupPath);
-                    bool purgeFileBackups = _sessionRepository
-                        .Storage.LoadAppSettings()
-                        .PurgeFileBackupsOnSessionDelete;
                     var storageResult = await _sessionRepository
-                        .DeleteSessionTreeAsync(wsId, tree.Nodes, ct, purgeFileBackups)
+                        .DeleteSessionTreeAsync(wsId, tree.Nodes, ct)
                         .ConfigureAwait(false);
                     var deletedIds = tree.Nodes.Select(node => node.SessionId).ToList();
                     if (!storageResult.DatabaseCommitted)

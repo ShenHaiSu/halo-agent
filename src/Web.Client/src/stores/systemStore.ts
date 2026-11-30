@@ -139,10 +139,6 @@ export const useSystemStore = defineStore('system', () => {
     return getHostBridge().deleteWorkspaceBackup(workspaceId);
   }
 
-  async function cleanupFileBackups(request: import('@shared/bridge/hostBridge').FileBackupCleanupRequest) {
-    return getHostBridge().cleanupFileBackups(request);
-  }
-
   async function getUsageDbStatus() {
     return getHostBridge().getUsageDbStatus();
   }
@@ -216,7 +212,6 @@ export const useSystemStore = defineStore('system', () => {
     getStorageBreakdown,
     compactWorkspaceHistory,
     deleteWorkspaceBackup,
-    cleanupFileBackups,
     getUsageDbStatus,
     getRecentHostEvents,
     setLogRetentionDays,

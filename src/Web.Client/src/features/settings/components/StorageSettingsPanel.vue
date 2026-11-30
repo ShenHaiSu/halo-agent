@@ -100,7 +100,6 @@
             </template>
           </div>
           <div class="text-[11px] text-secondary font-mono">合计：{{ formatBytes(breakdown.totalBytes) }}</div>
-          <FileBackupCleanupCard @cleaned="loadBreakdown" />
           <div v-if="databaseDetails.length > 0" class="space-y-1.5 border-t border-subtle pt-2" data-testid="storage-database-details">
             <div class="text-xs font-medium text-secondary">历史库双口径（物理总量不变，仅解释“删会话后文件为何没立刻缩小”）</div>
             <div class="text-[11px] text-secondary font-mono" data-testid="storage-database-summary">
@@ -170,7 +169,7 @@
                 data-testid="cleanup-backup-btn"
                 @click="handleCleanupBackup"
               >
-                清理历史库快照备份…
+                清理备份…
               </n-button>
             </div>
             <div v-if="!canCompact || !canDeleteBackup" class="text-[11px] text-secondary" data-testid="maintenance-unsupported-tip">
@@ -400,7 +399,6 @@ import { selectDatabaseDetails, summarizeDatabaseDetails, useStorageMaintenance 
 import { copyTextToClipboard } from '@features/session/utils/historyAnchor';
 import StorageDiagnosticCard from './StorageDiagnosticCard.vue';
 import StorageEventTimelineCard from './StorageEventTimelineCard.vue';
-import FileBackupCleanupCard from './FileBackupCleanupCard.vue';
 
 const systemStore = useSystemStore();
 const message = useMessage();
@@ -638,8 +636,8 @@ function handleCleanupBackup() {
     return;
   }
   dialog.warning({
-    title: '清理历史库快照备份',
-    content: `将删除工作区 ${target} 的 history.db.bak 与残留临时文件，主库与 WAL/SHM 不受影响。与「文件备份清理」不同，此处只删 history.db.bak。删除后无法从该备份恢复，确认继续？`,
+    title: '清理历史库备份',
+    content: `将删除工作区 ${target} 的 history.db.bak 与残留临时文件，主库与 WAL/SHM 不受影响。删除后无法从该备份恢复，确认继续？`,
     positiveText: '确认删除备份',
     negativeText: '取消',
     onPositiveClick: async () => {
