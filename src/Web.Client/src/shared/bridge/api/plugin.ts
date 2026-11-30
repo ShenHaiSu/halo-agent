@@ -1,0 +1,55 @@
+/** 插件域 API：薄封装 t.call + supports 降级 + normalizeBridgePayload camel 归一。 */
+import type { BridgeTransport } from '../transport/transport';
+import type { BridgeResponse, HostBridgeApi, PluginDetail, PluginListItem, PluginOpResult } from '../protocol/types';
+import { normalizeBridgePayload } from './normalize';
+
+type PluginMethods = 'listPlugins' | 'getPluginDetail' | 'setPluginEnabled' | 'uninstallPlugin';
+
+function unsupported<T>(code: string, message: string): BridgeResponse<T> {
+  return { ok: false, code, message };
+}
+
+export function createPluginApi(t: BridgeTransport): Pick<HostBridgeApi, PluginMethods> {
+  return {
+    async listPlugins() {
+      if (!t.supports('listPlugins')) {
+        return unsupported<PluginListItem[]>('PLUGIN_UNSUPPORTED', '当前宿主不支持插件功能');
+      }
+      try {
+        return normalizeBridgePayload<BridgeResponse<PluginListItem[]>>(await t.call('listPlugins'));
+      } catch (e) {
+        return unsupported<PluginListItem[]>('PLUGIN_INVOKE_ERROR', (e as Error)?.message ?? '列出插件失败');
+      }
+    },
+    async getPluginDetail(id: string) {
+      if (!t.supports('getPluginDetail')) {
+        return unsupported<PluginDetail>('PLUGIN_UNSUPPORTED', '当前宿主不支持插件详情');
+      }
+      try {
+        return normalizeBridgePayload<BridgeResponse<PluginDetail>>(await t.call('getPluginDetail', id ?? ''));
+      } catch (e) {
+        return unsupported<PluginDetail>('PLUGIN_INVOKE_ERROR', (e as Error)?.message ?? '获取插件详情失败');
+      }
+    },
+    async setPluginEnabled(id: string, enabled: boolean) {
+      if (!t.supports('setPluginEnabled')) {
+        return unsupported<PluginOpResult>('PLUGIN_UNSUPPORTED', '当前宿主不支持插件开关');
+      }
+      try {
+        return normalizeBridgePayload<BridgeResponse<PluginOpResult>>(await t.call('setPluginEnabled', id ?? '', !!enabled));
+      } catch (e) {
+        return unsupported<PluginOpResult>('PLUGIN_INVOKE_ERROR', (e as Error)?.message ?? '设置插件状态失败');
+      }
+    },
+    async uninstallPlugin(id: string) {
+      if (!t.supports('uninstallPlugin')) {
+        return unsupported<PluginOpResult>('PLUGIN_UNSUPPORTED', '当前宿主不支持插件卸载');
+      }
+      try {
+        return normalizeBridgePayload<BridgeResponse<PluginOpResult>>(await t.call('uninstallPlugin', id ?? ''));
+      } catch (e) {
+        return unsupported<PluginOpResult>('PLUGIN_UNINSTALL_ERROR', (e as Error)?.message ?? '卸载插件失败');
+      }
+    },
+  };
+}

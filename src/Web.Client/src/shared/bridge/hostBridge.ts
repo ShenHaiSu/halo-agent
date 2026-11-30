@@ -232,6 +232,7 @@ export function wrapNativeHostBridge(rawBridge: unknown): HostBridgeApi {
 export { createHostBridgeApi } from './api';
 export { normalizeGlobalProxyMode, normalizeProviderProxyMode, normalizeLlmProtocol } from './api/normalize';
 export { normalizeVisionFlag } from './protocol/types';
+export { PLUGIN_STATUS_LABELS, PLUGIN_PERMISSION_LABELS } from './protocol/plugin';
 export type {
   AgentConfigDocument,
   AppearanceSettingsDto,
@@ -274,6 +275,15 @@ export type {
   PromptConfigDocument,
   PromptDiagnosticsDto,
   PromptPreviewDto,
+  PluginDetail,
+  PluginKind,
+  PluginListItem,
+  PluginOpResult,
+  PluginSecretView,
+  PluginStatus,
+  PluginToolView,
+  PluginMethodView,
+  PluginUiView,
   ProviderConfig,
   ProviderEndpointPreviewDto,
   ProviderProxyMode,

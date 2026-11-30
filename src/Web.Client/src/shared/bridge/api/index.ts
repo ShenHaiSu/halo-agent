@@ -4,12 +4,14 @@ import type { HostBridgeApi } from '../protocol/types';
 import { createAgentApi } from './agent';
 import { createConfigApi } from './config';
 import { createModelCatalogApi } from './modelCatalog';
+import { createPluginApi } from './plugin';
 import { createSessionApi } from './session';
 import { createSystemApi } from './system';
 
 export { createAgentApi, startAgentTurn, type StartAgentTurnParams } from './agent';
 export { createConfigApi } from './config';
 export { createModelCatalogApi } from './modelCatalog';
+export { createPluginApi } from './plugin';
 export { createSessionApi } from './session';
 export { createSystemApi } from './system';
 
@@ -20,6 +22,7 @@ export function createHostBridgeApi(t: BridgeTransport): HostBridgeApi {
     ...createConfigApi(t),
     ...createModelCatalogApi(t),
     ...createAgentApi(t),
+    ...createPluginApi(t),
     ...createSessionApi(t),
   };
 }

@@ -48,6 +48,19 @@ export function createBrowserMockBridge(): HostBridgeApi {
     ...mockModelCatalogMethods(s),
     ...mockProviderTransferMethods(s),
     ...mockWorkspaceMethods(s),
+    // 插件系统 Mock：空列表 + 无操作成功信封，显式空态（不静默伪造数据）。
+    async listPlugins() {
+      return { ok: true, data: [] };
+    },
+    async getPluginDetail() {
+      return { ok: false, code: 'PLUGIN_NOT_FOUND', message: 'Mock 模式无插件详情' };
+    },
+    async setPluginEnabled() {
+      return { ok: true, data: { ok: true } };
+    },
+    async uninstallPlugin() {
+      return { ok: true, data: { ok: true } };
+    },
   } as HostBridgeApi;
   s.self = bridge;
   return bridge;

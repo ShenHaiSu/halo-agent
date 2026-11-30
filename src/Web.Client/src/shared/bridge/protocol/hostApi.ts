@@ -23,6 +23,7 @@ import type {
 } from './providers';
 import type { FetchProviderModelsResult, ImportDiscoveredModelsRequest } from './modelCatalog';
 import type { UnifiedLlmRequestDto } from './llm';
+import type { PluginDetail, PluginListItem, PluginOpResult } from './plugin';
 import type {
   AgentConfigDocument,
   AppearanceSettingsDto,
@@ -283,4 +284,9 @@ export interface HostBridgeApi {
   setLastActive: (workspaceId: string, sessionId: string) => Promise<BridgeResponse<boolean>>;
   getAppearance: () => Promise<BridgeResponse<AppearanceSettingsDto>>;
   setAppearance: (settingsJson: string) => Promise<BridgeResponse<boolean>>;
+  // 插件系统（P0 固定桥方法；旧宿主缺方法时由域 API 走 supports 降级）
+  listPlugins: () => Promise<BridgeResponse<PluginListItem[]>>;
+  getPluginDetail: (id: string) => Promise<BridgeResponse<PluginDetail>>;
+  setPluginEnabled: (id: string, enabled: boolean) => Promise<BridgeResponse<PluginOpResult>>;
+  uninstallPlugin: (id: string) => Promise<BridgeResponse<PluginOpResult>>;
 }
