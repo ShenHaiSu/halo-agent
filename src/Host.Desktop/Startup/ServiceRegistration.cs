@@ -3,6 +3,7 @@ using Host.Desktop.Infrastructure.Config;
 using Host.Desktop.Infrastructure.Network;
 using Host.Desktop.Infrastructure.Storage;
 using Host.Desktop.LlmGateway;
+using Host.Desktop.Plugins;
 using Host.Desktop.Services;
 using Host.Desktop.Tools;
 using Host.Desktop.Tools.BuiltIn;
@@ -27,6 +28,7 @@ public static class ServiceRegistration
         AddGateway(p);
         AddSession(p);
         AddTools(p);
+        AddPlugins(p, storage);
         AddAgent(p);
         AddBridge(p, mainForm, gpuDisabled);
         return p;
@@ -92,6 +94,32 @@ public static class ServiceRegistration
     public static void AddTools(HaloServiceProvider p)
     {
         p.AddSingleton(sp => new ToolRegistry());
+    }
+
+    /// <summary>
+    /// 插件系统注册（置于 AddTools 之后、AddBridge 之前）：Store / Registrar / 方法/UI 目录 / Loader 均为单例，
+    /// Bridge 从容器取同一个 Loader 实例。只加 AddSingleton，不新增程序集。
+    /// </summary>
+    public static void AddPlugins(HaloServiceProvider p, StoragePathManager storage)
+    {
+        p.AddSingleton<IPluginStore>(sp => new PluginStore(storage.PluginRegistryFilePath));
+        p.AddSingleton(sp => new PluginMethodRegistry());
+        p.AddSingleton(sp => new PluginUiRegistry());
+        p.AddSingleton<IPluginCapabilityRegistrar>(sp => new PluginCapabilityRegistrar(
+            sp.GetRequiredService<ToolRegistry>()
+        ));
+        p.AddSingleton<IPluginExecutorFactory>(sp => new TrustedPluginExecutorFactory());
+        p.AddSingleton<IBridgeEventSink>(sp => new BridgeEventSink());
+        p.AddSingleton(sp => new PluginLoader(
+            sp.GetRequiredService<IPluginStore>(),
+            new PluginFileSystem(),
+            sp.GetRequiredService<IPluginCapabilityRegistrar>(),
+            sp.GetRequiredService<PluginMethodRegistry>(),
+            sp.GetRequiredService<PluginUiRegistry>(),
+            sp.GetRequiredService<IPluginExecutorFactory>(),
+            sp.GetRequiredService<IBridgeEventSink>(),
+            storage.PluginsDirectory
+        ));
     }
 
     public static void AddAgent(HaloServiceProvider p)
@@ -165,7 +193,8 @@ public static class ServiceRegistration
             agentConfigService: sp.GetRequiredService<AgentConfigService>(),
             skillMemoryService: sp.GetRequiredService<SkillMemoryService>(),
             subCoordinator: sp.GetRequiredService<SubAgentCoordinator>(),
-            toolRegistry: sp.GetRequiredService<ToolRegistry>()
+            toolRegistry: sp.GetRequiredService<ToolRegistry>(),
+            pluginLoader: sp.GetRequiredService<PluginLoader>()
         ));
     }
 }

@@ -6,6 +6,7 @@ using Host.Desktop.Infrastructure.Storage;
 using Host.Desktop.LlmGateway;
 using Host.Desktop.LlmGateway.Models;
 using Host.Desktop.ModelCatalog;
+using Host.Desktop.Plugins;
 using Host.Desktop.Services;
 using Host.Desktop.Tools;
 
@@ -88,7 +89,8 @@ public sealed partial class HostBridgeFacade : IHostBridgeFacade
         ToolRegistry? toolRegistry = null,
         SessionOperationCoordinator? sessionOperationCoordinator = null,
         ModelCatalogIgnoreStore? modelCatalogIgnoreStore = null,
-        ProviderModelCatalogService? modelCatalogService = null
+        ProviderModelCatalogService? modelCatalogService = null,
+        PluginLoader? pluginLoader = null
     )
     {
         _mainForm = mainForm ?? Application.OpenForms.Cast<Form>().FirstOrDefault();
@@ -120,6 +122,7 @@ public sealed partial class HostBridgeFacade : IHostBridgeFacade
         _subCoordinator = subCoordinator;
         _toolRegistry = toolRegistry;
         _skillMemoryServiceOpt = skillMemoryService;
+        _pluginLoader = pluginLoader;
     }
 
     /// <summary>need21-B01: DI 路径回填宿主窗体。</summary>

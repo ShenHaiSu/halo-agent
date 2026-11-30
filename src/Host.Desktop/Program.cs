@@ -82,12 +82,29 @@ internal static class Program
             return;
         }
         var provider = ServiceRegistration.AddHaloAgent(storage, null, gpuDisabled);
+        // 插件启动恢复：fire-and-forget，不阻塞窗体构造；内部逐插件 try/catch、异常自吞并记日志。
+        var pluginLoader = provider.GetRequiredService<Host.Desktop.Plugins.PluginLoader>();
+        _ = pluginLoader
+            .DiscoverAndRestoreAsync()
+            .ContinueWith(
+                t =>
+                {
+                    if (t.IsFaulted)
+                    {
+                        HaloLogger.App.Warn(
+                            "[Plugin] 启动恢复失败：" + t.Exception?.GetBaseException().Message
+                        );
+                    }
+                },
+                TaskScheduler.Default
+            );
         try
         {
             Application.Run(new MainForm(provider, storage, gpuDisabled));
         }
         finally
         {
+            pluginLoader.Dispose();
             GuardData?.Dispose();
             GuardData = null;
             GuardApp?.Dispose();
