@@ -1,5 +1,6 @@
 import { computed, ref } from 'vue';
 import type {
+  BackupCleanupResult,
   StorageBreakdown,
   WorkspaceBackupCleanupResult,
   WorkspaceCompactionResult,
@@ -110,6 +111,12 @@ export function describeMaintenanceError(code: string | undefined, fallback: str
       return '磁盘空间不足，无法执行压实';
     case 'BACKUP_DELETE_FAILED':
       return '备份删除失败，文件可能被占用';
+    case 'BACKUP_DIR_MISSING':
+      return '备份目录不存在，无需清理';
+    case 'BACKUP_PARTIAL_FAILED':
+      return '部分备份被占用未删除，可稍后重试';
+    case 'INVALID_RETENTION_DAYS':
+      return '保留天数不合法';
     case 'DELETE_CANCELLED':
       return '操作已取消';
     default:
@@ -122,6 +129,8 @@ export function useStorageMaintenance() {
   const systemStore = useSystemStore();
   const compacting = ref(false);
   const cleaningBackup = ref(false);
+  const cleaningAllBackup = ref(false);
+  const cleaningExpiredBackup = ref(false);
 
   const canCompact = computed(() => {
     try {
@@ -137,6 +146,15 @@ export function useStorageMaintenance() {
       return false;
     }
   });
+  const canCleanupBackup = computed(() => {
+    try {
+      return supportsHostBridgeMethod('cleanupAllToolBackups');
+    } catch {
+      return false;
+    }
+  });
+  // 任一维护动作进行中即忙，按钮互斥（对齐既有 compacting || cleaningBackup 写法）。
+  const busy = computed(() => compacting.value || cleaningBackup.value || cleaningAllBackup.value || cleaningExpiredBackup.value);
 
   async function compactWorkspace(workspaceId: string): Promise<MaintenanceCallResult<WorkspaceCompactionResult>> {
     const id = (workspaceId ?? '').trim();
@@ -190,15 +208,71 @@ export function useStorageMaintenance() {
     }
   }
 
+  async function cleanupAllBackups(): Promise<MaintenanceCallResult<BackupCleanupResult>> {
+    if (!canCleanupBackup.value) {
+      return { ok: false, code: 'STORAGE_UNSUPPORTED', message: describeMaintenanceError('STORAGE_UNSUPPORTED', '备份清理通道不可用') };
+    }
+    if (busy.value) {
+      return {
+        ok: false,
+        code: 'STORAGE_MAINTENANCE_BUSY',
+        message: describeMaintenanceError('STORAGE_MAINTENANCE_BUSY', '备份清理进行中'),
+      };
+    }
+    cleaningAllBackup.value = true;
+    try {
+      const res = await systemStore.cleanupAllToolBackups();
+      if (!res.ok || !res.data?.success) {
+        const code = res.code || res.data?.errorCode || 'BACKUP_DELETE_FAILED';
+        return { ok: false, code, message: res.message || describeMaintenanceError(code, '备份清理失败') };
+      }
+      return { ok: true, message: res.message || '备份清理完成', data: res.data };
+    } finally {
+      cleaningAllBackup.value = false;
+    }
+  }
+
+  async function cleanupExpiredBackups(days: number): Promise<MaintenanceCallResult<BackupCleanupResult>> {
+    if (!Number.isFinite(days) || days < 1 || days > 365) {
+      return { ok: false, code: 'INVALID_RETENTION_DAYS', message: describeMaintenanceError('INVALID_RETENTION_DAYS', '保留天数不合法') };
+    }
+    if (!canCleanupBackup.value) {
+      return { ok: false, code: 'STORAGE_UNSUPPORTED', message: describeMaintenanceError('STORAGE_UNSUPPORTED', '备份清理通道不可用') };
+    }
+    if (busy.value) {
+      return {
+        ok: false,
+        code: 'STORAGE_MAINTENANCE_BUSY',
+        message: describeMaintenanceError('STORAGE_MAINTENANCE_BUSY', '备份清理进行中'),
+      };
+    }
+    cleaningExpiredBackup.value = true;
+    try {
+      const res = await systemStore.cleanupExpiredToolBackups(days);
+      if (!res.ok || !res.data?.success) {
+        const code = res.code || res.data?.errorCode || 'BACKUP_DELETE_FAILED';
+        return { ok: false, code, message: res.message || describeMaintenanceError(code, '备份清理失败') };
+      }
+      return { ok: true, message: res.message || '备份清理完成', data: res.data };
+    } finally {
+      cleaningExpiredBackup.value = false;
+    }
+  }
   return {
     compacting,
     cleaningBackup,
+    cleaningAllBackup,
+    cleaningExpiredBackup,
     canCompact,
     canDeleteBackup,
+    canCleanupBackup,
+    busy,
     selectDatabaseDetails,
     summarizeDatabaseDetails,
     describeMaintenanceError,
     compactWorkspace,
     deleteWorkspaceBackup,
+    cleanupAllBackups,
+    cleanupExpiredBackups,
   };
 }

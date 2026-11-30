@@ -3,11 +3,13 @@ import { mount, flushPromises } from '@vue/test-utils';
 import { createPinia, setActivePinia, type Pinia } from 'pinia';
 import naive from 'naive-ui';
 
-const { bridgeStub, messageStub, dialogStub } = vi.hoisted(() => ({
+const { bridgeStub, messageStub, dialogStub, supportsStub } = vi.hoisted(() => ({
   bridgeStub: {
     getStorageBreakdown: vi.fn(),
     compactWorkspaceHistory: vi.fn(),
     deleteWorkspaceBackup: vi.fn(),
+    cleanupAllToolBackups: vi.fn(),
+    cleanupExpiredToolBackups: vi.fn(),
     getUsageDbStatus: vi.fn(),
     cleanupImageAttachments: vi.fn(),
     cleanupExpiredLogs: vi.fn(),
@@ -25,6 +27,7 @@ const { bridgeStub, messageStub, dialogStub } = vi.hoisted(() => ({
     info: vi.fn(),
     warning: vi.fn(),
   },
+  supportsStub: vi.fn(),
 }));
 
 vi.mock('naive-ui', async (importOriginal) => {
@@ -41,7 +44,7 @@ vi.mock('@shared/bridge/hostBridge', async (importOriginal) => {
   return {
     ...actual,
     getHostBridge: () => bridgeStub,
-    supportsHostBridgeMethod: () => true,
+    supportsHostBridgeMethod: (method: string) => supportsStub(method),
   };
 });
 
@@ -141,18 +144,27 @@ describe('StorageSettingsPanel（存储与日志面板展示增强）', () => {
     bridgeStub.getStorageConfig.mockReset().mockResolvedValue({ ok: true, data: baseConfig });
     bridgeStub.getSystemInfo.mockReset().mockResolvedValue({ ok: true, data: { logsDirectory: 'D:\\HaloAgentData\\logs' } });
     dialogStub.warning.mockReset().mockImplementation((opts: { onPositiveClick?: () => void | Promise<void> }) => opts.onPositiveClick?.());
-    bridgeStub.compactWorkspaceHistory
-      .mockReset()
-      .mockResolvedValue({
-        ok: true,
-        data: { success: true, beforeBytes: 2048, afterBytes: 1024, reclaimedBytes: 1024, walCheckpointed: true },
-      });
+    bridgeStub.compactWorkspaceHistory.mockReset().mockResolvedValue({
+      ok: true,
+      data: { success: true, beforeBytes: 2048, afterBytes: 1024, reclaimedBytes: 1024, walCheckpointed: true },
+    });
     bridgeStub.deleteWorkspaceBackup
       .mockReset()
       .mockResolvedValue({ ok: true, data: { success: true, freedBytes: 512, backupExisted: true } });
+    bridgeStub.cleanupAllToolBackups.mockReset().mockResolvedValue({
+      ok: true,
+      message: '已清理 3 个备份，释放 2048 字节',
+      data: { success: true, deletedCount: 3, freedBytes: 2048, failedCount: 0 },
+    });
+    bridgeStub.cleanupExpiredToolBackups.mockReset().mockResolvedValue({
+      ok: true,
+      message: '已清理 2 个过期备份，释放 1024 字节',
+      data: { success: true, deletedCount: 2, freedBytes: 1024, failedCount: 0 },
+    });
     messageStub.success.mockReset();
     messageStub.error.mockReset();
     messageStub.warning.mockReset();
+    supportsStub.mockReset().mockReturnValue(true);
   });
 
   it('磁盘占用率显示已用/总量，0 字节日志通道显示空文件', async () => {
@@ -424,5 +436,57 @@ describe('StorageSettingsPanel（存储与日志面板展示增强）', () => {
     expect(dialogStub.warning).toHaveBeenCalled();
     expect(bridgeStub.deleteWorkspaceBackup).toHaveBeenCalledWith('ws_a');
     expect(messageStub.error).toHaveBeenCalled();
+  });
+
+  it('工具备份清理卡片展示备份目录、占用与全局配额', async () => {
+    bridgeStub.getStorageBreakdown.mockResolvedValue({
+      ok: true,
+      data: {
+        rootPath: 'D:\\HaloAgentData',
+        totalBytes: 4096,
+        items: [{ name: 'backups', sizeBytes: 4096, fileCount: 3, databaseDetails: [] }],
+      },
+    });
+    const wrapper = await mountPanel(pinia);
+    expect(wrapper.find('[data-testid="backup-cleanup-card"]').exists()).toBe(true);
+    const usage = wrapper.find('[data-testid="backup-usage-text"]').text();
+    expect(usage).toContain('配额');
+    expect(wrapper.text()).toContain('D:\\HaloAgentData\\backups');
+  });
+
+  it('一键清空取消确认不发请求，确认后调用桥接并刷新存储分布', async () => {
+    const wrapper = await mountPanel(pinia);
+    // 取消分支：不触发 onPositiveClick
+    dialogStub.warning.mockImplementationOnce(() => undefined);
+    await wrapper.find('[data-testid="cleanup-all-backups-btn"]').trigger('click');
+    await flushPromises();
+    expect(bridgeStub.cleanupAllToolBackups).not.toHaveBeenCalled();
+
+    // 确认分支：走默认 onPositiveClick 实现
+    await wrapper.find('[data-testid="cleanup-all-backups-btn"]').trigger('click');
+    await flushPromises();
+    expect(bridgeStub.cleanupAllToolBackups).toHaveBeenCalled();
+    expect(messageStub.success).toHaveBeenCalled();
+    expect(bridgeStub.getStorageBreakdown).toHaveBeenCalled();
+  });
+
+  it('按时间清理把保留天数传给桥接，越界时不发请求', async () => {
+    const wrapper = await mountPanel(pinia);
+    await wrapper.find('[data-testid="cleanup-expired-backups-btn"]').trigger('click');
+    await flushPromises();
+    // retentionDays 初始为 14（baseConfig.logRetentionDays）
+    expect(bridgeStub.cleanupExpiredToolBackups).toHaveBeenCalledWith(14);
+    expect(messageStub.success).toHaveBeenCalled();
+  });
+
+  it('旧宿主不支持备份清理时按钮禁用并展示降级提示', async () => {
+    supportsStub.mockImplementation((method: string) => method !== 'cleanupAllToolBackups');
+    const wrapper = await mountPanel(pinia);
+    expect(wrapper.find('[data-testid="backup-unsupported-tip"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="cleanup-all-backups-btn"]').attributes('disabled')).toBeDefined();
+    expect(wrapper.find('[data-testid="cleanup-expired-backups-btn"]').attributes('disabled')).toBeDefined();
+    await wrapper.find('[data-testid="cleanup-all-backups-btn"]').trigger('click');
+    await flushPromises();
+    expect(bridgeStub.cleanupAllToolBackups).not.toHaveBeenCalled();
   });
 });

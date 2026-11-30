@@ -293,6 +293,7 @@ export type {
   SkillMemoryScopeFilter,
   StorageBreakdown,
   StorageBreakdownItem,
+  BackupCleanupResult,
   WorkspaceBackupCleanupResult,
   WorkspaceCompactionResult,
   WorkspaceDatabaseStorageDetail,

@@ -196,6 +196,17 @@ public sealed class WorkspaceBackupCleanupResult
     public string? Warning { get; init; }
 }
 
+/// <summary>工具备份目录清理结果：删除文件数与释放字节；失败时权威语义为未清理。</summary>
+public sealed class BackupCleanupResult
+{
+    public bool Success { get; init; }
+    public string? ErrorCode { get; init; }
+    public long FreedBytes { get; init; }
+    public int DeletedCount { get; init; }
+    public int FailedCount { get; init; }
+    public string? Warning { get; init; }
+}
+
 /// <summary>数据根目录按子目录聚合的存储分布。</summary>
 public sealed class StorageBreakdown
 {

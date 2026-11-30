@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Host.Desktop.Core.Models;
 using Host.Desktop.Infrastructure.Logging;
 using Host.Desktop.Tools.Safety;
 
@@ -347,7 +348,8 @@ internal static class BackupStore
                 fs.Flush(flushToDisk: true);
             }
 
-            File.Move(tempPath, finalPath, overwrite: false);
+            // index.json / meta 为原地重写，目标可能已存在，需允许覆盖；bak 主体已由 dup 循环保证文件名唯一。
+            File.Move(tempPath, finalPath, overwrite: true);
         }
         finally
         {
@@ -452,6 +454,396 @@ internal static class BackupStore
         catch
         {
             // 索引重建失败不阻断 prune
+        }
+    }
+
+    /// <summary>解析 backups 根目录；空 dataRoot 退 Path.GetTempPath()，与 GetGlobalBackupBytes/SessionBackupDir 兜底一致。</summary>
+    private static string BackupsRoot(string dataRoot)
+    {
+        string root = string.IsNullOrWhiteSpace(dataRoot) ? Path.GetTempPath() : dataRoot;
+        return Path.Combine(root, "backups");
+    }
+
+    /// <summary>一键清空工具备份目录内容（保留 backups 目录骨架）。删除文件数与释放字节如实上报，部分失败不伪造成功。</summary>
+    internal static BackupCleanupResult CleanupAll(string dataRoot, CancellationToken ct = default)
+    {
+        string backupsRoot = BackupsRoot(dataRoot);
+        if (!Directory.Exists(backupsRoot))
+        {
+            return new BackupCleanupResult
+            {
+                Success = true,
+                DeletedCount = 0,
+                FreedBytes = 0,
+                ErrorCode = "BACKUP_DIR_MISSING",
+            };
+        }
+
+        long freedBytes = 0;
+        int deletedCount = 0;
+        int failedCount = 0;
+
+        lock (_backupLock)
+        {
+            try
+            {
+                // 先删一级子目录（workspace 层），递归删除其下 session 备份、meta 与索引
+                string[] workspaceDirs;
+                try
+                {
+                    workspaceDirs = Directory.GetDirectories(backupsRoot);
+                }
+                catch (Exception ex)
+                {
+                    HaloLogger.App.Error("CleanupAll: enumerate backups root failed", ex);
+                    return new BackupCleanupResult
+                    {
+                        Success = false,
+                        ErrorCode = "BACKUP_DELETE_FAILED",
+                    };
+                }
+
+                foreach (string wsDir in workspaceDirs)
+                {
+                    if (ct.IsCancellationRequested)
+                    {
+                        return CancelledCleanup(freedBytes, deletedCount, failedCount);
+                    }
+
+                    (long freed, int deleted, int failed) = DeleteTree(wsDir, ct);
+                    freedBytes += freed;
+                    deletedCount += deleted;
+                    failedCount += failed;
+                }
+
+                // 删除根下散落文件（历史脏数据兜底）
+                string[] looseFiles;
+                try
+                {
+                    looseFiles = Directory.GetFiles(backupsRoot);
+                }
+                catch (Exception ex)
+                {
+                    HaloLogger.App.Error("CleanupAll: enumerate loose files failed", ex);
+                    return new BackupCleanupResult
+                    {
+                        Success = false,
+                        ErrorCode = "BACKUP_DELETE_FAILED",
+                    };
+                }
+
+                foreach (string file in looseFiles)
+                {
+                    if (ct.IsCancellationRequested)
+                    {
+                        return CancelledCleanup(freedBytes, deletedCount, failedCount);
+                    }
+
+                    (long freed, int deleted, int failed) = DeleteFile(file, isBackupBody: false);
+                    freedBytes += freed;
+                    deletedCount += deleted;
+                    failedCount += failed;
+                }
+
+                // 保留骨架：删除后兜底重建根目录
+                Directory.CreateDirectory(backupsRoot);
+            }
+            catch (Exception ex)
+            {
+                HaloLogger.App.Error("CleanupAll failed", ex);
+                return new BackupCleanupResult
+                {
+                    Success = false,
+                    ErrorCode = "BACKUP_DELETE_FAILED",
+                };
+            }
+        }
+
+        HaloLogger.App.Info(
+            $"[Backup] cleanup scope=all deleted={deletedCount} failed={failedCount} freedBytes={freedBytes}"
+        );
+        return BuildResult(freedBytes, deletedCount, failedCount);
+    }
+
+    /// <summary>按 mtime 清理早于保留期的工具备份（保留天数夹紧到 [1,365]），未过期备份及其索引保留。</summary>
+    internal static BackupCleanupResult CleanupOlderThan(
+        string dataRoot,
+        int retentionDays,
+        CancellationToken ct = default
+    )
+    {
+        if (retentionDays < 1)
+        {
+            retentionDays = 1;
+        }
+        else if (retentionDays > 365)
+        {
+            retentionDays = 365;
+        }
+
+        string backupsRoot = BackupsRoot(dataRoot);
+        if (!Directory.Exists(backupsRoot))
+        {
+            return new BackupCleanupResult
+            {
+                Success = true,
+                DeletedCount = 0,
+                FreedBytes = 0,
+                ErrorCode = "BACKUP_DIR_MISSING",
+            };
+        }
+
+        DateTime cutoffUtc = DateTime.UtcNow.AddDays(-retentionDays);
+        long freedBytes = 0;
+        int deletedCount = 0;
+        int failedCount = 0;
+
+        lock (_backupLock)
+        {
+            List<string> expiredBaks;
+            try
+            {
+                expiredBaks = Directory
+                    .EnumerateFiles(backupsRoot, "*.bak", SearchOption.AllDirectories)
+                    .Where(f => ReadLastWriteTimeUtc(f) < cutoffUtc)
+                    .ToList();
+            }
+            catch (Exception ex)
+            {
+                HaloLogger.App.Error("CleanupOlderThan: enumerate backups failed", ex);
+                return new BackupCleanupResult
+                {
+                    Success = false,
+                    ErrorCode = "BACKUP_DELETE_FAILED",
+                };
+            }
+
+            // 受影响的 session 目录集合：删除主体后需重建索引
+            var affectedSessionDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var removedBySession = new Dictionary<string, HashSet<string>>(
+                StringComparer.OrdinalIgnoreCase
+            );
+
+            foreach (string bak in expiredBaks)
+            {
+                if (ct.IsCancellationRequested)
+                {
+                    return CancelledCleanup(freedBytes, deletedCount, failedCount);
+                }
+
+                string? sessionDir = Path.GetDirectoryName(bak);
+                (long freed, int deleted, int failed) = DeleteFile(bak, isBackupBody: true);
+                freedBytes += freed;
+                deletedCount += deleted;
+                failedCount += failed;
+
+                // meta 跟随主体删除，不计入 DeletedCount
+                string meta = bak + ".meta.json";
+                if (File.Exists(meta))
+                {
+                    (long metaFreed, _, int metaFailed) = DeleteFile(meta, isBackupBody: false);
+                    freedBytes += metaFreed;
+                    failedCount += metaFailed;
+                }
+
+                if (deleted > 0 && !string.IsNullOrEmpty(sessionDir))
+                {
+                    affectedSessionDirs.Add(sessionDir);
+                    if (!removedBySession.TryGetValue(sessionDir, out var set))
+                    {
+                        set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                        removedBySession[sessionDir] = set;
+                    }
+                    set.Add(bak);
+                }
+            }
+
+            // 重建受影响会话的索引（复用现有方法，保留未过期条目）
+            foreach (var kv in removedBySession)
+            {
+                RebuildIndexAfterPrune(kv.Key, kv.Value);
+            }
+
+            // 自底向上清理空目录（删空即删，保留 backups 根骨架）
+            PruneEmptyDirectories(backupsRoot, ct);
+        }
+
+        HaloLogger.App.Info(
+            $"[Backup] cleanup scope=expired days={retentionDays} deleted={deletedCount} failed={failedCount} freedBytes={freedBytes}"
+        );
+        return BuildResult(freedBytes, deletedCount, failedCount);
+    }
+
+    private static BackupCleanupResult BuildResult(
+        long freedBytes,
+        int deletedCount,
+        int failedCount
+    )
+    {
+        if (failedCount > 0)
+        {
+            return new BackupCleanupResult
+            {
+                Success = true,
+                FreedBytes = freedBytes,
+                DeletedCount = deletedCount,
+                FailedCount = failedCount,
+                Warning = $"部分备份被占用未删除（{failedCount} 个），可稍后重试",
+            };
+        }
+
+        return new BackupCleanupResult
+        {
+            Success = true,
+            FreedBytes = freedBytes,
+            DeletedCount = deletedCount,
+            FailedCount = 0,
+        };
+    }
+
+    private static BackupCleanupResult CancelledCleanup(
+        long freedBytes,
+        int deletedCount,
+        int failedCount
+    )
+    {
+        return new BackupCleanupResult
+        {
+            Success = false,
+            ErrorCode = "DELETE_CANCELLED",
+            FreedBytes = freedBytes,
+            DeletedCount = deletedCount,
+            FailedCount = failedCount,
+        };
+    }
+
+    /// <summary>递归删除一个目录（workspace 层），累计释放字节与删除/失败计数；单文件失败跳过不整体失败。</summary>
+    private static (long Freed, int Deleted, int Failed) DeleteTree(
+        string dir,
+        CancellationToken ct
+    )
+    {
+        long freed = 0;
+        int deleted = 0;
+        int failed = 0;
+
+        string[] files;
+        try
+        {
+            // bak/meta/index 在 workspace/session 两层之下，必须递归枚举才能逐个计数。
+            files = Directory.GetFiles(dir, "*", SearchOption.AllDirectories);
+        }
+        catch (Exception ex)
+        {
+            HaloLogger.App.Warn($"[Backup] enumerate '{dir}' failed: {ex.GetType().Name}");
+            failed++;
+            return (freed, deleted, failed);
+        }
+
+        foreach (string file in files)
+        {
+            if (ct.IsCancellationRequested)
+            {
+                // 取消时不整树删除，已删文件不回滚；剩余交给下次清理。
+                return (freed, deleted, failed);
+            }
+
+            bool isBody = file.EndsWith(".bak", StringComparison.OrdinalIgnoreCase);
+            (long f, int d, int fl) = DeleteFile(file, isBody);
+            freed += f;
+            deleted += d;
+            failed += fl;
+        }
+
+        // 文件已逐个删除，此处仅清掉空目录骨架；删除失败（占用/竞态）记入失败数。
+        try
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+        catch (Exception ex)
+        {
+            HaloLogger.App.Warn($"[Backup] delete dir '{dir}' failed: {ex.GetType().Name}");
+            failed++;
+        }
+
+        return (freed, deleted, failed);
+    }
+
+    /// <summary>删除单个文件，累计释放字节；isBackupBody 决定是否计入 DeletedCount。失败记 FailedCount 并告警（不写堆栈）。</summary>
+    private static (long Freed, int Deleted, int Failed) DeleteFile(string file, bool isBackupBody)
+    {
+        long length = 0;
+        try
+        {
+            var info = new FileInfo(file);
+            if (info.Exists)
+            {
+                length = info.Length;
+            }
+        }
+        catch
+        {
+            // 读取长度失败按 0 计，删除仍可尝试
+        }
+
+        try
+        {
+            File.Delete(file);
+            return (length, isBackupBody ? 1 : 0, 0);
+        }
+        catch (Exception ex)
+        {
+            HaloLogger.App.Warn($"[Backup] delete '{file}' failed: {ex.GetType().Name}");
+            return (0, 0, 1);
+        }
+    }
+
+    private static DateTime ReadLastWriteTimeUtc(string file)
+    {
+        try
+        {
+            return File.GetLastWriteTimeUtc(file);
+        }
+        catch
+        {
+            return DateTime.MinValue;
+        }
+    }
+
+    /// <summary>自底向上删除空的 session/workspace 目录，保留 backups 根骨架。</summary>
+    private static void PruneEmptyDirectories(string backupsRoot, CancellationToken ct)
+    {
+        try
+        {
+            string[] sessionDirs = Directory.GetDirectories(
+                backupsRoot,
+                "*",
+                SearchOption.AllDirectories
+            );
+            Array.Sort(sessionDirs, (a, b) => b.Length.CompareTo(a.Length));
+            foreach (string dir in sessionDirs)
+            {
+                if (ct.IsCancellationRequested)
+                {
+                    break;
+                }
+
+                try
+                {
+                    if (Directory.Exists(dir) && !Directory.EnumerateFileSystemEntries(dir).Any())
+                    {
+                        Directory.Delete(dir);
+                    }
+                }
+                catch
+                {
+                    // 非空或删除失败保留，下次清理再处理
+                }
+            }
+        }
+        catch
+        {
+            // 枚举失败不影响主体清理结果
         }
     }
 }

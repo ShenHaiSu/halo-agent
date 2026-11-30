@@ -110,6 +110,16 @@ export interface WorkspaceBackupCleanupResult {
   warning?: string | null;
 }
 
+/** 工具备份目录清理结果：删除文件数与释放字节。 */
+export interface BackupCleanupResult {
+  success: boolean;
+  errorCode?: string | null;
+  freedBytes: number;
+  deletedCount: number;
+  failedCount: number;
+  warning?: string | null;
+}
+
 /** 数据根目录按子目录聚合的存储分布。 */
 export interface StorageBreakdown {
   rootPath: string;

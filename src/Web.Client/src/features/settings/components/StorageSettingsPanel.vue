@@ -274,10 +274,50 @@
       </n-descriptions>
     </n-card>
 
-    <!-- 3. 用量库状态 + 附件清理 -->
+    <!-- 3. 工具备份清理 -->
+    <n-card title="工具备份清理" size="small" data-testid="backup-cleanup-card">
+      <template #header-extra>
+        <n-space :size="8">
+          <n-button
+            size="small"
+            secondary
+            :loading="cleaningAllBackup"
+            :disabled="!canCleanupBackup || busy"
+            data-testid="cleanup-all-backups-btn"
+            @click="handleCleanupAllBackups"
+          >
+            <template #icon><Trash2 class="w-3.5 h-3.5" /></template>
+            一键清空
+          </n-button>
+          <n-button
+            size="small"
+            secondary
+            :loading="cleaningExpiredBackup"
+            :disabled="!canCleanupBackup || busy"
+            data-testid="cleanup-expired-backups-btn"
+            @click="handleCleanupExpiredBackups"
+          >
+            <template #icon><History class="w-3.5 h-3.5" /></template>
+            清理 {{ retentionDays }} 天前
+          </n-button>
+        </n-space>
+      </template>
+
+      <div class="space-y-1.5">
+        <div class="text-[11px] text-secondary font-mono break-all">备份目录：{{ backupRootDisplay }}</div>
+        <div class="text-[11px] text-secondary font-mono" data-testid="backup-usage-text">
+          占用 {{ formatBytes(backupUsageBytes) }} / 全局配额 {{ formatBytes(backupQuotaBytes) }}
+        </div>
+        <div class="text-[11px] text-secondary">仅清理工具自动备份（可恢复编辑/删除的文件副本），不影响历史库备份与主库。</div>
+        <div v-if="!canCleanupBackup" class="text-[11px] text-secondary" data-testid="backup-unsupported-tip">
+          当前宿主不支持备份清理能力，请升级后重试。
+        </div>
+      </div>
+    </n-card>
+    <!-- 4. 用量库状态 + 附件清理 -->
     <StorageDiagnosticCard />
 
-    <!-- 4. 最近存储事件（内存态 + 可加载持久历史） -->
+    <!-- 5. 最近存储事件（内存态 + 可加载持久历史） -->
     <StorageEventTimelineCard />
 
     <!-- 迁移模式选择与进度确认弹窗 -->
@@ -404,7 +444,8 @@ const systemStore = useSystemStore();
 const message = useMessage();
 const dialog = useDialog();
 const maintenance = useStorageMaintenance();
-const { compacting, cleaningBackup, canCompact, canDeleteBackup } = maintenance;
+const { compacting, cleaningBackup, cleaningAllBackup, cleaningExpiredBackup, canCompact, canDeleteBackup, canCleanupBackup, busy } =
+  maintenance;
 const maintenanceWorkspaceId = ref('');
 
 const databaseDetails = computed(() => selectDatabaseDetails(breakdown.value));
@@ -434,6 +475,15 @@ const isDefaultPath = computed(() => {
   const def = (storageConfig.value?.defaultPath || 'C:\\HaloAgentData').toLowerCase().replace(/\\+$/, '');
   return current === def;
 });
+
+// 工具备份目录展示：路径 = dataRoot + \backups；占用取存储分布 backups 行；配额与后端 BackupStore.GlobalQuotaBytes 默认值一致（需同步）。
+const BACKUP_QUOTA_BYTES = 500 * 1024 * 1024;
+const backupRootDisplay = computed(() => {
+  const root = storageConfig.value?.dataRootPath || 'C:\\HaloAgentData';
+  return `${root}\\backups`;
+});
+const backupUsageBytes = computed(() => (breakdown.value?.items ?? []).find((item) => item.name === 'backups')?.sizeBytes ?? 0);
+const backupQuotaBytes = computed(() => BACKUP_QUOTA_BYTES);
 
 const displayedLogChannels = computed(() => {
   if (storageConfig.value?.logChannels?.length) {
@@ -653,6 +703,46 @@ function handleCleanupBackup() {
   });
 }
 
+function handleCleanupAllBackups() {
+  dialog.warning({
+    title: '一键清空工具备份',
+    content: `将永久删除 ${backupRootDisplay.value} 下的全部工具备份（含元数据与会话索引），删除后所有会话的编辑/删除操作无法再通过备份恢复。历史库与主库不受影响。确认继续？`,
+    positiveText: '确认清空',
+    negativeText: '取消',
+    onPositiveClick: async () => {
+      const res = await maintenance.cleanupAllBackups();
+      if (res.ok && res.data) {
+        const warn = res.data.failedCount > 0 ? `（${res.data.failedCount} 个被占用未删除）` : '';
+        message.success(`已清理 ${res.data.deletedCount} 个备份，释放 ${formatBytes(res.data.freedBytes)}${warn}`);
+        await systemStore.refreshAll();
+        await loadBreakdown();
+      } else {
+        message.error(res.message || '备份清理失败');
+      }
+    },
+  });
+}
+
+function handleCleanupExpiredBackups() {
+  const days = retentionDays.value;
+  dialog.warning({
+    title: '按时间清理工具备份',
+    content: `将删除 ${backupRootDisplay.value} 下最后修改时间早于 ${days} 天的工具备份及其元数据，未过期备份保留。确认继续？`,
+    positiveText: '确认清理',
+    negativeText: '取消',
+    onPositiveClick: async () => {
+      const res = await maintenance.cleanupExpiredBackups(days);
+      if (res.ok && res.data) {
+        const warn = res.data.failedCount > 0 ? `（${res.data.failedCount} 个被占用未删除）` : '';
+        message.success(`已清理 ${res.data.deletedCount} 个过期备份，释放 ${formatBytes(res.data.freedBytes)}${warn}`);
+        await systemStore.refreshAll();
+        await loadBreakdown();
+      } else {
+        message.error(res.message || '备份清理失败');
+      }
+    },
+  });
+}
 async function handleRetentionDaysCommit() {
   const days = retentionDays.value;
   if (!Number.isFinite(days) || days < 1 || days > 365) return;

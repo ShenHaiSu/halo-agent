@@ -13,6 +13,7 @@ using Host.Desktop.LlmGateway;
 using Host.Desktop.LlmGateway.Models;
 using Host.Desktop.Services;
 using Host.Desktop.Tools;
+using Host.Desktop.Tools.BuiltIn;
 
 namespace Host.Desktop.Bridge;
 
@@ -179,6 +180,105 @@ public sealed partial class HostBridgeFacade
         }
     }
 
+    /// <summary>一键清空工具备份目录内容（保留 backups 目录骨架）。</summary>
+    public Task<BridgeResponse<BackupCleanupResult>> CleanupAllToolBackups(
+        CancellationToken ct = default
+    )
+    {
+        try
+        {
+            var result = BackupStore.CleanupAll(_storageManager.CurrentDataRoot, ct);
+            if (!result.Success)
+            {
+                return Task.FromResult(
+                    BridgeResponse<BackupCleanupResult>.Fail(
+                        result.ErrorCode ?? "BACKUP_DELETE_FAILED",
+                        BackupCleanupErrorMessage(result.ErrorCode)
+                    )
+                );
+            }
+
+            var message =
+                result.DeletedCount > 0
+                    ? $"已清理 {result.DeletedCount} 个备份，释放 {result.FreedBytes} 字节"
+                    : "没有可清理的工具备份";
+            return Task.FromResult(BridgeResponse<BackupCleanupResult>.Success(result, message));
+        }
+        catch (OperationCanceledException)
+        {
+            return Task.FromResult(
+                BridgeResponse<BackupCleanupResult>.Fail("DELETE_CANCELLED", "操作已取消")
+            );
+        }
+        catch (Exception ex)
+        {
+            HaloLogger.App.Error("CleanupAllToolBackups failed", ex);
+            return Task.FromResult(
+                BridgeResponse<BackupCleanupResult>.Fail(
+                    "BACKUP_DELETE_FAILED",
+                    BackupCleanupErrorMessage("BACKUP_DELETE_FAILED")
+                )
+            );
+        }
+    }
+
+    /// <summary>按 mtime 清理早于保留期的工具备份（保留天数 1..365）。</summary>
+    public Task<BridgeResponse<BackupCleanupResult>> CleanupExpiredToolBackups(
+        int retentionDays,
+        CancellationToken ct = default
+    )
+    {
+        if (retentionDays < 1 || retentionDays > 365)
+        {
+            return Task.FromResult(
+                BridgeResponse<BackupCleanupResult>.Fail(
+                    "INVALID_RETENTION_DAYS",
+                    "保留天数必须在 1 到 365 之间"
+                )
+            );
+        }
+
+        try
+        {
+            var result = BackupStore.CleanupOlderThan(
+                _storageManager.CurrentDataRoot,
+                retentionDays,
+                ct
+            );
+            if (!result.Success)
+            {
+                return Task.FromResult(
+                    BridgeResponse<BackupCleanupResult>.Fail(
+                        result.ErrorCode ?? "BACKUP_DELETE_FAILED",
+                        BackupCleanupErrorMessage(result.ErrorCode)
+                    )
+                );
+            }
+
+            var message =
+                result.DeletedCount > 0
+                    ? $"已清理 {result.DeletedCount} 个过期备份，释放 {result.FreedBytes} 字节"
+                    : "没有可清理的过期工具备份";
+            return Task.FromResult(BridgeResponse<BackupCleanupResult>.Success(result, message));
+        }
+        catch (OperationCanceledException)
+        {
+            return Task.FromResult(
+                BridgeResponse<BackupCleanupResult>.Fail("DELETE_CANCELLED", "操作已取消")
+            );
+        }
+        catch (Exception ex)
+        {
+            HaloLogger.App.Error("CleanupExpiredToolBackups failed", ex);
+            return Task.FromResult(
+                BridgeResponse<BackupCleanupResult>.Fail(
+                    "BACKUP_DELETE_FAILED",
+                    BackupCleanupErrorMessage("BACKUP_DELETE_FAILED")
+                )
+            );
+        }
+    }
+
     private static string CompactionErrorMessage(string? code) =>
         code switch
         {
@@ -205,6 +305,9 @@ public sealed partial class HostBridgeFacade
             "STORAGE_MAINTENANCE_BUSY" => "存储维护正在进行，请稍后重试",
             "BACKUP_DELETE_FAILED" => "备份删除失败，文件可能被占用",
             "DELETE_CANCELLED" => "操作已取消",
+            "INVALID_RETENTION_DAYS" => "保留天数不合法",
+            "BACKUP_DIR_MISSING" => "备份目录不存在，无需清理",
+            "BACKUP_PARTIAL_FAILED" => "部分备份被占用未删除，可稍后重试",
             _ => "备份清理失败，请查看日志后重试",
         };
 
