@@ -14,6 +14,10 @@ public interface IHostBridgeFacade
     Task<BridgeResponse<SystemRuntimeInfo>> GetSystemInfo();
     Task<BridgeResponse<StorageConfigInfo>> GetStorageConfig();
     Task<BridgeResponse<ProvidersConfigDocument>> GetProvidersConfig();
+    Task<BridgeResponse<string>> ExportProviders(string password);
+    Task<BridgeResponse<ImportManifest>> DecodeExportFile(string filePath, string password);
+    Task<BridgeResponse<ProvidersConfigDocument>> ApplyImport(string requestJson);
+    Task<BridgeResponse<string?>> SelectExportFileDialog(string? initialPath = null);
     Task<BridgeResponse<string>> StartSessionRun(string requestJson);
     Task<BridgeResponse<bool>> CancelSessionRun(string sessionId);
     Task<BridgeResponse<bool>> CancelAgentTurn(string sessionId);

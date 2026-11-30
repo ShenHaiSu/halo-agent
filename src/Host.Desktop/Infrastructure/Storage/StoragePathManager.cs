@@ -100,6 +100,9 @@ public sealed partial class StoragePathManager
     /// <summary>用量库目录（随数据根迁移，含 usage.db + WAL）。</summary>
     public string MetricsDirectory => Path.Combine(CurrentDataRoot, "metrics");
 
+    /// <summary>配置迁移导出文件的默认落盘目录（纯产物，不参与迁移白名单）。</summary>
+    public string ExportsDirectory => Path.Combine(CurrentDataRoot, "exports");
+
     public string GetSessionDirectory(string workspaceId, string sessionId) =>
         Path.Combine(SessionsDirectory, workspaceId ?? string.Empty, sessionId ?? string.Empty);
 

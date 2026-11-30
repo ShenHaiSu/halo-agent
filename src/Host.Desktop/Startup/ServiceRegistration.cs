@@ -59,6 +59,15 @@ public static class ServiceRegistration
         ));
         p.AddSingleton(sp => new PromptConfigService(sp.GetRequiredService<StoragePathManager>()));
         p.AddSingleton(sp => new AgentConfigService(sp.GetRequiredService<StoragePathManager>()));
+        p.AddSingleton(sp => new ProviderExportService(
+            sp.GetRequiredService<ProviderConfigService>(),
+            sp.GetRequiredService<UsageMetricsService>(),
+            sp.GetRequiredService<StoragePathManager>()
+        ));
+        p.AddSingleton(sp => new ProviderImportService(
+            sp.GetRequiredService<ProviderConfigService>(),
+            sp.GetRequiredService<UsageMetricsService>()
+        ));
     }
 
     public static void AddGateway(HaloServiceProvider p)

@@ -19,6 +19,9 @@ namespace Host.Desktop.Bridge;
 /// <summary>need21-B02: Provider 配置。</summary>
 public sealed partial class HostBridgeFacade
 {
+    private ProviderExportService? _providerExportService;
+    private ProviderImportService? _providerImportService;
+
     public Task<BridgeResponse<ProvidersConfigDocument>> GetProvidersConfig()
     {
         try
@@ -242,4 +245,182 @@ public sealed partial class HostBridgeFacade
     /// 前端发起会话流式请求：
     /// 后台启动 IAsyncEnumerable 管道消费并将事件转换为 SessionStreamEventDto 通过 JsEventDispatcher 推送至前端。
     /// </summary>
+
+    /// <summary>
+    /// 导出服务商配置为单文件（不含任何密钥）。弹出原生保存对话框，取消返回 EXPORT_CANCELLED。
+    /// </summary>
+    public async Task<BridgeResponse<string>> ExportProviders(string password)
+    {
+        try
+        {
+            var service = _providerExportService ??= new ProviderExportService(
+                _providerConfigService,
+                UsageMetricsServiceInternal,
+                _storageManager
+            );
+
+            string? chosen = await InvokeOnUiThreadAsync(
+                    () =>
+                        PromptSavePath(service.DefaultExportDirectory, service.DefaultExportPath())
+                )
+                .ConfigureAwait(false);
+
+            if (string.IsNullOrWhiteSpace(chosen))
+            {
+                return BridgeResponse<string>.Fail("EXPORT_CANCELLED", "已取消导出");
+            }
+
+            string path = await service
+                .ExportAsync(password ?? string.Empty, chosen)
+                .ConfigureAwait(false);
+            return BridgeResponse<string>.Success(path, "导出完成");
+        }
+        catch (OperationCanceledException)
+        {
+            return BridgeResponse<string>.Fail("EXPORT_CANCELLED", "已取消导出");
+        }
+        catch (Exception ex)
+        {
+            HaloLogger.App.Error("ExportProviders failed", ex);
+            return BridgeResponse<string>.Fail("EXPORT_FAILED", ex.Message);
+        }
+    }
+
+    private static string? PromptSavePath(string initialDirectory, string defaultPath)
+    {
+        using var dialog = new SaveFileDialog
+        {
+            Title = "导出服务商配置",
+            Filter = "配置迁移文件 (*.haloexport)|*.haloexport",
+            DefaultExt = "haloexport",
+            AddExtension = true,
+            FileName = Path.GetFileName(defaultPath),
+            InitialDirectory = Directory.Exists(initialDirectory) ? initialDirectory : null
+        };
+        return dialog.ShowDialog() == DialogResult.OK ? dialog.FileName : null;
+    }
+
+    /// <summary>
+    /// 解密导出文件并生成导入清单（含 manifestToken）。文件不存在或口令错误按错误码返回。
+    /// </summary>
+    public async Task<BridgeResponse<ImportManifest>> DecodeExportFile(
+        string filePath,
+        string password
+    )
+    {
+        try
+        {
+            var service = ResolveImportService();
+            ImportManifest manifest = await service
+                .DecodeAsync(filePath, password)
+                .ConfigureAwait(false);
+            return BridgeResponse<ImportManifest>.Success(manifest, "解密完成");
+        }
+        catch (ImportManifestException ex)
+        {
+            return BridgeResponse<ImportManifest>.Fail(ex.Code, ex.Message);
+        }
+        catch (Exception ex)
+        {
+            HaloLogger.App.Error("DecodeExportFile failed", ex);
+            return BridgeResponse<ImportManifest>.Fail("EXPORT_FAILED", ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// 按清单令牌应用导入：按 baseUrl 去重复写 Provider 并合并用量历史。
+    /// 成功后由 SaveProvidersConfig 链路发布 config:providers-changed。
+    /// </summary>
+    public async Task<BridgeResponse<ProvidersConfigDocument>> ApplyImport(string requestJson)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(requestJson))
+            {
+                return BridgeResponse<ProvidersConfigDocument>.Fail(
+                    "IMPORT_APPLY_FAILED",
+                    "导入请求不能为空"
+                );
+            }
+
+            var request = JsonSerializer.Deserialize<ApplyImportRequest>(
+                requestJson,
+                HaloJsonOptions.CompactCamelCase
+            );
+            if (request == null)
+            {
+                return BridgeResponse<ProvidersConfigDocument>.Fail(
+                    "IMPORT_APPLY_FAILED",
+                    "导入请求解析失败"
+                );
+            }
+
+            var service = ResolveImportService();
+            ProvidersConfigDocument saved = await Task.Run(
+                    () => service.ApplyAsync(request),
+                    CancellationToken.None
+                )
+                .ConfigureAwait(false);
+            JsEventDispatcher.Publish("config:providers-changed", saved);
+            return BridgeResponse<ProvidersConfigDocument>.Success(saved, "导入完成");
+        }
+        catch (ImportManifestException ex)
+        {
+            return BridgeResponse<ProvidersConfigDocument>.Fail(ex.Code, ex.Message);
+        }
+        catch (ProviderConfigValidationException vex)
+        {
+            return BridgeResponse<ProvidersConfigDocument>.Fail(
+                "PROVIDER_VALIDATION",
+                $"字段 [{vex.Field}]：{vex.Message}"
+            );
+        }
+        catch (Exception ex)
+        {
+            HaloLogger.App.Error("ApplyImport failed", ex);
+            return BridgeResponse<ProvidersConfigDocument>.Fail("IMPORT_APPLY_FAILED", ex.Message);
+        }
+    }
+
+    private ProviderImportService ResolveImportService() =>
+        _providerImportService ??= new ProviderImportService(
+            _providerConfigService,
+            UsageMetricsServiceInternal
+        );
+
+    /// <summary>
+    /// 弹出原生文件对话框选择导出文件（仅返回路径，文件内容由后端读取）。
+    /// </summary>
+    public async Task<BridgeResponse<string?>> SelectExportFileDialog(string? initialPath = null)
+    {
+        try
+        {
+            string? selected = await InvokeOnUiThreadAsync<string?>(() =>
+                {
+                    using var dialog = new OpenFileDialog
+                    {
+                        Title = "选择配置迁移文件",
+                        Filter = "配置迁移文件 (*.haloexport)|*.haloexport|所有文件 (*.*)|*.*",
+                        DefaultExt = "haloexport",
+                        CheckFileExists = true,
+                        InitialDirectory =
+                            !string.IsNullOrWhiteSpace(initialPath) && Directory.Exists(initialPath)
+                                ? initialPath
+                                : _storageManager.ExportsDirectory
+                    };
+
+                    var form = _mainForm;
+                    var result = form != null ? dialog.ShowDialog(form) : dialog.ShowDialog();
+                    return result == DialogResult.OK ? dialog.FileName : null;
+                })
+                .ConfigureAwait(false);
+
+            return BridgeResponse<string?>.Success(selected);
+        }
+        catch (Exception ex)
+        {
+            HaloLogger.App.Error("SelectExportFileDialog failed", ex);
+            return BridgeResponse<string?>.Fail("FILE_DIALOG_ERROR", ex.Message);
+        }
+    }
 }
