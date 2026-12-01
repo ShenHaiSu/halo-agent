@@ -51,6 +51,12 @@
             </div>
           </n-tab-pane>
 
+          <n-tab-pane name="plugins" tab="插件">
+            <div class="settings-tab-content min-w-0 max-w-full overflow-x-hidden">
+              <PluginManagerView v-if="activeTab === 'plugins'" />
+            </div>
+          </n-tab-pane>
+
           <n-tab-pane name="usage" tab="用量分析">
             <div class="settings-tab-content min-w-0 max-w-full overflow-x-hidden">
               <UsageAnalyticsView v-if="activeTab === 'usage'" ref="usageViewRef" />
@@ -75,8 +81,9 @@ import SkillMemoryView from './SkillMemoryView.vue';
 import { provideSettingsDrawer } from '../composables/useSettingsDrawer';
 import { defineAsyncComponent } from 'vue';
 const UsageAnalyticsView = defineAsyncComponent(() => import('./UsageAnalyticsView.vue'));
+const PluginManagerView = defineAsyncComponent(() => import('./PluginManagerView.vue'));
 export type SettingsCenterTab =
-  'appearance' | 'providers' | 'network' | 'storage' | 'runtime' | 'prompt' | 'agent' | 'skill-memory' | 'usage';
+  'appearance' | 'providers' | 'network' | 'storage' | 'runtime' | 'prompt' | 'agent' | 'skill-memory' | 'plugins' | 'usage';
 
 const props = defineProps<{
   show: boolean;

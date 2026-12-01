@@ -1,6 +1,7 @@
 using System.Text;
 using Host.Desktop.Infrastructure.Logging;
 using Host.Desktop.Tools.BuiltIn;
+using Host.Desktop.Tools.Hooks;
 using Host.Desktop.Tools.Safety;
 using Host.Desktop.Tools.Validation;
 
@@ -17,10 +18,12 @@ public sealed partial class ToolRegistry
     private readonly Dictionary<string, IToolHandler> _handlers =
         new(StringComparer.OrdinalIgnoreCase);
     private readonly object _registerLock = new();
-    private readonly ToolPipeline _pipeline = new();
+    private readonly ToolPipeline _pipeline;
 
-    public ToolRegistry(bool registerBuiltIns = true)
+    /// <summary>默认注册内置工具并使用透传钩子；可注入自定义钩子（插件拦截插槽）与关闭内置注册。</summary>
+    public ToolRegistry(bool registerBuiltIns = true, IToolHook? toolHook = null)
     {
+        _pipeline = new ToolPipeline(toolHook);
         if (registerBuiltIns)
         {
             RegisterAttributedTools();
@@ -40,6 +43,22 @@ public sealed partial class ToolRegistry
         lock (_registerLock)
         {
             _handlers[handler.Name] = handler;
+        }
+    }
+
+    /// <summary>
+    /// 反注册工具处理器（供插件停用/卸载时撤销运行时工具）。不存在时静默，与 Register 共用锁。
+    /// 只移除显式注册的能力；内置工具名无 plugin_ 前缀，不受影响。
+    /// </summary>
+    public bool Unregister(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return false;
+        }
+        lock (_registerLock)
+        {
+            return _handlers.Remove(name);
         }
     }
 

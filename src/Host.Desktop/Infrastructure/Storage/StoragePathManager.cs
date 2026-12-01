@@ -24,7 +24,8 @@ public sealed partial class StoragePathManager
         "skills",
         "memory",
         "metrics",
-        "backups"
+        "backups",
+        "plugins"
     };
 
     private static readonly string[] MigratableSubDirectories =
@@ -36,7 +37,8 @@ public sealed partial class StoragePathManager
         "skills",
         "memory",
         "metrics",
-        "backups"
+        "backups",
+        "plugins"
     };
 
     private readonly object _stateLock = new();
@@ -99,6 +101,13 @@ public sealed partial class StoragePathManager
 
     /// <summary>用量库目录（随数据根迁移，含 usage.db + WAL）。</summary>
     public string MetricsDirectory => Path.Combine(CurrentDataRoot, "metrics");
+
+    /// <summary>插件安装目录（随数据根迁移，含各插件子目录；不进发布包、卸载不删）。</summary>
+    public string PluginsDirectory => Path.Combine(CurrentDataRoot, "plugins");
+
+    /// <summary>插件注册表路径（installed.json，随 config 目录迁移）。</summary>
+    public string PluginRegistryFilePath =>
+        Path.Combine(ConfigDirectory, "plugins", "installed.json");
 
     /// <summary>配置迁移导出文件的默认落盘目录（纯产物，不参与迁移白名单）。</summary>
     public string ExportsDirectory => Path.Combine(CurrentDataRoot, "exports");

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Json;
 
@@ -432,6 +433,39 @@ public static partial class ToolCallValidator
         return d;
     }
 
+    /// <summary>
+    /// 运行时工具（插件 / 外部能力）的动态 schema 表。与内置静态表共用四步校验语义；
+    /// 查找顺序「静态表 → 动态表」，静态表同名优先（内置工具不受插件影响）。
+    /// </summary>
+    private static readonly ConcurrentDictionary<string, ToolSchemaSpec> DynamicSchemas =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>注册动态 schema；坏 schema 抛 PluginSchemaException，不入库。</summary>
+    public static void RegisterDynamicSchema(string name, string parametersJson)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            throw new ArgumentException("工具名不能为空。", nameof(name));
+        }
+        var spec =
+            DynamicSchemaParser.TryParseObjectSchema(parametersJson, name)
+            ?? throw new PluginSchemaException(name);
+        DynamicSchemas[name] = spec;
+    }
+
+    /// <summary>反注册动态 schema；不存在时静默（幂等）。</summary>
+    public static void UnregisterDynamicSchema(string name)
+    {
+        if (!string.IsNullOrWhiteSpace(name))
+        {
+            DynamicSchemas.TryRemove(name, out _);
+        }
+    }
+
+    /// <summary>静态表优先，其次动态表；都未命中返回 false（Validate 据此判 UNKNOWN_TOOL）。</summary>
+    private static bool TryGetSchema(string name, out ToolSchemaSpec spec) =>
+        Schemas.TryGetValue(name, out spec!) || DynamicSchemas.TryGetValue(name, out spec!);
+
     public static ToolCallValidationResult Validate(
         string toolName,
         string? rawArgsJson,
@@ -442,7 +476,7 @@ public static partial class ToolCallValidator
         string tool = (toolName ?? string.Empty).Trim();
         string raw = string.IsNullOrWhiteSpace(rawArgsJson) ? "{}" : rawArgsJson!;
 
-        if (!Schemas.TryGetValue(tool, out var spec))
+        if (!TryGetSchema(tool, out var spec))
         {
             return Fail(
                 Codes.UnknownTool,

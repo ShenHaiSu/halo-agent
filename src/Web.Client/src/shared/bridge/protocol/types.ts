@@ -4,6 +4,7 @@ export * from './providers';
 export * from './modelCatalog';
 export * from './llm';
 export * from './domain';
+export * from './plugin';
 export * from './hostApi';
 export * from './errors';
 export { BRIDGE_VERSION, assertBridgeVersion } from './version';

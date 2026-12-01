@@ -1,5 +1,6 @@
 using System.Text;
 using Host.Desktop.Infrastructure.Logging;
+using Host.Desktop.Tools.Hooks;
 using Host.Desktop.Tools.Safety;
 using Host.Desktop.Tools.Validation;
 
@@ -36,6 +37,14 @@ public sealed class ToolPipeline
             "delete_file",
             "view_image",
         };
+
+    private readonly IToolHook _hook;
+
+    /// <summary>默认透传钩子，零行为变化；可注入自定义钩子做权限拦截/审计。</summary>
+    public ToolPipeline(IToolHook? hook = null)
+    {
+        _hook = hook ?? PassThroughToolHook.Instance;
+    }
 
     public static ToolCallValidationResult Validate(
         string toolName,
@@ -221,6 +230,44 @@ public sealed class ToolPipeline
             );
         }
 
+        // Hook.Before：Validator/Safety 通过后、handler 前；Blocked 直接短路为 TOOL_BLOCKED。
+        // 钩子异常一律 fail-closed（拒绝执行），不越出管线、不中断对话。
+        try
+        {
+            var decision = await _hook
+                .BeforeAsync(execCall, validation.NormalizedJson ?? "{}", context, ct)
+                .ConfigureAwait(false);
+            if (decision != null && decision.Blocked)
+            {
+                sw.Stop();
+                return ToolResult.FailCode(
+                    "TOOL_BLOCKED",
+                    decision.Reason ?? "工具被钩子拦截。",
+                    payloadJson: System.Text.Json.JsonSerializer.Serialize(new { tool = toolName }),
+                    durationMs: sw.ElapsedMilliseconds
+                );
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            sw.Stop();
+            return ToolResult.Fail($"工具 '{toolName}' 执行已被取消。", durationMs: sw.ElapsedMilliseconds);
+        }
+        catch (Exception ex)
+        {
+            sw.Stop();
+            HaloLogger.Tool.Error(
+                $"Hook.Before failed for '{toolName}' (call {callId}): {ex.Message}",
+                ex
+            );
+            return ToolResult.FailCode(
+                "TOOL_BLOCKED",
+                "工具钩子前置检查失败，已拒绝执行。",
+                payloadJson: System.Text.Json.JsonSerializer.Serialize(new { tool = toolName }),
+                durationMs: sw.ElapsedMilliseconds
+            );
+        }
+
         ToolResult result;
         try
         {
@@ -245,6 +292,24 @@ public sealed class ToolPipeline
             return ToolResult.Fail(
                 $"工具 '{toolName}' 执行异常：{ex.Message}。请修正参数后重试；若持续失败，请改用其他工具或缩小操作范围。",
                 durationMs: sw.ElapsedMilliseconds
+            );
+        }
+
+        // Hook.After：handler 后、OutputGuard 前；整字段覆盖语义。钩子异常保留原结果（fail-open）。
+        try
+        {
+            var hooked = await _hook
+                .AfterAsync(execCall, result, context, ct)
+                .ConfigureAwait(false);
+            if (hooked != null)
+            {
+                result = hooked;
+            }
+        }
+        catch (Exception ex)
+        {
+            HaloLogger.Tool.Warn(
+                $"Hook.After failed for '{toolName}' (call {callId}): {ex.Message}"
             );
         }
 
