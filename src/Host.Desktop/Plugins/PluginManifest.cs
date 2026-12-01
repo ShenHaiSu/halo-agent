@@ -383,7 +383,7 @@ public static class PluginManifestParser
         {
             // 读取程序集版本失败时回退到锁定基线，不影响启动。
         }
-        return "0.7.0";
+        return "0.8.0";
     }
 }
 
