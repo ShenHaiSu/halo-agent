@@ -190,4 +190,37 @@ public sealed class McpServerConfigStoreTests
         Assert.Equal(string.Empty, store.GetSecretPlain("fs", "K"));
         Assert.Single(store.GetCredentialViews(config));
     }
+
+    [Fact]
+    public void SecretPayloadReaderReadsPlaintextMap()
+    {
+        string json = "{\"id\":\"fs\",\"secrets\":{\"TOKEN\":\"ghp_x\",\"EMPTY\":\"\"}}";
+
+        var secrets = McpSecretPayloadReader.TryRead(json);
+
+        Assert.NotNull(secrets);
+        Assert.Equal("ghp_x", secrets!["TOKEN"]);
+        Assert.Equal(string.Empty, secrets["EMPTY"]);
+    }
+
+    [Fact]
+    public void SecretPayloadReaderReturnsNullWhenAbsent()
+    {
+        Assert.Null(McpSecretPayloadReader.TryRead("{\"id\":\"fs\"}"));
+        Assert.Null(McpSecretPayloadReader.TryRead("{ not json"));
+    }
+
+    [Fact]
+    public void UpsertWithoutSecretsKeepsExistingCredential()
+    {
+        using var fixture = new McpTestFixture();
+        var store = new McpServerConfigStore(System.IO.Path.Combine(fixture.Root, "servers.json"));
+        var saved = store.Upsert(Server(), new Dictionary<string, string?> { ["TOKEN"] = "v1" });
+
+        // 编辑时前端回传完整配置（含凭据项），secrets 为空 → 原密文保留。
+        var reSaved = store.Upsert(saved, null);
+
+        Assert.Equal("v1", store.GetSecretPlain("fs", "TOKEN"));
+        Assert.Single(reSaved.Env);
+    }
 }

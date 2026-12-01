@@ -259,7 +259,10 @@ public sealed class McpClientManagerTests
         );
 
     private static int RegisteredCount(ToolRegistry registry) =>
-        registry.ToolNames.Count(n => n.StartsWith("mcp_", StringComparison.OrdinalIgnoreCase));
+        registry.ToolNames.Count(n =>
+            n.StartsWith("mcp_", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(n, McpDiscoverTool.ToolName, StringComparison.OrdinalIgnoreCase)
+        );
 
     [Fact]
     public async Task ConnectRegistersTools_AndDisconnectRemovesThem()
