@@ -217,4 +217,91 @@ public sealed partial class HostBridgeFacade
             );
         }
     }
+
+    /// <summary>
+    /// 新增或整体替换一个 server。入参 JSON 含配置字段与可选 secrets 字典
+    /// （键为凭据 key，值为明文；空串表示清空）。凭据落盘前加密，明文不落日志。
+    /// </summary>
+    public async Task<BridgeResponse<Host.Desktop.Mcp.McpOpResult>> UpsertMcpServer(
+        string configJson
+    )
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(configJson))
+            {
+                return BridgeResponse<Host.Desktop.Mcp.McpOpResult>.Fail(
+                    "INVALID_ARGS",
+                    "配置 JSON 不能为空。"
+                );
+            }
+
+            if (
+                !Host.Desktop.Mcp.McpConfigJsonReader.TryRead(
+                    configJson,
+                    out var config,
+                    out string? error
+                )
+            )
+            {
+                return BridgeResponse<Host.Desktop.Mcp.McpOpResult>.Fail(
+                    Host.Desktop.Mcp.McpErrorCodes.ConfigError,
+                    error ?? "配置 JSON 无效。"
+                );
+            }
+
+            var secrets = Host.Desktop.Mcp.McpSecretPayloadReader.TryRead(configJson);
+            var result = await McpManagerInternal
+                .UpsertAsync(config!, secrets)
+                .ConfigureAwait(false);
+            return result.Ok
+                ? BridgeResponse<Host.Desktop.Mcp.McpOpResult>.Success(result)
+                : BridgeResponse<Host.Desktop.Mcp.McpOpResult>.Fail(
+                    result.Code ?? Host.Desktop.Mcp.McpErrorCodes.InvokeError,
+                    result.Message ?? "MCP server 保存失败。"
+                );
+        }
+        catch (Host.Desktop.Mcp.McpConfigValidationException ex)
+        {
+            HaloLogger.App.Warn($"UpsertMcpServer 配置校验失败：{ex.Message}");
+            return BridgeResponse<Host.Desktop.Mcp.McpOpResult>.Fail(
+                Host.Desktop.Mcp.McpErrorCodes.ConfigError,
+                ex.Message
+            );
+        }
+        catch (Exception ex)
+        {
+            HaloLogger.App.Error("UpsertMcpServer failed", ex);
+            return BridgeResponse<Host.Desktop.Mcp.McpOpResult>.Fail(
+                Host.Desktop.Mcp.McpErrorCodes.InvokeError,
+                HaloLogger.MaskSensitiveText(ex.Message)
+            );
+        }
+    }
+
+    /// <summary>前端提交 MCP 调用确认结果（ticket 必须匹配，否则返回 false）。</summary>
+    public Task<BridgeResponse<bool>> ResolveMcpConfirm(
+        string sessionId,
+        string ticketId,
+        bool approved
+    )
+    {
+        try
+        {
+            bool ok = Host.Desktop.Mcp.ConfirmGate.TryResolve(sessionId, ticketId, approved);
+            return Task.FromResult(
+                ok
+                    ? BridgeResponse<bool>.Success(true, "已确认。")
+                    : BridgeResponse<bool>.Fail(
+                        "MCP_CONFIRM_TICKET_MISMATCH",
+                        "当前会话没有待确认的 MCP 调用（可能已超时或取消）。"
+                    )
+            );
+        }
+        catch (Exception ex)
+        {
+            HaloLogger.App.Error("ResolveMcpConfirm failed", ex);
+            return Task.FromResult(BridgeResponse<bool>.Fail("MCP_CONFIRM_ERROR", ex.Message));
+        }
+    }
 }

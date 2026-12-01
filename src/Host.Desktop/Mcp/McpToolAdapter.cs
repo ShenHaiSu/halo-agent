@@ -31,6 +31,7 @@ public sealed class McpToolAdapter : IToolHandler
     private readonly IMcpProtocolInvoker _invoker;
     private readonly Func<bool> _isHealthy;
     private readonly Func<string?, bool> _exists;
+    private readonly bool _requireConfirm;
 
     public McpToolAdapter(
         string externalName,
@@ -41,7 +42,8 @@ public sealed class McpToolAdapter : IToolHandler
         string inputSchemaJson,
         IMcpProtocolInvoker invoker,
         Func<bool>? isHealthy = null,
-        Func<string?, bool>? exists = null
+        Func<string?, bool>? exists = null,
+        bool requireConfirm = false
     )
     {
         Name = externalName ?? string.Empty;
@@ -55,6 +57,7 @@ public sealed class McpToolAdapter : IToolHandler
         _invoker = invoker ?? throw new ArgumentNullException(nameof(invoker));
         _isHealthy = isHealthy ?? (() => true);
         _exists = exists ?? (path => !string.IsNullOrWhiteSpace(path));
+        _requireConfirm = requireConfirm;
     }
 
     public string Name { get; }
@@ -107,6 +110,51 @@ public sealed class McpToolAdapter : IToolHandler
             return pathFail;
         }
 
+        // 调用前确认门：requireConfirm 的 server 或命中写操作语义的工具，真正 CallToolAsync 之前阻塞确认。
+        if (_requireConfirm || ConfirmPolicy.Matches(_remoteName, arguments))
+        {
+            var confirm = await ConfirmGateFlow
+                .AwaitAsync(
+                    context.SessionId,
+                    _serverName,
+                    _remoteName,
+                    context.CancellationToken,
+                    ct
+                )
+                .ConfigureAwait(false);
+            if (confirm == ConfirmOutcome.Denied)
+            {
+                return ToolResult.FailCode(
+                    McpErrorCodes.ConfirmDenied,
+                    $"用户已拒绝执行 MCP 工具 '{_remoteName}'。"
+                );
+            }
+
+            if (confirm == ConfirmOutcome.Timeout)
+            {
+                return ToolResult.FailCode(
+                    McpErrorCodes.ConfirmTimeout,
+                    $"MCP 工具 '{_remoteName}' 的调用确认超时，未执行。"
+                );
+            }
+
+            if (confirm == ConfirmOutcome.Cancelled)
+            {
+                return ToolResult.FailCode(
+                    McpErrorCodes.Cancelled,
+                    $"MCP 工具 '{_remoteName}' 的调用确认被取消。"
+                );
+            }
+
+            if (confirm == ConfirmOutcome.Unavailable)
+            {
+                // 无会话上下文（子代理/无会话）或已有待确认项：无法挂起确认，放行并告警，避免误伤主链路。
+                HaloLogger.App.Warn($"MCP 工具 '{_remoteName}' 需要确认但无法挂起（缺少会话上下文或已有待确认项），已放行。");
+            }
+        }
+
+        var startUtc = DateTimeOffset.UtcNow;
+        var sw = System.Diagnostics.Stopwatch.StartNew();
         try
         {
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(
@@ -116,10 +164,29 @@ public sealed class McpToolAdapter : IToolHandler
             var result = await _invoker
                 .CallToolAsync(_remoteName, arguments, linked.Token)
                 .ConfigureAwait(false);
-            return MapResult(result);
+            var mapped = MapResult(result);
+            McpAuditLog.Append(
+                context.DataRoot,
+                _serverId,
+                _remoteName,
+                startUtc,
+                sw.ElapsedMilliseconds,
+                mapped.Success,
+                mapped.ErrorCode
+            );
+            return mapped;
         }
         catch (OperationCanceledException)
         {
+            McpAuditLog.Append(
+                context.DataRoot,
+                _serverId,
+                _remoteName,
+                startUtc,
+                sw.ElapsedMilliseconds,
+                false,
+                ct.IsCancellationRequested ? McpErrorCodes.Cancelled : McpErrorCodes.Timeout
+            );
             return ToolResult.FailCode(
                 ct.IsCancellationRequested ? McpErrorCodes.Cancelled : McpErrorCodes.Timeout,
                 ct.IsCancellationRequested ? "MCP 工具调用已被取消。" : "MCP 工具调用超时。"
@@ -128,21 +195,58 @@ public sealed class McpToolAdapter : IToolHandler
         catch (McpProtocolException ex)
         {
             string safe = HaloLogger.MaskSensitiveText(ex.Message);
-            return ToolResult.FailCode($"MCP_{ex.Code}", $"MCP 协议错误：{safe}");
+            string code = $"MCP_{ex.Code}";
+            McpAuditLog.Append(
+                context.DataRoot,
+                _serverId,
+                _remoteName,
+                startUtc,
+                sw.ElapsedMilliseconds,
+                false,
+                code
+            );
+            return ToolResult.FailCode(code, $"MCP 协议错误：{safe}");
         }
         catch (McpTransportException ex)
         {
             string safe = HaloLogger.MaskSensitiveText(ex.Message);
+            McpAuditLog.Append(
+                context.DataRoot,
+                _serverId,
+                _remoteName,
+                startUtc,
+                sw.ElapsedMilliseconds,
+                false,
+                McpErrorCodes.TransportError
+            );
             return ToolResult.FailCode(McpErrorCodes.TransportError, $"MCP 传输错误：{safe}");
         }
         catch (McpServerExitedException ex)
         {
             string safe = HaloLogger.MaskSensitiveText(ex.Message);
+            McpAuditLog.Append(
+                context.DataRoot,
+                _serverId,
+                _remoteName,
+                startUtc,
+                sw.ElapsedMilliseconds,
+                false,
+                McpErrorCodes.Disconnected
+            );
             return ToolResult.FailCode(McpErrorCodes.Disconnected, $"MCP 连接已断开：{safe}");
         }
         catch (Exception ex)
         {
             string safe = HaloLogger.MaskSensitiveText(ex.Message);
+            McpAuditLog.Append(
+                context.DataRoot,
+                _serverId,
+                _remoteName,
+                startUtc,
+                sw.ElapsedMilliseconds,
+                false,
+                McpErrorCodes.TransportError
+            );
             return ToolResult.FailCode(McpErrorCodes.TransportError, $"MCP 工具调用异常：{safe}");
         }
     }
@@ -222,6 +326,9 @@ public static class McpErrorCodes
     public const string ConnectError = "MCP_CONNECT_ERROR";
     public const string InvokeError = "MCP_INVOKE_ERROR";
     public const string Unsupported = "MCP_UNSUPPORTED";
+    public const string ConfirmDenied = "MCP_CONFIRM_DENIED";
+    public const string ConfirmTimeout = "MCP_CONFIRM_TIMEOUT";
+    public const string ConfirmUnavailable = "MCP_CONFIRM_UNAVAILABLE";
 }
 
 /// <summary>工具名归一：小写、非 [a-z0-9_-] 转 '_'、截断；对外名带 mcp_ 前缀防撞名。</summary>

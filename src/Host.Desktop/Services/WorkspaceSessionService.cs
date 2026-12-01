@@ -487,7 +487,7 @@ public sealed partial class WorkspaceSessionService : IWorkspaceSessionService
         try
         {
             Infrastructure.Logging.HaloLogger.App.Info(
-                $"[SubAgent] created sub={sessionId} parent={parentSessionId} label={label} call={createdByCallId}"
+                $"[Session] created role={role} id={sessionId} parent={parentSessionId} label={label} call={createdByCallId}"
             );
         }
         catch { }

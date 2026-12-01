@@ -24,6 +24,7 @@ public sealed partial class SubAgentCoordinator
     private readonly PromptConfigService? _prompts;
     private readonly AgentConfigService? _agentConfig;
     private readonly UsageMetricsService? _usage;
+    private readonly Host.Desktop.Mcp.McpClientManager? _mcpManager;
 
     public SubAgentCoordinator(
         IWorkspaceSessionService sessions,
@@ -33,7 +34,8 @@ public sealed partial class SubAgentCoordinator
         ProviderConfigService? providers = null,
         PromptConfigService? prompts = null,
         AgentConfigService? agentConfig = null,
-        UsageMetricsService? usage = null
+        UsageMetricsService? usage = null,
+        Host.Desktop.Mcp.McpClientManager? mcpManager = null
     )
     {
         _sessions = sessions;
@@ -44,6 +46,7 @@ public sealed partial class SubAgentCoordinator
         _prompts = prompts;
         _agentConfig = agentConfig;
         _usage = usage;
+        _mcpManager = mcpManager;
     }
 
     /// <summary>need13：解析 spawn 参数（空→VALIDATION 拒；超 8000 截断+warning；model 非法回退+warning）。</summary>
@@ -323,6 +326,8 @@ public sealed partial class SubAgentCoordinator
                 }
             );
             var subReg = ToolRoleRegistries.ForSubRole(policy);
+            // 子代理用独立 registry，默认不含 MCP 工具；注入 mcp_discover + 已连接 server 的工具。
+            _mcpManager?.RegisterToolsInto(subReg);
             subOrch = new AgentOrchestrator(
                 _sessions,
                 _budget,

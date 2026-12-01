@@ -393,3 +393,50 @@ public static class McpConfigJsonReader
         return error == null;
     }
 }
+
+/// <summary>从桥层入参 JSON 中读取 secrets 字典（凭据 key → 明文；空串表示清空）。</summary>
+public static class McpSecretPayloadReader
+{
+    public static IReadOnlyDictionary<string, string?>? TryRead(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (
+                doc.RootElement.ValueKind != JsonValueKind.Object
+                || !doc.RootElement.TryGetProperty("secrets", out var secretsEl)
+                || secretsEl.ValueKind != JsonValueKind.Object
+            )
+            {
+                return null;
+            }
+
+            var result = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+            foreach (var prop in secretsEl.EnumerateObject())
+            {
+                if (string.IsNullOrWhiteSpace(prop.Name))
+                {
+                    continue;
+                }
+
+                result[prop.Name] =
+                    prop.Value.ValueKind == JsonValueKind.String
+                        ? prop.Value.GetString()
+                        : prop.Value.ValueKind == JsonValueKind.Null
+                            ? null
+                            : prop.Value.GetRawText();
+            }
+
+            return result.Count > 0 ? result : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+}

@@ -51,6 +51,7 @@ public sealed class McpClientManager : IAsyncDisposable
     private readonly IMcpServerConfigStore _store;
     private readonly ToolRegistry _tools;
     private readonly Func<McpServerConfig, IMcpTransport>? _transportFactory;
+    private readonly Func<System.Net.Http.HttpClient>? _httpClientFactory;
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _gates =
         new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, McpConnection> _connections =
@@ -60,17 +61,69 @@ public sealed class McpClientManager : IAsyncDisposable
     public McpClientManager(
         IMcpServerConfigStore store,
         ToolRegistry tools,
-        Func<McpServerConfig, IMcpTransport>? transportFactory = null
+        Func<McpServerConfig, IMcpTransport>? transportFactory = null,
+        Func<System.Net.Http.HttpClient>? httpClientFactory = null
     )
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _tools = tools ?? throw new ArgumentNullException(nameof(tools));
         _transportFactory = transportFactory;
+        _httpClientFactory = httpClientFactory;
+
+        // 发现式元工具（Direct）：让模型先 mcp_discover 列工具，再 Hidden 调用具体 mcp_ 工具。
+        // handler 与动态 schema 成对注册（与 RegisterAdapter / 插件 RegisterTool 同构），
+        // 否则声明放行但 Validate 判 UNKNOWN_TOOL。
+        var discover = new McpDiscoverTool(
+            () => ListServerDtos().ToList(),
+            id => ListToolDtos(id).ToList()
+        );
+        _tools.Register(discover);
+        try
+        {
+            ToolCallValidator.RegisterDynamicSchema(
+                discover.Name,
+                discover.GetDefinition().ParametersJson
+            );
+        }
+        catch
+        {
+            // 坏 schema 不阻断构造（与插件侧语义一致：不入库即可用默认透传）。
+        }
     }
 
     /// <summary>运行态快照（状态与工具数来自内存，配置字段来自 Store）。</summary>
     public IReadOnlyList<McpConnection> Connections =>
         _connections.Values.OrderBy(c => c.Config.Id, StringComparer.Ordinal).ToList();
+
+    /// <summary>
+    /// 把 mcp_discover 与当前已连接 server 的工具注册进目标 registry（供子代理角色使用）。
+    /// 子代理用独立 registry，默认不含 MCP 工具；主模型 spawn 子代理执行 MCP 任务时需要它。
+    /// </summary>
+    public void RegisterToolsInto(ToolRegistry target)
+    {
+        if (target == null)
+        {
+            return;
+        }
+
+        target.Register(
+            new McpDiscoverTool(() => ListServerDtos().ToList(), id => ListToolDtos(id).ToList())
+        );
+        foreach (var connection in _connections.Values)
+        {
+            foreach (var adapter in connection.Tools)
+            {
+                try
+                {
+                    target.Register(adapter);
+                }
+                catch
+                {
+                    // 单个工具注册失败不影响其它。
+                }
+            }
+        }
+    }
 
     public async Task<McpOpResult> ConnectAsync(string id, CancellationToken ct = default)
     {
@@ -266,6 +319,35 @@ public sealed class McpClientManager : IAsyncDisposable
             : McpOpResult.Fail(McpErrorCodes.ServerNotFound, $"MCP server '{id}' 不存在。");
     }
 
+    /// <summary>
+    /// 新增或整体替换一个 server：先落盘（凭据加密），再按 enabled 状态连接或断开。
+    /// 落盘失败抛 <see cref="McpConfigValidationException"/> 由桥层转错误信封。
+    /// </summary>
+    public async Task<McpOpResult> UpsertAsync(
+        McpServerConfig config,
+        IReadOnlyDictionary<string, string?>? secrets,
+        CancellationToken ct = default
+    )
+    {
+        if (config == null)
+        {
+            return McpOpResult.Fail("INVALID_ARGS", "配置不能为空。");
+        }
+
+        _store.Upsert(config, secrets);
+        PublishChanged();
+
+        // 已存在连接：刷新以应用新配置；新 server 按 enabled 决定是否连接。
+        if (_connections.ContainsKey(config.Id))
+        {
+            return await RefreshAsync(config.Id, ct).ConfigureAwait(false);
+        }
+
+        return config.Enabled
+            ? await ConnectAsync(config.Id, ct).ConfigureAwait(false)
+            : McpOpResult.Success("已保存（未启用）。");
+    }
+
     /// <summary>启停开关：写配置后按新状态连接或断开（幂等）。</summary>
     public async Task<McpOpResult> SetEnabledAsync(
         string id,
@@ -353,17 +435,14 @@ public sealed class McpClientManager : IAsyncDisposable
         }
 
         _connections.TryGetValue(config.Id, out var connection);
-        var summary = new McpServerListItemDto(
+        return new McpServerDetailDto(
             config.Id,
             config.Name,
             config.Enabled,
             config.Transport,
             MapStatus(connection?.Status ?? McpConnectionStatus.Disconnected),
             connection?.RegisteredToolCount ?? 0,
-            connection?.LastError
-        );
-        return new McpServerDetailDto(
-            summary,
+            connection?.LastError,
             config.Command,
             config.Args,
             config.Url,
@@ -407,6 +486,24 @@ public sealed class McpClientManager : IAsyncDisposable
         }
 
         _connections.Clear();
+
+        try
+        {
+            _tools.Unregister(McpDiscoverTool.ToolName);
+        }
+        catch
+        {
+            // 退出阶段 best effort。
+        }
+
+        try
+        {
+            ToolCallValidator.UnregisterDynamicSchema(McpDiscoverTool.ToolName);
+        }
+        catch
+        {
+            // 退出阶段 best effort。
+        }
     }
 
     private string RegisterAdapter(
@@ -440,7 +537,9 @@ public sealed class McpClientManager : IAsyncDisposable
             tool.Description,
             tool.InputSchemaJson,
             invoker,
-            () => connection.IsHealthy
+            () => connection.IsHealthy,
+            null,
+            config.RequireConfirm
         );
 
         // schema 与 handler 成对：schema 先注册（坏 schema 抛异常则不入库），handler 失败回滚 schema。
@@ -503,8 +602,14 @@ public sealed class McpClientManager : IAsyncDisposable
         await ValueTask.CompletedTask.ConfigureAwait(false);
     }
 
-    private static IMcpTransport CreateTransport(McpServerConfig config) =>
-        new StdioTransport(config, config.Id);
+    private IMcpTransport CreateTransport(McpServerConfig config) =>
+        config.Transport switch
+        {
+            McpTransports.Sse => new SseTransport(config, config.Id, _httpClientFactory),
+            McpTransports.StreamableHttp
+                => new StreamableHttpTransport(config, config.Id, _httpClientFactory),
+            _ => new StdioTransport(config, config.Id),
+        };
 
     private static string MapStatus(McpConnectionStatus status) =>
         status switch

@@ -1,0 +1,66 @@
+using System.Text.Json;
+using Host.Desktop.Infrastructure.Logging;
+using Host.Desktop.Infrastructure.Storage;
+
+namespace Host.Desktop.Mcp;
+
+/// <summary>
+/// MCP 调用审计：每次工具调用追加一行到 &lt;DataRoot&gt;/config/mcp/audit.jsonl。
+/// 只记录 serverId / tool / 时间 / 耗时 / 成败 / 错误码，绝不含参数明文与凭据。
+/// 追加写入；写失败只记 Warn，绝不影响调用本身。
+/// </summary>
+public static class McpAuditLog
+{
+    private static readonly object Sync = new();
+
+    /// <summary>审计文件路径（&lt;DataRoot&gt;/config/mcp/audit.jsonl）。</summary>
+    public static string ResolvePath(string? dataRoot) =>
+        System.IO.Path.Combine(
+            string.IsNullOrWhiteSpace(dataRoot) ? System.IO.Path.GetTempPath() : dataRoot!,
+            "config",
+            "mcp",
+            "audit.jsonl"
+        );
+
+    /// <summary>写一条审计记录（无参数明文/凭据）。任何异常都吞掉，不影响调用。</summary>
+    public static void Append(
+        string? dataRoot,
+        string serverId,
+        string tool,
+        DateTimeOffset startUtc,
+        long durationMs,
+        bool success,
+        string? code
+    )
+    {
+        try
+        {
+            var record = new Dictionary<string, object?>(StringComparer.Ordinal)
+            {
+                ["serverId"] = serverId ?? string.Empty,
+                ["tool"] = tool ?? string.Empty,
+                ["startUtc"] = startUtc.ToString("O"),
+                ["durationMs"] = durationMs,
+                ["success"] = success,
+                ["code"] = success ? null : (code ?? string.Empty),
+            };
+
+            string line = JsonSerializer.Serialize(record, HaloJsonOptions.CompactCamelCase);
+            string path = ResolvePath(dataRoot);
+            lock (Sync)
+            {
+                string? dir = System.IO.Path.GetDirectoryName(path);
+                if (!string.IsNullOrEmpty(dir))
+                {
+                    System.IO.Directory.CreateDirectory(dir);
+                }
+
+                File.AppendAllText(path, line + Environment.NewLine);
+            }
+        }
+        catch (Exception ex)
+        {
+            HaloLogger.App.Warn($"写入 MCP 审计失败：{HaloLogger.MaskSensitiveText(ex.Message)}");
+        }
+    }
+}

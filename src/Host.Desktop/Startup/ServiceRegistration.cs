@@ -110,7 +110,9 @@ public static class ServiceRegistration
         );
         p.AddSingleton(sp => new Host.Desktop.Mcp.McpClientManager(
             sp.GetRequiredService<Host.Desktop.Mcp.IMcpServerConfigStore>(),
-            sp.GetRequiredService<ToolRegistry>()
+            sp.GetRequiredService<ToolRegistry>(),
+            transportFactory: null,
+            httpClientFactory: () => sp.GetRequiredService<HaloHttpClientFactory>().CreateClient()
         ));
     }
 
@@ -155,7 +157,8 @@ public static class ServiceRegistration
             sp.GetRequiredService<ProviderConfigService>(),
             sp.GetRequiredService<PromptConfigService>(),
             sp.GetRequiredService<AgentConfigService>(),
-            sp.GetRequiredService<UsageMetricsService>()
+            sp.GetRequiredService<UsageMetricsService>(),
+            sp.GetRequiredService<Host.Desktop.Mcp.McpClientManager>()
         ));
         p.AddSingleton<IAgentOrchestrator>(sp => new AgentOrchestrator(
             sp.GetRequiredService<IWorkspaceSessionService>(),

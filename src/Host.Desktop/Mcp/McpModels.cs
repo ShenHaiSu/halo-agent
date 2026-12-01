@@ -205,9 +205,18 @@ public sealed record McpServerListItemDto(
     string? ErrorMessage
 );
 
-/// <summary>前端详情 DTO。</summary>
+/// <summary>
+/// 前端详情 DTO（扁平结构，与前端 McpServerDetail extends McpServerListItem 对齐）。
+/// 列表字段在顶层，凭据只见掩码。
+/// </summary>
 public sealed record McpServerDetailDto(
-    McpServerListItemDto Summary,
+    string Id,
+    string Name,
+    bool Enabled,
+    string Transport,
+    string Status,
+    int ToolCount,
+    string? ErrorMessage,
     string? Command,
     IReadOnlyList<string> Args,
     string? Url,
