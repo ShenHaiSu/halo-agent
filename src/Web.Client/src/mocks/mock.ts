@@ -76,6 +76,28 @@ export function createBrowserMockBridge(): HostBridgeApi {
     async installPlugin() {
       return { ok: false, code: 'PLUGIN_UNSUPPORTED', message: 'Mock 模式无插件安装' };
     },
+    // MCP 服务器管理 Mock：空列表 + 显式空态（不静默伪造数据）。
+    async listMcpServers() {
+      return { ok: true, data: [] };
+    },
+    async getMcpServerDetail() {
+      return { ok: false, code: 'MCP_SERVER_NOT_FOUND', message: 'Mock 模式无 MCP 服务器详情' };
+    },
+    async upsertMcpServer() {
+      return { ok: false, code: 'MCP_UNSUPPORTED', message: 'Mock 模式无 MCP 配置' };
+    },
+    async removeMcpServer() {
+      return { ok: false, code: 'MCP_UNSUPPORTED', message: 'Mock 模式无 MCP 配置' };
+    },
+    async setMcpServerEnabled() {
+      return { ok: false, code: 'MCP_UNSUPPORTED', message: 'Mock 模式无 MCP 配置' };
+    },
+    async listMcpTools() {
+      return { ok: true, data: [] };
+    },
+    async refreshMcpServer() {
+      return { ok: false, code: 'MCP_UNSUPPORTED', message: 'Mock 模式无 MCP 配置' };
+    },
   } as HostBridgeApi;
   s.self = bridge;
   return bridge;

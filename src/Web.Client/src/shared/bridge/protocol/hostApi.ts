@@ -24,6 +24,7 @@ import type {
 import type { FetchProviderModelsResult, ImportDiscoveredModelsRequest } from './modelCatalog';
 import type { UnifiedLlmRequestDto } from './llm';
 import type { PluginDetail, PluginInstallPlan, PluginListItem, PluginMethodView, PluginOpResult } from './plugin';
+import type { McpServerListItem, McpServerDetail, McpToolView, McpOpResult } from './mcp';
 import type {
   AgentConfigDocument,
   AppearanceSettingsDto,
@@ -145,6 +146,8 @@ export interface HostBridgeApi {
   getImageThumbnail: (workspaceId: string, sessionId: string, imageId: string) => Promise<BridgeResponse<string>>;
   // need09-06：问询回答提交（ticket 错返回 ASK_TICKET_MISMATCH）
   resolveAskUser: (sessionId: string, ticketId: string, answersJson: string) => Promise<BridgeResponse<boolean>>;
+  // MCP 调用前确认提交（ticket 错返回 MCP_CONFIRM_TICKET_MISMATCH）
+  resolveMcpConfirm: (sessionId: string, ticketId: string, approved: boolean) => Promise<BridgeResponse<boolean>>;
 
   // Stage 04: Workspace, Session & Budget
   getWorkspaces: () => Promise<BridgeResponse<WorkspaceInfo[]>>;
@@ -297,4 +300,12 @@ export interface HostBridgeApi {
   previewPluginInstall: (sourcePath: string) => Promise<BridgeResponse<PluginInstallPlan>>;
   /** 本地安装插件包（默认停用）。 */
   installPlugin: (sourcePath: string) => Promise<BridgeResponse<PluginOpResult>>;
+  // MCP 服务器管理（旧宿主缺方法时由域 API 走 supports 降级）
+  listMcpServers: () => Promise<BridgeResponse<McpServerListItem[]>>;
+  getMcpServerDetail: (id: string) => Promise<BridgeResponse<McpServerDetail>>;
+  upsertMcpServer: (configJson: string) => Promise<BridgeResponse<McpOpResult>>;
+  removeMcpServer: (id: string) => Promise<BridgeResponse<McpOpResult>>;
+  setMcpServerEnabled: (id: string, enabled: boolean) => Promise<BridgeResponse<McpOpResult>>;
+  listMcpTools: (id: string) => Promise<BridgeResponse<McpToolView[]>>;
+  refreshMcpServer: (id: string) => Promise<BridgeResponse<McpOpResult>>;
 }

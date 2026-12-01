@@ -114,6 +114,24 @@ export function pluginErrorMessage(code?: string | null, fallback = '插件操�
   return PLUGIN_ERROR_MESSAGES[code] ?? fallback;
 }
 
+/** MCP 操作稳定错误码：前端按码提示，不依赖异常字符串。 */
+export type McpErrorCode =
+  'INVALID_ARGS' | 'MCP_SERVER_NOT_FOUND' | 'MCP_CONFIG_ERROR' | 'MCP_CONNECT_ERROR' | 'MCP_INVOKE_ERROR' | 'MCP_UNSUPPORTED';
+
+const MCP_ERROR_MESSAGES: Record<string, string> = {
+  INVALID_ARGS: '参数不合法，请刷新后重试',
+  MCP_SERVER_NOT_FOUND: 'MCP 服务器不存在，请刷新列表',
+  MCP_CONFIG_ERROR: 'MCP 配置不合法，请检查表单后重试',
+  MCP_CONNECT_ERROR: 'MCP 服务器连接失败，请检查地址、凭据与网络',
+  MCP_INVOKE_ERROR: 'MCP 操作失败，请稍后重试',
+  MCP_UNSUPPORTED: '当前宿主不支持 MCP 功能，请升级宿主',
+};
+
+export function mcpErrorMessage(code?: string | null, fallback = 'MCP 操作失败'): string {
+  if (!code) return fallback;
+  return MCP_ERROR_MESSAGES[code] ?? fallback;
+}
+
 export type BridgeErrorCode =
   | 'BRIDGE_HANDSHAKE_FAILED'
   | 'BRIDGE_NOT_CONNECTED'

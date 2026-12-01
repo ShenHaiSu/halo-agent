@@ -547,6 +547,18 @@ export function mockSystemMethods(s: MockState): Partial<HostBridgeApi> {
       }, 50);
       return { ok: true, data: true };
     },
+    // MCP 调用前确认 Mock：无真实挂起，直接回 resolved 事件。
+    async resolveMcpConfirm(sessionId: string, ticketId: string, approved: boolean) {
+      void ticketId;
+      setTimeout(() => {
+        haloEventBus.emitLocal('agent:mcp-confirm-resolved', {
+          sessionId,
+          ticketId,
+          outcome: approved ? 'confirmed' : 'denied',
+        });
+      }, 50);
+      return { ok: true, data: true };
+    },
     async cancelSessionRun(_sessionId: string) {
       return {
         ok: true,

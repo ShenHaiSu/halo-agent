@@ -57,6 +57,12 @@
             </div>
           </n-tab-pane>
 
+          <n-tab-pane name="mcp" tab="MCP 服务器">
+            <div class="settings-tab-content min-w-0 max-w-full overflow-x-hidden">
+              <McpServerManagerView v-if="activeTab === 'mcp'" />
+            </div>
+          </n-tab-pane>
+
           <n-tab-pane name="usage" tab="用量分析">
             <div class="settings-tab-content min-w-0 max-w-full overflow-x-hidden">
               <UsageAnalyticsView v-if="activeTab === 'usage'" ref="usageViewRef" />
@@ -82,8 +88,9 @@ import { provideSettingsDrawer } from '../composables/useSettingsDrawer';
 import { defineAsyncComponent } from 'vue';
 const UsageAnalyticsView = defineAsyncComponent(() => import('./UsageAnalyticsView.vue'));
 const PluginManagerView = defineAsyncComponent(() => import('./PluginManagerView.vue'));
+const McpServerManagerView = defineAsyncComponent(() => import('./McpServerManagerView.vue'));
 export type SettingsCenterTab =
-  'appearance' | 'providers' | 'network' | 'storage' | 'runtime' | 'prompt' | 'agent' | 'skill-memory' | 'plugins' | 'usage';
+  'appearance' | 'providers' | 'network' | 'storage' | 'runtime' | 'prompt' | 'agent' | 'skill-memory' | 'plugins' | 'mcp' | 'usage';
 
 const props = defineProps<{
   show: boolean;

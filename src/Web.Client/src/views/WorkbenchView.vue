@@ -5,6 +5,7 @@
     <PromptComposer v-if="sub.mode === 'main'" />
     <n-alert v-else type="info" class="mx-4 mb-2 text-xs">子会话历史只读；返回主会话继续对话</n-alert>
     <AskUserModal />
+    <McpConfirmModal />
     <RightRailTrigger />
     <RightRailDrawer />
   </div>
@@ -14,6 +15,7 @@ import { ref } from 'vue';
 import MessageTimeline from '@features/agent/components/MessageTimeline.vue';
 import PromptComposer from '@features/agent/components/PromptComposer.vue';
 import AskUserModal from '@features/agent/components/AskUserModal.vue';
+import McpConfirmModal from '@features/agent/components/McpConfirmModal.vue';
 import SubHistoryView from '@features/settings/components/SubHistoryView.vue';
 import RightRailTrigger from '@features/shell/components/RightRailTrigger.vue';
 import RightRailDrawer from '@features/shell/components/RightRailDrawer.vue';
