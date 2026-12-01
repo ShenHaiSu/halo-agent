@@ -345,6 +345,14 @@ public sealed class MainForm : Form
         }
         _orphanScanCts.Dispose();
         JsEventDispatcher.Shutdown();
+        // MCP 连接释放：kill 子进程，best effort，不阻断退出。
+        try
+        {
+            _hostBridgeFacade.DisposeMcpAsync().GetAwaiter().GetResult();
+        }
+        catch
+        { /* 退出期忽略 */
+        }
         _hostBridgeFacade.HttpClientFactoryInternal.Dispose();
         if (!_chromeBrowser.IsDisposed)
         {

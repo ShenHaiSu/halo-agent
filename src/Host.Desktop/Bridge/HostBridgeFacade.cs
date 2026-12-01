@@ -90,7 +90,8 @@ public sealed partial class HostBridgeFacade : IHostBridgeFacade
         SessionOperationCoordinator? sessionOperationCoordinator = null,
         ModelCatalogIgnoreStore? modelCatalogIgnoreStore = null,
         ProviderModelCatalogService? modelCatalogService = null,
-        PluginLoader? pluginLoader = null
+        PluginLoader? pluginLoader = null,
+        Host.Desktop.Mcp.McpClientManager? mcpManager = null
     )
     {
         _mainForm = mainForm ?? Application.OpenForms.Cast<Form>().FirstOrDefault();
@@ -123,6 +124,7 @@ public sealed partial class HostBridgeFacade : IHostBridgeFacade
         _toolRegistry = toolRegistry;
         _skillMemoryServiceOpt = skillMemoryService;
         _pluginLoader = pluginLoader;
+        _mcpManager = mcpManager;
     }
 
     /// <summary>need21-B01: DI 路径回填宿主窗体。</summary>

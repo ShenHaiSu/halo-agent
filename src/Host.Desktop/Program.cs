@@ -97,6 +97,22 @@ internal static class Program
             return;
         }
         var provider = ServiceRegistration.AddHaloAgent(storage, null, gpuDisabled);
+        // MCP 启动恢复：fire-and-forget，不阻塞窗体构造；内部逐 server try/catch、失败只置该连接 Error。
+        var hostBridge = provider.GetRequiredService<Host.Desktop.Bridge.HostBridgeFacade>();
+        _ = hostBridge
+            .RestoreMcpServersAsync()
+            .ContinueWith(
+                t =>
+                {
+                    if (t.IsFaulted)
+                    {
+                        HaloLogger.App.Warn(
+                            "[MCP] 启动恢复失败：" + t.Exception?.GetBaseException().Message
+                        );
+                    }
+                },
+                TaskScheduler.Default
+            );
         // 插件启动恢复：fire-and-forget，不阻塞窗体构造；内部逐插件 try/catch、异常自吞并记日志。
         var pluginLoader = provider.GetRequiredService<Host.Desktop.Plugins.PluginLoader>();
         _ = pluginLoader

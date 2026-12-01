@@ -143,6 +143,12 @@ public sealed partial class StoragePathManager
     /// <summary>外观配置真相源文件（dev/release 共用同一数据根，规避 localStorage 按 origin 隔离）。</summary>
     public string AppearanceFilePath => Path.Combine(ConfigDirectory, "appearance.json");
 
+    /// <summary>MCP 配置目录（servers.json 落盘处，随 config 受管目录迁移；不进发布包、卸载不删）。</summary>
+    public string McpConfigDirectory => Path.Combine(ConfigDirectory, "mcp");
+
+    /// <summary>MCP 服务器清单路径（servers.json）。</summary>
+    public string McpServersFilePath => Path.Combine(McpConfigDirectory, "servers.json");
+
     private StoragePathManager(
         string bootstrapFilePath,
         string defaultDataRootPath,

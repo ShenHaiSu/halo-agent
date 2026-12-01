@@ -28,6 +28,7 @@ public static class ServiceRegistration
         AddGateway(p);
         AddSession(p);
         AddTools(p);
+        AddMcp(p);
         AddPlugins(p, storage);
         AddAgent(p);
         AddBridge(p, mainForm, gpuDisabled);
@@ -94,6 +95,23 @@ public static class ServiceRegistration
     public static void AddTools(HaloServiceProvider p)
     {
         p.AddSingleton(sp => new ToolRegistry());
+    }
+
+    /// <summary>
+    /// MCP 客户端注册（置于 AddTools 之后、AddPlugins 之前）：配置存储与生命周期管理器均为单例，
+    /// 与插件系统共用同一个 ToolRegistry 实例。只加 AddSingleton，不新增程序集。
+    /// </summary>
+    public static void AddMcp(HaloServiceProvider p, StoragePathManager? storage = null)
+    {
+        p.AddSingleton<Host.Desktop.Mcp.IMcpServerConfigStore>(
+            sp => new Host.Desktop.Mcp.McpServerConfigStore(
+                (storage ?? sp.GetRequiredService<StoragePathManager>()).McpServersFilePath
+            )
+        );
+        p.AddSingleton(sp => new Host.Desktop.Mcp.McpClientManager(
+            sp.GetRequiredService<Host.Desktop.Mcp.IMcpServerConfigStore>(),
+            sp.GetRequiredService<ToolRegistry>()
+        ));
     }
 
     /// <summary>
@@ -197,7 +215,8 @@ public static class ServiceRegistration
             skillMemoryService: sp.GetRequiredService<SkillMemoryService>(),
             subCoordinator: sp.GetRequiredService<SubAgentCoordinator>(),
             toolRegistry: sp.GetRequiredService<ToolRegistry>(),
-            pluginLoader: sp.GetRequiredService<PluginLoader>()
+            pluginLoader: sp.GetRequiredService<PluginLoader>(),
+            mcpManager: sp.GetRequiredService<Host.Desktop.Mcp.McpClientManager>()
         ));
     }
 }
