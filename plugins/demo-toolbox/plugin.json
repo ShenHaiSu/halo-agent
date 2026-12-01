@@ -1,0 +1,37 @@
+{
+  "id": "demo-toolbox",
+  "name": "Demo Toolbox",
+  "version": "0.2.0",
+  "description": "示例插件：两个真实可执行的工具 + 一个桥方法。工具由本地 Python 脚本实现（无第三方依赖），安装确认弹窗会列出权限与将执行的命令。",
+  "kind": "trusted",
+  "capabilities": {
+    "tools": [
+      {
+        "name": "echo",
+        "description": "回显传入的文本，并返回字符数。参数 text 为必填字符串。",
+        "parametersJson": "{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\",\"description\":\"要回显的文本\"}},\"required\":[\"text\"],\"additionalProperties\":false}",
+        "exposure": "direct",
+        "command": "python tools/echo.py"
+      },
+      {
+        "name": "word-count",
+        "description": "统计文本的字符数、词数、行数与非空白字符数。参数 text 为必填字符串。",
+        "parametersJson": "{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\",\"description\":\"要统计的文本\"}},\"required\":[\"text\"],\"additionalProperties\":false}",
+        "exposure": "direct",
+        "command": "python tools/word_count.py"
+      }
+    ],
+    "bridgeMethods": [
+      {
+        "method": "ping",
+        "parametersJson": "{\"type\":\"object\",\"properties\":{\"message\":{\"type\":\"string\",\"description\":\"回显消息，可省略\"}},\"required\":[],\"additionalProperties\":false}",
+        "command": "python tools/ping.py"
+      }
+    ],
+    "ui": []
+  },
+  "permissions": [
+    "workspace.read"
+  ],
+  "minHostVersion": "0.6.10"
+}

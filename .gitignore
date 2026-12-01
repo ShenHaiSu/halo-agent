@@ -72,7 +72,9 @@ Thumbs.db
 # HaloAgent local state (skills/memory indexes, session cache, local plugins)
 # 锚定仓库根：只忽略运行时数据目录，不误伤源码 src/**/Plugins/。
 .haloagent/
-/plugins/
+/plugins/*
+!/plugins/PLUGIN_DEVELOPMENT_GUIDE.md
+!/plugins/demo-toolbox/
 
 # Project docs — process docs are local-only, don't version them.
 # needXX / develop / toolDocs 属于过程文档，落地完即删，不进版本历史。
