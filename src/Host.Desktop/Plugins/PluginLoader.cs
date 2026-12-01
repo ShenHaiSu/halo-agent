@@ -96,6 +96,22 @@ public sealed class PluginLoader : IPluginLoader, IDisposable
         );
     }
 
+    /// <summary>
+    /// 重新发现（安装/外部改动后调用）：复用发现流程重建内存态。
+    /// 同步等待内部异步，不持锁阻塞调用线程以外的资源；失败不抛，返回空表。
+    /// </summary>
+    public void Reload()
+    {
+        try
+        {
+            DiscoverAndRestoreAsync().GetAwaiter().GetResult();
+        }
+        catch (Exception ex)
+        {
+            HaloLogger.App.Warn($"插件重新发现失败：{HaloLogger.MaskSensitiveText(ex.Message)}");
+        }
+    }
+
     /// <summary>启动恢复：枚举插件目录，逐插件解析（坏插件降级 Error 不阻断），按磁盘意图恢复启用态。</summary>
     public async Task<IReadOnlyList<PluginDescriptor>> DiscoverAndRestoreAsync(
         CancellationToken ct = default

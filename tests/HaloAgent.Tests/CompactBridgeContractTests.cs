@@ -5,6 +5,12 @@ using Xunit;
 
 namespace HaloAgent.Tests;
 
+/// <summary>
+/// 桥契约测试依赖 JsEventDispatcher 的进程级静态队列，
+/// 因此与任何会起子进程的测试类互斥（同一 Collection 串行执行），
+/// 避免并发清空/抢占队列导致的 10s 轮询超时。
+/// </summary>
+[Collection("HostBridgeEventQueue")]
 public sealed class CompactBridgeContractTests
 {
     [Fact]

@@ -8,6 +8,9 @@ const { bridgeMock, busMock } = vi.hoisted(() => ({
     getPluginDetail: vi.fn(),
     setPluginEnabled: vi.fn(),
     uninstallPlugin: vi.fn(),
+    selectPluginPackageDialog: vi.fn(),
+    previewPluginInstall: vi.fn(),
+    installPlugin: vi.fn(),
   },
   busMock: {
     handlers: new Map<string, Array<() => void>>(),
@@ -52,8 +55,10 @@ describe('pluginStore', () => {
     bridgeMock.getPluginDetail.mockReset();
     bridgeMock.setPluginEnabled.mockReset().mockResolvedValue({ ok: true, data: { ok: true } });
     bridgeMock.uninstallPlugin.mockReset().mockResolvedValue({ ok: true, data: { ok: true } });
+    bridgeMock.selectPluginPackageDialog.mockReset().mockResolvedValue({ ok: true, data: '' });
+    bridgeMock.previewPluginInstall.mockReset().mockResolvedValue({ ok: false, code: 'PLUGIN_UNSUPPORTED' });
+    bridgeMock.installPlugin.mockReset().mockResolvedValue({ ok: true, data: { ok: true } });
   });
-
   it('reload 保留原序，sorted 计算属性按 id 升序', async () => {
     const store = usePluginStore();
     await store.reload();
@@ -99,5 +104,92 @@ describe('pluginStore', () => {
     const r = await store.uninstall('a');
     expect(r.ok).toBe(true);
     await vi.waitFor(() => expect(store.plugins.map((p) => p.id)).toEqual(['b']));
+  });
+
+  it('pickInstallPackage 取消选包时不产生安装计划', async () => {
+    const store = usePluginStore();
+    const r = await store.pickInstallPackage();
+    expect(r.ok).toBe(false);
+    expect(r.message).toBe('已取消选择');
+    expect(store.installPlan).toBeNull();
+  });
+
+  it('pickInstallPackage 预检成功后回填安装计划与来源路径', async () => {
+    bridgeMock.selectPluginPackageDialog.mockResolvedValue({ ok: true, data: 'C:\\pkg\\demo.zip' });
+    bridgeMock.previewPluginInstall.mockResolvedValue({
+      ok: true,
+      data: {
+        id: 'demo',
+        name: 'Demo',
+        version: '0.1.0',
+        kind: 'trusted',
+        permissions: [],
+        capabilityKinds: ['tools'],
+        commands: [],
+        warnings: [],
+        requiresConfirmation: false,
+      },
+    });
+    const store = usePluginStore();
+
+    const r = await store.pickInstallPackage();
+
+    expect(r.ok).toBe(true);
+    expect(store.installPlan?.id).toBe('demo');
+    expect(bridgeMock.previewPluginInstall).toHaveBeenCalledWith('C:\\pkg\\demo.zip');
+  });
+
+  it('confirmInstall 透传来源路径并在成功后刷新列表', async () => {
+    bridgeMock.selectPluginPackageDialog.mockResolvedValue({ ok: true, data: 'C:\\pkg\\demo.zip' });
+    bridgeMock.previewPluginInstall.mockResolvedValue({
+      ok: true,
+      data: {
+        id: 'demo',
+        name: 'Demo',
+        version: '0.1.0',
+        kind: 'trusted',
+        permissions: [],
+        capabilityKinds: ['tools'],
+        commands: [],
+        warnings: [],
+        requiresConfirmation: false,
+      },
+    });
+    bridgeMock.listPlugins.mockResolvedValue({ ok: true, data: [item('demo')] });
+    const store = usePluginStore();
+    await store.pickInstallPackage();
+
+    const r = await store.confirmInstall();
+
+    expect(r.ok).toBe(true);
+    expect(bridgeMock.installPlugin).toHaveBeenCalledWith('C:\\pkg\\demo.zip');
+    expect(store.installPlan).toBeNull();
+    await vi.waitFor(() => expect(store.plugins.map((p) => p.id)).toEqual(['demo']));
+  });
+
+  it('confirmInstall 后端失败时保留安装计划供重试', async () => {
+    bridgeMock.selectPluginPackageDialog.mockResolvedValue({ ok: true, data: 'C:\\pkg\\demo.zip' });
+    bridgeMock.previewPluginInstall.mockResolvedValue({
+      ok: true,
+      data: {
+        id: 'demo',
+        name: 'Demo',
+        version: '0.1.0',
+        kind: 'trusted',
+        permissions: [],
+        capabilityKinds: ['tools'],
+        commands: [],
+        warnings: [],
+        requiresConfirmation: false,
+      },
+    });
+    bridgeMock.installPlugin.mockResolvedValue({ ok: false, code: 'PLUGIN_ALREADY_INSTALLED', message: '已安装' });
+    const store = usePluginStore();
+    await store.pickInstallPackage();
+
+    const r = await store.confirmInstall();
+
+    expect(r.ok).toBe(false);
+    expect(store.installPlan?.id).toBe('demo');
   });
 });

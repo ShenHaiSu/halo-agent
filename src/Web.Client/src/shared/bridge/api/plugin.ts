@@ -1,10 +1,26 @@
 /** 插件域 API：薄封装 t.call + supports 降级 + normalizeBridgePayload camel 归一。 */
 import type { BridgeTransport } from '../transport/transport';
-import type { BridgeResponse, HostBridgeApi, PluginDetail, PluginListItem, PluginMethodView, PluginOpResult } from '../protocol/types';
+import type {
+  BridgeResponse,
+  HostBridgeApi,
+  PluginDetail,
+  PluginInstallPlan,
+  PluginListItem,
+  PluginMethodView,
+  PluginOpResult,
+} from '../protocol/types';
 import { normalizeBridgePayload } from './normalize';
 
 type PluginMethods =
-  'listPlugins' | 'getPluginDetail' | 'setPluginEnabled' | 'uninstallPlugin' | 'listPluginMethods' | 'invokePluginMethod';
+  | 'listPlugins'
+  | 'getPluginDetail'
+  | 'setPluginEnabled'
+  | 'uninstallPlugin'
+  | 'listPluginMethods'
+  | 'invokePluginMethod'
+  | 'selectPluginPackageDialog'
+  | 'previewPluginInstall'
+  | 'installPlugin';
 
 function unsupported<T>(code: string, message: string): BridgeResponse<T> {
   return { ok: false, code, message };
@@ -70,6 +86,36 @@ export function createPluginApi(t: BridgeTransport): Pick<HostBridgeApi, PluginM
         return normalizeBridgePayload<BridgeResponse<unknown>>(await t.call('invokePluginMethod', method ?? '', argsJson ?? '{}'));
       } catch (e) {
         return unsupported<unknown>('PLUGIN_INVOKE_ERROR', (e as Error)?.message ?? '调用插件方法失败');
+      }
+    },
+    async selectPluginPackageDialog(initialPath?: string) {
+      if (!t.supports('selectPluginPackageDialog')) {
+        return unsupported<string | null>('PLUGIN_UNSUPPORTED', '当前宿主不支持插件安装');
+      }
+      try {
+        return normalizeBridgePayload<BridgeResponse<string | null>>(await t.call('selectPluginPackageDialog', initialPath ?? ''));
+      } catch (e) {
+        return unsupported<string | null>('PLUGIN_INSTALL_ERROR', (e as Error)?.message ?? '选择插件包失败');
+      }
+    },
+    async previewPluginInstall(sourcePath: string) {
+      if (!t.supports('previewPluginInstall')) {
+        return unsupported<PluginInstallPlan>('PLUGIN_UNSUPPORTED', '当前宿主不支持插件安装');
+      }
+      try {
+        return normalizeBridgePayload<BridgeResponse<PluginInstallPlan>>(await t.call('previewPluginInstall', sourcePath ?? ''));
+      } catch (e) {
+        return unsupported<PluginInstallPlan>('PLUGIN_PACKAGE_INVALID', (e as Error)?.message ?? '插件包预检失败');
+      }
+    },
+    async installPlugin(sourcePath: string) {
+      if (!t.supports('installPlugin')) {
+        return unsupported<PluginOpResult>('PLUGIN_UNSUPPORTED', '当前宿主不支持插件安装');
+      }
+      try {
+        return normalizeBridgePayload<BridgeResponse<PluginOpResult>>(await t.call('installPlugin', sourcePath ?? ''));
+      } catch (e) {
+        return unsupported<PluginOpResult>('PLUGIN_INSTALL_ERROR', (e as Error)?.message ?? '插件安装失败');
       }
     },
   };

@@ -56,6 +56,19 @@ export interface PluginOpResult {
   message?: string;
 }
 
+/** 安装前预检结论（后端 PluginInstallPlanDto 单一来源）。 */
+export interface PluginInstallPlan {
+  id: string;
+  name: string;
+  version: string;
+  kind: PluginKind;
+  permissions: string[];
+  capabilityKinds: string[];
+  commands: string[];
+  warnings: string[];
+  requiresConfirmation: boolean;
+}
+
 export const PLUGIN_STATUS_LABELS: Record<PluginStatus, string> = {
   discovered: '已发现',
   validated: '已校验',

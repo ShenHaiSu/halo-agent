@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
-import { getHostBridge, haloEventBus, type PluginListItem, type PluginDetail } from '@shared/bridge/hostBridge';
+import { getHostBridge, haloEventBus, type PluginListItem, type PluginDetail, type PluginInstallPlan } from '@shared/bridge/hostBridge';
 import { pluginErrorMessage } from '@shared/bridge/protocol/errors';
 
 export const usePluginStore = defineStore('plugin', () => {
@@ -9,6 +9,10 @@ export const usePluginStore = defineStore('plugin', () => {
   const loading = ref(false);
   const error = ref<string | null>(null);
   const detailLoading = ref(false);
+  const installPlan = ref<PluginInstallPlan | null>(null);
+  const installing = ref(false);
+  /** 待安装包的真实来源路径（由选包对话框回填，安装时原样透传后端）。 */
+  const pendingSourcePath = ref('');
 
   let busOff: Array<() => void> = [];
   let busAttached = false;
@@ -94,6 +98,60 @@ export const usePluginStore = defineStore('plugin', () => {
     }
   }
 
+  /** 选择插件包：弹原生对话框 → 预检 → 返回待确认的安装计划。 */
+  async function pickInstallPackage(): Promise<{ ok: boolean; message?: string }> {
+    installPlan.value = null;
+    pendingSourcePath.value = '';
+    try {
+      const bridge = getHostBridge();
+      const picked = await bridge.selectPluginPackageDialog('');
+      if (!picked.ok) {
+        const code = picked.code;
+        return { ok: false, message: picked.message || (code ? pluginErrorMessage(code) : '选择插件包失败') };
+      }
+      if (!picked.data) return { ok: false, message: '已取消选择' };
+
+      const preview = await bridge.previewPluginInstall(picked.data);
+      if (!preview.ok || !preview.data) {
+        const code = preview.code;
+        return { ok: false, message: preview.message || (code ? pluginErrorMessage(code) : '插件包预检失败') };
+      }
+      pendingSourcePath.value = picked.data;
+      installPlan.value = preview.data;
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, message: String(err) };
+    }
+  }
+
+  function clearInstallPlan(): void {
+    installPlan.value = null;
+    pendingSourcePath.value = '';
+  }
+
+  /** 确认安装：安装成功后刷新列表（新插件默认停用）。 */
+  async function confirmInstall(): Promise<{ ok: boolean; message?: string }> {
+    const sourcePath = pendingSourcePath.value;
+    if (!installPlan.value || !sourcePath) return { ok: false, message: '没有待安装的插件包' };
+    installing.value = true;
+    try {
+      const res = await getHostBridge().installPlugin(sourcePath);
+      const op = res.data;
+      if (res.ok && op?.ok) {
+        installPlan.value = null;
+        pendingSourcePath.value = '';
+        await reload();
+        return { ok: true, message: op.message };
+      }
+      const code = res.code || op?.code;
+      return { ok: false, message: op?.message || (code ? pluginErrorMessage(code) : '安装失败') };
+    } catch (err) {
+      return { ok: false, message: String(err) };
+    } finally {
+      installing.value = false;
+    }
+  }
+
   function attachBus(): void {
     if (busAttached) return;
     busAttached = true;
@@ -132,6 +190,11 @@ export const usePluginStore = defineStore('plugin', () => {
     closeDetail,
     toggleEnabled,
     uninstall,
+    installPlan,
+    installing,
+    pickInstallPackage,
+    clearInstallPlan,
+    confirmInstall,
     attachBus,
     detachBus,
   };

@@ -83,6 +83,9 @@ export type PluginErrorCode =
   | 'PLUGIN_EXEC_ERROR'
   | 'PLUGIN_PATH_OUTSIDE_WORKSPACE'
   | 'CANCELLED'
+  | 'PLUGIN_INSTALL_ERROR'
+  | 'PLUGIN_PACKAGE_INVALID'
+  | 'PLUGIN_ALREADY_INSTALLED'
   | 'PLUGIN_UNSUPPORTED';
 
 const PLUGIN_ERROR_MESSAGES: Record<string, string> = {
@@ -100,6 +103,9 @@ const PLUGIN_ERROR_MESSAGES: Record<string, string> = {
   PLUGIN_EXEC_ERROR: '插件执行失败，请查看插件状态',
   PLUGIN_PATH_OUTSIDE_WORKSPACE: '插件试图访问工作区以外的路径，已被拦截',
   CANCELLED: '调用已取消',
+  PLUGIN_INSTALL_ERROR: '插件安装失败，请检查安装包与磁盘权限',
+  PLUGIN_PACKAGE_INVALID: '插件包不合法，请检查清单与包内结构',
+  PLUGIN_ALREADY_INSTALLED: '该插件已安装，请先卸载再重装',
   PLUGIN_UNSUPPORTED: '当前宿主不支持插件功能，请升级宿主',
 };
 

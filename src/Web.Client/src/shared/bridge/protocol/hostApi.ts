@@ -23,7 +23,7 @@ import type {
 } from './providers';
 import type { FetchProviderModelsResult, ImportDiscoveredModelsRequest } from './modelCatalog';
 import type { UnifiedLlmRequestDto } from './llm';
-import type { PluginDetail, PluginListItem, PluginMethodView, PluginOpResult } from './plugin';
+import type { PluginDetail, PluginInstallPlan, PluginListItem, PluginMethodView, PluginOpResult } from './plugin';
 import type {
   AgentConfigDocument,
   AppearanceSettingsDto,
@@ -291,4 +291,10 @@ export interface HostBridgeApi {
   uninstallPlugin: (id: string) => Promise<BridgeResponse<PluginOpResult>>;
   listPluginMethods: () => Promise<BridgeResponse<PluginMethodView[]>>;
   invokePluginMethod: (method: string, argsJson: string) => Promise<BridgeResponse<unknown>>;
+  /** 弹出原生对话框选择插件包（zip）；取消返回 data 为 null。 */
+  selectPluginPackageDialog: (initialPath?: string) => Promise<BridgeResponse<string | null>>;
+  /** 安装前预检：权限/命令/依赖提示，供用户二次确认。 */
+  previewPluginInstall: (sourcePath: string) => Promise<BridgeResponse<PluginInstallPlan>>;
+  /** 本地安装插件包（默认停用）。 */
+  installPlugin: (sourcePath: string) => Promise<BridgeResponse<PluginOpResult>>;
 }

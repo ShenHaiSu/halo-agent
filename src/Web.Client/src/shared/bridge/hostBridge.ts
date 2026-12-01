@@ -276,6 +276,7 @@ export type {
   PromptDiagnosticsDto,
   PromptPreviewDto,
   PluginDetail,
+  PluginInstallPlan,
   PluginKind,
   PluginListItem,
   PluginOpResult,

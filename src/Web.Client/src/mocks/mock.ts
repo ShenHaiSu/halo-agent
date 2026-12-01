@@ -67,6 +67,15 @@ export function createBrowserMockBridge(): HostBridgeApi {
     async invokePluginMethod() {
       return { ok: false, code: 'PLUGIN_UNSUPPORTED', message: 'Mock 模式无插件方法' };
     },
+    async selectPluginPackageDialog() {
+      return { ok: true, data: 'C:\\HaloAgentData\\plugins\\demo-plugin.zip' };
+    },
+    async previewPluginInstall() {
+      return { ok: false, code: 'PLUGIN_UNSUPPORTED', message: 'Mock 模式无插件安装' };
+    },
+    async installPlugin() {
+      return { ok: false, code: 'PLUGIN_UNSUPPORTED', message: 'Mock 模式无插件安装' };
+    },
   } as HostBridgeApi;
   s.self = bridge;
   return bridge;
