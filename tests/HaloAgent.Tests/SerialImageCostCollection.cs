@@ -29,3 +29,9 @@ public sealed class SerialBackupQuotaCollection { }
 // 与 Serial-ImageCost 的进程静态隔离策略一致。
 [CollectionDefinition("Serial-PythonSnapshot", DisableParallelization = true)]
 public sealed class SerialPythonSnapshotCollection { }
+
+// 注：PendingOverwriteStore.DefaultTtlSec / MaxPerSession 是进程级静态可调字段，
+// 票据过期与容量淘汰用例以 set-1s/finally-restore 方式复用，并行下会互相覆盖导致 flake。
+// 故票据两套件共享本串行集合（集合内串行、不与其它集合并行）。
+[CollectionDefinition("Serial-Ticket", DisableParallelization = true)]
+public sealed class SerialTicketCollection { }

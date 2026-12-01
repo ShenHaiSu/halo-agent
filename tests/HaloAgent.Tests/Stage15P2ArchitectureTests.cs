@@ -243,7 +243,7 @@ public sealed class Stage15P2ArchitectureTests : IDisposable
         var needConfirm = ToolResult.FailCode(
             "NEED_CONFIRM_OVERWRITE",
             "NEED_CONFIRM_OVERWRITE：目标已存在",
-            null
+            "{\"confirm_token\":\"wpend_0123456789abcdef\",\"file\":\"a/b.txt\",\"hash\":\"abc\",\"expires_sec\":600}"
         );
         string h2 = AgentOrchestrator.BuildNextActionHint(
             needConfirm,
@@ -252,7 +252,53 @@ public sealed class Stage15P2ArchitectureTests : IDisposable
             "NEED_CONFIRM_OVERWRITE"
         );
         Assert.Contains("NextAction", h2);
-        Assert.Contains("allow_overwrite", h2);
+        Assert.Contains("confirm_token", h2);
+        Assert.Contains("wpend_0123456789abcdef", h2);
+        Assert.DoesNotContain("\"content\"", h2);
+
+        // 无 payload 时回退老文案（兼容历史路径），不断言 token。
+        var needConfirmLegacy = ToolResult.FailCode(
+            "NEED_CONFIRM_OVERWRITE",
+            "NEED_CONFIRM_OVERWRITE：目标已存在",
+            null
+        );
+        string h2Legacy = AgentOrchestrator.BuildNextActionHint(
+            needConfirmLegacy,
+            "write_file",
+            "{}",
+            "NEED_CONFIRM_OVERWRITE"
+        );
+        Assert.Contains("NextAction", h2Legacy);
+        Assert.Contains("allow_overwrite", h2Legacy);
+
+        // 非法 payload 时回退老文案且不抛异常。
+        var needConfirmBad = ToolResult.FailCode(
+            "NEED_CONFIRM_OVERWRITE",
+            "NEED_CONFIRM_OVERWRITE：目标已存在",
+            "{bad"
+        );
+        string h2Bad = AgentOrchestrator.BuildNextActionHint(
+            needConfirmBad,
+            "write_file",
+            "{}",
+            "NEED_CONFIRM_OVERWRITE"
+        );
+        Assert.Contains("NextAction", h2Bad);
+        Assert.Contains("allow_overwrite", h2Bad);
+
+        // 新码各有 Hint。
+        Assert.Contains(
+            "confirm_token",
+            AgentOrchestrator.HintForTool("write_file", "CONFIRM_TOKEN_INVALID")
+        );
+        Assert.Contains(
+            "confirm_token",
+            AgentOrchestrator.HintForTool("write_file", "CONFIRM_TOKEN_EXPIRED")
+        );
+        Assert.Contains(
+            "confirm_token",
+            AgentOrchestrator.HintForTool("write_file", "CONFIRM_TOKEN_MISMATCH")
+        );
 
         var missing = ToolResult.FailCode("MISSING_LIMIT", "MISSING_LIMIT：缺少 limit", null);
         string h3 = AgentOrchestrator.BuildNextActionHint(

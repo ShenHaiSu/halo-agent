@@ -40,8 +40,11 @@ public sealed class WriteFileTool : IToolHandler
             )
             .AddString(
                 "content",
-                "Full file content (not a patch). Existing files >250KB must use edit_* instead; truncated content is rejected. Overwriting an existing file requires allow_overwrite:true.",
-                required: true
+                "Full file content (not a patch). Existing files >250KB must use edit_* instead; truncated content is rejected. Overwriting an existing file requires allow_overwrite:true. Ticket confirm may omit content (see confirm_token)."
+            )
+            .AddString(
+                "confirm_token",
+                "One-time ticket from NEED_CONFIRM_OVERWRITE (ErrorPayloadJson.confirm_token). Short confirm: file_path+allow_overwrite:true+confirm_token, no content."
             )
             .AddBoolean(
                 "allow_overwrite",
@@ -81,6 +84,7 @@ public sealed class WriteFileTool : IToolHandler
             string? content = null;
             bool hasContent = false;
             bool allowOverwrite = false;
+            string? confirmToken = null;
             string? expectedHash = null;
             int? maxBytesReq = null;
             bool dryRun = false;
@@ -107,6 +111,7 @@ public sealed class WriteFileTool : IToolHandler
                         allowOverwrite = ow;
                     }
 
+                    confirmToken = args.GetString("confirm_token")?.Trim();
                     expectedHash = args.GetString("expected_hash");
 
                     if (args.TryGetInt32("max_bytes", out int parsedMax))
@@ -139,7 +144,10 @@ public sealed class WriteFileTool : IToolHandler
                 );
             }
 
-            if (!hasContent || content == null)
+            // 票据重放短调用允许缺 content（content:"" 仍视为显式 body，走普通全量，不消费票据）。
+            bool isTicketReplayCall =
+                !hasContent && allowOverwrite && !string.IsNullOrWhiteSpace(confirmToken);
+            if ((!hasContent || content == null) && !isTicketReplayCall)
             {
                 return Task.FromResult(
                     ToolResult.Fail(
@@ -187,7 +195,7 @@ public sealed class WriteFileTool : IToolHandler
             string encodingLabel = "UTF-8";
             string newLineLabel = "LF";
             byte[] preamble = Array.Empty<byte>();
-            string payload = content;
+            string payload = content ?? string.Empty;
             FileToolShared.DetectedText? detected = null;
 
             if (!isNew)
@@ -199,7 +207,13 @@ public sealed class WriteFileTool : IToolHandler
                     encoding = detected.Encoding;
                     encodingLabel = detected.EncodingLabel;
                     preamble = detected.Preamble;
-                    payload = FileToolShared.ConvertNewLines(content, detected.NewLine);
+                    if (hasContent)
+                    {
+                        payload = FileToolShared.ConvertNewLines(
+                            content ?? string.Empty,
+                            detected.NewLine
+                        );
+                    }
                     newLineLabel = detected.NewLineLabel;
                 }
                 catch (Exception ex)
@@ -212,7 +226,157 @@ public sealed class WriteFileTool : IToolHandler
                     );
                 }
 
-                // P0-2 按序校验：size → allow_overwrite → expected_hash
+                // A. 票据重放路径：content 缺失 && allow_overwrite && confirm_token 非空。
+                //    快照取出后 content/hasContent 回填，后续与普通全量走同一条落盘路径。
+                //    dry_run 预览用 TryPeek 只读验票，不烧票。
+                if (isTicketReplayCall)
+                {
+                    string token = (confirmToken ?? string.Empty).Trim();
+                    if (!IsTicketFormatValid(token))
+                    {
+                        return Task.FromResult(
+                            ToolResult.FailCode(
+                                "CONFIRM_TOKEN_INVALID",
+                                "CONFIRM_TOKEN_INVALID：票据格式非法（应为 wpend_ + 16 位 hex）。请全量重发 content+allow_overwrite:true，或重新触发一次确认拿新票据。",
+                                durationMs: sw.ElapsedMilliseconds
+                            )
+                        );
+                    }
+
+                    PendingConsumeOutcome ticketOutcome;
+                    PendingOverwriteStore.PendingOverwrite? ticketEntry;
+                    if (dryRun)
+                    {
+                        (ticketOutcome, ticketEntry) = PendingOverwriteStore.TryPeek(
+                            token,
+                            context.SessionId,
+                            context.WorkspaceId
+                        );
+                    }
+                    else
+                    {
+                        (ticketOutcome, ticketEntry) = PendingOverwriteStore.TryConsume(
+                            token,
+                            context.SessionId,
+                            context.WorkspaceId
+                        );
+                    }
+                    if (ticketOutcome == PendingConsumeOutcome.Expired)
+                    {
+                        return Task.FromResult(
+                            ToolResult.FailCode(
+                                "CONFIRM_TOKEN_EXPIRED",
+                                "CONFIRM_TOKEN_EXPIRED：票据已过期（默认 600s 有效）。请全量重发 content+allow_overwrite:true，或重新触发一次确认拿新票据。",
+                                durationMs: sw.ElapsedMilliseconds
+                            )
+                        );
+                    }
+                    if (ticketOutcome == PendingConsumeOutcome.NotFound || ticketEntry == null)
+                    {
+                        return Task.FromResult(
+                            ToolResult.FailCode(
+                                "CONFIRM_TOKEN_INVALID",
+                                "CONFIRM_TOKEN_INVALID：票据不存在、已使用或已过期其一。请全量重发 content+allow_overwrite:true，或重新触发一次确认拿新票据。",
+                                durationMs: sw.ElapsedMilliseconds
+                            )
+                        );
+                    }
+                    if (ticketOutcome == PendingConsumeOutcome.SessionMismatch)
+                    {
+                        return Task.FromResult(
+                            ToolResult.FailCode(
+                                "CONFIRM_TOKEN_INVALID",
+                                "CONFIRM_TOKEN_INVALID：票据归属会话/工作区对不上。请用票据所属会话确认，或全量重发 content+allow_overwrite:true。",
+                                durationMs: sw.ElapsedMilliseconds
+                            )
+                        );
+                    }
+                    if (
+                        !string.Equals(
+                            ticketEntry.AbsolutePath,
+                            fullPath,
+                            StringComparison.OrdinalIgnoreCase
+                        )
+                    )
+                    {
+                        return Task.FromResult(
+                            ToolResult.FailCode(
+                                "CONFIRM_TOKEN_MISMATCH",
+                                $"CONFIRM_TOKEN_MISMATCH：票据与文件路径对不上（票据文件：{ticketEntry.DisplayPath}）。请用票据内 file 重发短调用，或全量重发。",
+                                durationMs: sw.ElapsedMilliseconds
+                            )
+                        );
+                    }
+                    string curHashNow;
+                    try
+                    {
+                        curHashNow = FileToolShared.ComputeHash(File.ReadAllBytes(fullPath));
+                    }
+                    catch
+                    {
+                        curHashNow = FileToolShared.ComputeTextHash(detected.Content, detected);
+                    }
+                    if (
+                        !string.Equals(
+                            curHashNow,
+                            ticketEntry.ContentHashAtReject,
+                            StringComparison.OrdinalIgnoreCase
+                        )
+                    )
+                    {
+                        return Task.FromResult(
+                            ToolResult.FailCode(
+                                "EXPECTED_HASH_MISMATCH",
+                                $"EXPECTED_HASH_MISMATCH：文件在确认期间已变化（当前 hash: {FileToolShared.TruncateHash(curHashNow)}）。旧票据已作废且不附新票据；请 read_file 重看后重新全量触发；此前成功写入已有 bak，可 undo_edit 恢复。",
+                                durationMs: sw.ElapsedMilliseconds
+                            )
+                        );
+                    }
+
+                    // 快照回填：调用方本次显式值优先，缺省用快照值。
+                    content = ticketEntry.Content;
+                    hasContent = true;
+                    if (string.IsNullOrWhiteSpace(eolArg))
+                    {
+                        eolArg = ticketEntry.EolArg;
+                    }
+                    if (!maxBytesReq.HasValue)
+                    {
+                        maxBytesReq = ticketEntry.MaxBytesReq;
+                    }
+                    if (string.IsNullOrWhiteSpace(expectedHash))
+                    {
+                        expectedHash = ticketEntry.ExpectedHash;
+                    }
+                    else
+                    {
+                        string wantNow = NormalizeHash(expectedHash);
+                        if (!string.Equals(wantNow, curHashNow, StringComparison.OrdinalIgnoreCase))
+                        {
+                            return Task.FromResult(
+                                ToolResult.FailCode(
+                                    "EXPECTED_HASH_MISMATCH",
+                                    $"EXPECTED_HASH_MISMATCH：目标文件已变化（当前文件 hash: {FileToolShared.TruncateHash(curHashNow)}，完整 hash 请用 read_file 查看；期望: {wantNow}）。请用 read_file 重新确认内容后重试，或不传 expected_hash。",
+                                    durationMs: sw.ElapsedMilliseconds
+                                )
+                            );
+                        }
+                    }
+                    if (maxBytesReq.HasValue)
+                    {
+                        effectiveMax = maxBytesReq.Value > 0 ? maxBytesReq.Value : effectiveMax;
+                    }
+                    payload = FileToolShared.ConvertNewLines(
+                        content ?? string.Empty,
+                        detected.NewLine
+                    );
+                }
+                else if (hasContent && content != null)
+                {
+                    payload = FileToolShared.ConvertNewLines(content, detected.NewLine);
+                }
+
+                // P0-2 按序校验：size → expected_hash(显式) → allow_overwrite/confirm_token 分流 → 发票据
                 long contentBytes = encoding.GetByteCount(payload) + preamble.Length;
                 if (contentBytes > effectiveMax)
                 {
@@ -226,7 +390,7 @@ public sealed class WriteFileTool : IToolHandler
                 }
 
                 bool confirmed = false;
-                if (!string.IsNullOrWhiteSpace(expectedHash))
+                if (!string.IsNullOrWhiteSpace(expectedHash) && hasContent)
                 {
                     string currentHash;
                     try
@@ -254,6 +418,24 @@ public sealed class WriteFileTool : IToolHandler
 
                 if (!allowOverwrite && !confirmed)
                 {
+                    // 普通拒绝发票据路径：先过硬上限（超大 body 不进内存池），再存快照。
+                    if (hasContent && content != null)
+                    {
+                        long rawBytes = encoding.GetByteCount(
+                            FileToolShared.ConvertNewLines(content, detected.NewLine)
+                        );
+                        if (rawBytes + preamble.Length > HardMaxWriteBytes)
+                        {
+                            return Task.FromResult(
+                                ToolResult.FailCode(
+                                    "CONTENT_TOO_LARGE",
+                                    $"CONTENT_TOO_LARGE：全量内容 {rawBytes + preamble.Length} 字节超过硬上限 {HardMaxWriteBytes}。请分片写入。",
+                                    durationMs: sw.ElapsedMilliseconds
+                                )
+                            );
+                        }
+                    }
+
                     long curBytes;
                     string curHash;
                     int curLines;
@@ -274,10 +456,41 @@ public sealed class WriteFileTool : IToolHandler
                         curLines = -1;
                     }
 
+                    string displayTicket = PathSafetyValidator.GetWorkspaceRelativePath(
+                        workspaceRoot,
+                        fullPath
+                    );
+                    var ticket = PendingOverwriteStore.TryCreate(
+                        context.SessionId,
+                        context.WorkspaceId,
+                        workspaceRoot,
+                        filePathArg,
+                        content ?? string.Empty,
+                        curHash,
+                        eolArg,
+                        maxBytesReq,
+                        string.IsNullOrWhiteSpace(expectedHash) ? null : expectedHash
+                    );
+                    string shortCall =
+                        "{\"file_path\":\""
+                        + displayTicket.Replace("\\", "/").Replace("\"", "\\\"")
+                        + "\",\"allow_overwrite\":true,\"confirm_token\":\""
+                        + ticket.ConfirmToken
+                        + "\"}";
+                    string payloadJson = System.Text.Json.JsonSerializer.Serialize(
+                        new
+                        {
+                            confirm_token = ticket.ConfirmToken,
+                            file = displayTicket,
+                            hash = curHash,
+                            expires_sec = 600,
+                        }
+                    );
                     return Task.FromResult(
                         ToolResult.FailCode(
                             "NEED_CONFIRM_OVERWRITE",
-                            $"NEED_CONFIRM_OVERWRITE：目标已存在（{curLines} 行/{curBytes} 字节/hash:{FileToolShared.TruncateHash(curHash)}，完整 hash 请用 read_file 查看）。确认全量覆盖请重调并传 allow_overwrite:true；局部改请用 edit_file/edit_lines。",
+                            $"NEED_CONFIRM_OVERWRITE：目标已存在（{curLines} 行/{curBytes} 字节/hash:{FileToolShared.TruncateHash(curHash)}，完整 hash 请用 read_file 查看）。confirm_token: {ticket.ConfirmToken}（600s 有效，一次性）。凭 token 短调用确认，无需重发 content；确认调用：{shortCall}；局部改请用 edit_file/edit_lines。",
+                            payloadJson,
                             durationMs: sw.ElapsedMilliseconds
                         )
                     );
@@ -429,6 +642,15 @@ public sealed class WriteFileTool : IToolHandler
 
             var ok = ToolResult.Ok(sb.ToString(), durationMs: sw.ElapsedMilliseconds);
             ok.FileBytes = byteSizeFinal;
+            // C. 普通全量/票据重放成功后：清同文件其他残票，防旧票据复活。
+            if (!isNew)
+            {
+                try
+                {
+                    PendingOverwriteStore.InvalidateByFile(fullPath);
+                }
+                catch { }
+            }
             return Task.FromResult(ok);
         }
         catch (Exception ex)
@@ -444,6 +666,30 @@ public sealed class WriteFileTool : IToolHandler
         {
             sw.Stop();
         }
+    }
+
+    /// <summary>票据格式守卫：wpend_ + 16 位 hex（快速拒绝拼写错 token，不碰字典）。</summary>
+    internal static bool IsTicketFormatValid(string? token)
+    {
+        string t = (token ?? string.Empty).Trim();
+        if (!t.StartsWith(PendingOverwriteStore.TokenPrefix, StringComparison.Ordinal))
+        {
+            return false;
+        }
+        string tail = t.Substring(PendingOverwriteStore.TokenPrefix.Length);
+        if (tail.Length != 16)
+        {
+            return false;
+        }
+        foreach (char c in tail)
+        {
+            bool hex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+            if (!hex)
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static string NormalizeHash(string value)

@@ -48,6 +48,7 @@ public static partial class ToolCallValidator
     internal static readonly string[] SafetyFieldTable =
     {
         "allow_overwrite",
+        "confirm_token",
         "expected_hash",
         "dry_run",
         "allow_empty",
@@ -146,7 +147,9 @@ public static partial class ToolCallValidator
         return u.Contains("dry")
             || u.Contains("overwrite")
             || u.Contains("hash")
-            || u.Contains("empty");
+            || u.Contains("empty")
+            || u.Contains("confirm")
+            || u.Contains("token");
     }
 
     private static ToolParamSpec S(
@@ -256,10 +259,14 @@ public static partial class ToolCallValidator
             ["write_file"] = new ToolSchemaSpec
             {
                 ToolName = "write_file",
-                Required = new[] { "file_path", "content" },
+                Required = new[] { "file_path" },
                 Params = P(
                     S("file_path"),
                     S("content"),
+                    S(
+                        "confirm_token",
+                        "One-time ticket from NEED_CONFIRM_OVERWRITE rejection (ErrorPayloadJson.confirm_token). Short confirm: file_path+allow_overwrite:true+confirm_token, no content resend."
+                    ),
                     S("allow_overwrite", "boolean"),
                     S("expected_hash"),
                     S("max_bytes", "integer", maximum: 1000000),

@@ -28,7 +28,13 @@ public sealed partial class AgentOrchestrator
                 case "ANCHOR_AMBIGUOUS":
                     return " Hint: lengthen the anchor to include the enclosing function/class name, or use edit_lines.";
                 case "NEED_CONFIRM_OVERWRITE":
-                    return " Hint: retry write_file with allow_overwrite:true, or use edit_file/edit_lines for partial edits.";
+                    return " Hint: use the confirm_token from the error (short call: file_path+allow_overwrite:true+confirm_token, no content), or retry full content with allow_overwrite:true; use edit_file/edit_lines for partial edits.";
+                case "CONFIRM_TOKEN_INVALID":
+                    return " Hint: the confirm_token is unknown, used, or from another session; resend full content with allow_overwrite:true or trigger a fresh confirm.";
+                case "CONFIRM_TOKEN_EXPIRED":
+                    return " Hint: the confirm_token expired (600s); resend full content with allow_overwrite:true or trigger a fresh confirm.";
+                case "CONFIRM_TOKEN_MISMATCH":
+                    return " Hint: the confirm_token does not match this file_path; retry with the file from the ticket payload, or resend full content.";
                 case "MISSING_LIMIT":
                     return " Hint: set limit = lines to replace (0 = insert).";
                 case "ANCHOR_TOO_SHORT":
@@ -201,6 +207,41 @@ public sealed partial class AgentOrchestrator
 
             if (code is "NEED_CONFIRM_OVERWRITE")
             {
+                try
+                {
+                    string payload = toolResult.ErrorPayloadJson ?? string.Empty;
+                    if (!string.IsNullOrWhiteSpace(payload))
+                    {
+                        using var doc = System.Text.Json.JsonDocument.Parse(payload);
+                        var root = doc.RootElement;
+                        string token = string.Empty;
+                        string file = string.Empty;
+                        if (
+                            root.TryGetProperty("confirm_token", out var tk)
+                            && tk.ValueKind == System.Text.Json.JsonValueKind.String
+                        )
+                        {
+                            token = (tk.GetString() ?? string.Empty).Trim();
+                        }
+                        if (
+                            root.TryGetProperty("file", out var fl)
+                            && fl.ValueKind == System.Text.Json.JsonValueKind.String
+                        )
+                        {
+                            file = (fl.GetString() ?? string.Empty).Trim();
+                        }
+                        if (!string.IsNullOrEmpty(token) && !string.IsNullOrEmpty(file))
+                        {
+                            string safeFile = file.Replace("\\", "/").Replace("\"", "\\\"");
+                            return "\nNextAction: write_file({\"file_path\":\""
+                                + safeFile
+                                + "\",\"allow_overwrite\":true,\"confirm_token\":\""
+                                + token
+                                + "\"}) (no content needed; one-time)";
+                        }
+                    }
+                }
+                catch { }
                 return "\nNextAction: retry the SAME write_file call with \"allow_overwrite\":true added.";
             }
 

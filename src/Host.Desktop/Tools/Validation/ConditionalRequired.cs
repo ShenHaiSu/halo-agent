@@ -22,6 +22,10 @@ public static class ConditionalRequired
     )
     {
         string tool = (toolName ?? string.Empty).Trim();
+        if (string.Equals(tool, "write_file", StringComparison.OrdinalIgnoreCase))
+        {
+            return WriteFileBranch(args);
+        }
         if (string.Equals(tool, "edit", StringComparison.OrdinalIgnoreCase))
         {
             return EditBranch(args);
@@ -43,6 +47,54 @@ public static class ConditionalRequired
             return GoalBranch(args);
         }
         return Array.Empty<string>();
+    }
+
+    /// <summary>
+    /// write_file 票据确认免 content：allow_overwrite=true + confirm_token 非空时 content 可缺；
+    /// 其余缺 content（仅 missing/null/undefined；空串视为清空语义已提供）追必填。
+    /// </summary>
+    private static IReadOnlyList<string> WriteFileBranch(Dictionary<string, JsonElement> args)
+    {
+        bool allow = IsTrue(args, "allow_overwrite");
+        bool hasToken = HasNonBlankString(args, "confirm_token");
+        if (allow && hasToken)
+        {
+            return Array.Empty<string>();
+        }
+        return IsContentProvided(args) ? Array.Empty<string>() : new[] { "content" };
+    }
+
+    private static bool IsTrue(Dictionary<string, JsonElement> args, string name)
+    {
+        return args.TryGetValue(name, out var el)
+            && (
+                el.ValueKind == JsonValueKind.True
+                || (
+                    el.ValueKind == JsonValueKind.String
+                    && string.Equals(
+                        (el.GetString() ?? string.Empty).Trim(),
+                        "true",
+                        StringComparison.OrdinalIgnoreCase
+                    )
+                )
+            );
+    }
+
+    private static bool HasNonBlankString(Dictionary<string, JsonElement> args, string name)
+    {
+        return args.TryGetValue(name, out var el)
+            && el.ValueKind == JsonValueKind.String
+            && !string.IsNullOrWhiteSpace(el.GetString());
+    }
+
+    private static bool IsContentProvided(Dictionary<string, JsonElement> args)
+    {
+        // content:"" 视为已提供（清空语义）；仅 missing/null/undefined 算缺失。
+        if (!args.TryGetValue("content", out var el))
+        {
+            return false;
+        }
+        return el.ValueKind != JsonValueKind.Null && el.ValueKind != JsonValueKind.Undefined;
     }
 
     private static IReadOnlyList<string> EditBranch(Dictionary<string, JsonElement> args)

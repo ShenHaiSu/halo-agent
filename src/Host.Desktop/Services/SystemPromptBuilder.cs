@@ -180,7 +180,7 @@ public sealed partial class SystemPromptBuilder
         ),
         new(
             "write_file",
-            "Create new files or fully overwrite (allow_overwrite:true)",
+            "Create new files or fully overwrite (allow_overwrite:true; on NEED_CONFIRM_OVERWRITE reuse confirm_token, no content resend)",
             Array.Empty<string>()
         ),
         new(
