@@ -62,10 +62,8 @@ describe('ProviderModelCatalogDialog', () => {
   it('引入按钮写通路已解禁', () => {
     const { wrapper } = mountDialog();
     const html = wrapper.html();
-    expect(html).toContain('引入并启用选中');
-    expect(html).toContain('引入但不启用选中');
-    expect(html).toContain('catalog-import-enabled');
-    expect(html).toContain('catalog-import-disabled');
+    expect(html).toContain('引入选中');
+    expect(html).toContain('catalog-import');
     expect(html).toContain('忽视');
     expect(html).toContain('设为默认');
   });
@@ -84,7 +82,7 @@ describe('ProviderModelCatalogDialog', () => {
     store.toggle('glm-5.3');
     await wrapper.vm.$nextTick();
 
-    await wrapper.find('[data-testid="catalog-import-enabled"]').trigger('click');
+    await wrapper.find('[data-testid="catalog-import"]').trigger('click');
     await new Promise((resolve) => setTimeout(resolve, 0));
     await wrapper.vm.$nextTick();
 

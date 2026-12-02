@@ -159,7 +159,7 @@ export const useModelCatalogStore = defineStore('modelCatalog', () => {
     }
   }
 
-  async function importSelected(importDisabled: boolean): Promise<BridgeResponse<ProvidersConfigDocument>> {
+  async function importSelected(): Promise<BridgeResponse<ProvidersConfigDocument>> {
     const ids = [...selection.value];
     if (!providerId.value || ids.length === 0) {
       return { ok: false, message: '请先选择至少一个新增模型' };
@@ -169,7 +169,6 @@ export const useModelCatalogStore = defineStore('modelCatalog', () => {
       const res = await getHostBridge().importDiscoveredModels({
         providerId: providerId.value,
         modelIds: ids,
-        importDisabled,
       });
       if (res.ok) {
         markLocalState(ids, 'existing');

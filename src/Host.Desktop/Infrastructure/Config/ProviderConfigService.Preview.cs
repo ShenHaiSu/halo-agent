@@ -296,7 +296,7 @@ public sealed partial class ProviderConfigService
             MaxContextTokens = m.MaxContextTokens > 0 ? m.MaxContextTokens : 128000,
             MaxOutputTokens = m.MaxOutputTokens > 0 ? m.MaxOutputTokens : 4096,
             Temperature = m.Temperature,
-            Enabled = m.Enabled,
+            Enabled = true,
             SupportsVision = m.SupportsVision,
             MaxImagesPerTurn = m.MaxImagesPerTurn,
             VisionDetail = VisionDefaults.NormalizeDetail(m.VisionDetail),

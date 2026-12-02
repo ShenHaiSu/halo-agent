@@ -20,5 +20,4 @@ export interface FetchProviderModelsResult {
 export interface ImportDiscoveredModelsRequest {
   providerId: string;
   modelIds: string[];
-  importDisabled: boolean;
 }

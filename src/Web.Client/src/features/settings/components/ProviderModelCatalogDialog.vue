@@ -85,20 +85,10 @@
           type="primary"
           :disabled="!store.canImport"
           :loading="store.importing"
-          data-testid="catalog-import-enabled"
-          @click="doImport(false)"
+          data-testid="catalog-import"
+          @click="doImport()"
         >
-          引入并启用选中({{ store.counts.selected }})
-        </n-button>
-        <n-button
-          size="small"
-          secondary
-          :disabled="!store.canImport"
-          :loading="store.importing"
-          data-testid="catalog-import-disabled"
-          @click="doImport(true)"
-        >
-          引入但不启用选中({{ store.counts.selected }})
+          引入选中({{ store.counts.selected }})
         </n-button>
         <n-button size="small" data-testid="catalog-close" @click="emit('close')">关闭</n-button>
       </div>
@@ -140,10 +130,10 @@ function setShowIgnored(v: boolean): void {
 async function retry(): Promise<void> {
   if (store.providerId) await store.fetch(store.providerId, store.draftModels);
 }
-async function doImport(importDisabled: boolean): Promise<void> {
-  const res = await store.importSelected(importDisabled);
+async function doImport(): Promise<void> {
+  const res = await store.importSelected();
   if (res.ok) {
-    message.success(importDisabled ? '已引入但不启用' : '已引入并启用');
+    message.success('已引入选中模型');
     emit('imported');
   } else {
     message.error(res.message || '引入失败');

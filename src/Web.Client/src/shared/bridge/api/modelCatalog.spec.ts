@@ -36,7 +36,7 @@ describe('modelCatalog 桥方法名（camelCase 契约）', () => {
 
   it('importDiscoveredModels 调用 camelCase 方法名', async () => {
     const t = recordingTransport({ ok: true, data: { providers: [] } });
-    await createHostBridgeApi(t).importDiscoveredModels({ providerId: 'p', modelIds: ['m'], importDisabled: false });
+    await createHostBridgeApi(t).importDiscoveredModels({ providerId: 'p', modelIds: ['m'] });
     const calledMethod = (t.call as ReturnType<typeof vi.fn>).mock.calls[0][0];
     expect(calledMethod).toBe('importDiscoveredModels');
   });

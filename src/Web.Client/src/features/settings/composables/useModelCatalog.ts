@@ -36,11 +36,11 @@ export function useModelCatalog() {
     store.setShowIgnored(v);
   }
 
-  async function importSelected(importDisabled: boolean): Promise<void> {
-    const res = await store.importSelected(importDisabled);
+  async function importSelected(): Promise<void> {
+    const res = await store.importSelected();
     if (res.ok) {
       // 刷新统一由 config:providers-changed 订阅与导入回调负责，此处不私自改 providersDoc
-      message.success(importDisabled ? '已引入但不启用' : '已引入并启用');
+      message.success('已引入选中模型');
     } else if (!res.ok) {
       message.error(res.message || '引入失败');
     }

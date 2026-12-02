@@ -39,6 +39,7 @@
           size="small"
           :options="groupedModelOptions"
           :render-label="renderModelOptionLabel"
+          :menu-props="{ style: { width: '420px' } }"
           placeholder="选择推理模型与协议"
           data-testid="topbar-model-select"
           @update:value="handleSelectModel"
@@ -394,13 +395,11 @@ const groupedModelOptions = computed(() => {
       type: 'group',
       label: p.name,
       key: `grp_${p.id}`,
-      children: p.models
-        .filter((m) => m.enabled)
-        .map((m) => ({
-          label: m.displayName || m.id,
-          value: `${p.id}::${m.id}`,
-          model: m,
-        })),
+      children: p.models.map((m) => ({
+        label: m.displayName || m.id,
+        value: `${p.id}::${m.id}`,
+        model: m,
+      })),
     }));
 });
 
@@ -411,25 +410,40 @@ function renderModelOptionLabel(option: any): VNode {
   }
 
   const isResp = model.protocol === 'resp';
-  const maxCtx = `${Math.round(model.maxContextTokens / 1000)}K`;
-  const maxOut = `Out ${Math.round(model.maxOutputTokens / 1000)}K`;
+  const maxCtx = formatCompactTokens(model.maxContextTokens);
+  const maxOut = formatCompactTokens(model.maxOutputTokens);
 
   return h('div', { class: 'flex items-center justify-between w-full gap-2' }, [
     h('span', { class: 'truncate font-medium' }, option.label),
-    h('div', { class: 'flex items-center gap-1.5 shrink-0' }, [
+    h('div', { class: 'flex items-center gap-1 shrink-0' }, [
       h(
         NTag,
         {
           size: 'tiny',
           bordered: false,
           type: isResp ? 'warning' : 'info',
-          class: 'font-mono text-[9px] px-1',
+          class: 'font-mono topbar-proto-tag',
         },
         () => (isResp ? 'RESP' : 'CHAT')
       ),
       h('span', { class: 'text-[10px] text-secondary font-mono' }, `${maxCtx}/${maxOut}`),
     ]),
   ]);
+}
+
+/** token 紧凑展示：≥1M 显示 x.xM（如 1M、1.5M），≥1K 显示 xK（如 128K、66K），否则原值。 */
+function formatCompactTokens(n: number | null | undefined): string {
+  const v = Number(n ?? 0);
+  if (!Number.isFinite(v) || v <= 0) return '0';
+  if (v >= 1_000_000) {
+    const m = v / 1_000_000;
+    return `${Number.isInteger(m) ? m : m.toFixed(1)}M`;
+  }
+  if (v >= 1000) {
+    const k = Math.round(v / 1000);
+    return `${k}K`;
+  }
+  return String(Math.round(v));
 }
 
 async function handleSelectModel(value: string): Promise<void> {
@@ -475,3 +489,13 @@ async function copySessionHash(): Promise<void> {
   }
 }
 </script>
+
+<style scoped>
+/* 模型选择器协议徽标紧凑态：保留 RESP/CHAT 文字，压 padding 与字号，给长模型名让位 */
+.topbar-proto-tag {
+  font-size: 8px;
+  line-height: 14px;
+  padding: 0 3px;
+  height: 16px;
+}
+</style>

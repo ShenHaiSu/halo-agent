@@ -85,10 +85,9 @@
                 />
               </div>
               <div class="col-span-4 sm:col-span-2 space-y-1 min-w-0">
-                <label class="text-[11px] text-secondary">启用</label>
+                <label class="text-[11px] text-secondary">状态</label>
                 <div class="flex items-center gap-1.5 h-[34px]">
-                  <n-switch :value="mdl.enabled" size="small" @update:value="patchModel(mIdx, (m) => (m.enabled = $event))" />
-                  <span class="text-[11px] text-secondary">{{ mdl.enabled ? '启用' : '停用' }}</span>
+                  <span class="text-[11px] text-secondary">已知</span>
                 </div>
               </div>
               <div class="col-span-12 sm:col-span-6 space-y-1 min-w-0">

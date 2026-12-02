@@ -61,7 +61,7 @@ export function mockModelCatalogMethods(s: MockState): Partial<HostBridgeApi> {
       for (const id of ids) {
         const existing = provider.models.find((m) => m.id.toLowerCase() === id.toLowerCase());
         if (existing) {
-          if (!parsed.importDisabled && !existing.enabled) existing.enabled = true;
+          if (!existing.enabled) existing.enabled = true;
           continue;
         }
         provider.models.push({
@@ -71,7 +71,7 @@ export function mockModelCatalogMethods(s: MockState): Partial<HostBridgeApi> {
           maxContextTokens: 128000,
           maxOutputTokens: 4096,
           temperature: 0.2,
-          enabled: !parsed.importDisabled,
+          enabled: true,
           supportsVision: false,
           maxImagesPerTurn: 4,
           visionDetail: 'high',

@@ -107,8 +107,6 @@ public sealed class ImportDiscoveredModelsRequest
     public string ProviderId { get; set; } = string.Empty;
 
     public List<string> ModelIds { get; set; } = new();
-
-    public bool ImportDisabled { get; set; }
 }
 
 /// <summary>

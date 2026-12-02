@@ -88,8 +88,7 @@ public sealed class ProviderModelImportTests : IDisposable
             new ImportDiscoveredModelsRequest
             {
                 ProviderId = providerId,
-                ModelIds = new List<string> { "glm-keep", " glm-new " },
-                ImportDisabled = false
+                ModelIds = new List<string> { "glm-keep", " glm-new " }
             }
         );
 
@@ -102,7 +101,7 @@ public sealed class ProviderModelImportTests : IDisposable
     }
 
     [Fact]
-    public void Import_DisabledTrue_ShouldAppendDisabledAndClearIgnored()
+    public void Import_ShouldEnableAndClearIgnored()
     {
         var (service, providerId) = CreateService();
         service.SetIgnored(providerId, new[] { "glm-new" }, true);
@@ -111,14 +110,13 @@ public sealed class ProviderModelImportTests : IDisposable
             new ImportDiscoveredModelsRequest
             {
                 ProviderId = providerId,
-                ModelIds = new List<string> { "glm-new" },
-                ImportDisabled = true
+                ModelIds = new List<string> { "glm-new" }
             }
         );
 
         var provider = saved.Providers.First(p => p.Id == providerId);
         var added = provider.Models.First(m => m.Id == "glm-new");
-        Assert.False(added.Enabled);
+        Assert.True(added.Enabled);
 
         var ignored = service.SetIgnored(providerId, null, true);
         Assert.DoesNotContain("glm-new", ignored);

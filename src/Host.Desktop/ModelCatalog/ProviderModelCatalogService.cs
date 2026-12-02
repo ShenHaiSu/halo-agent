@@ -262,7 +262,7 @@ public sealed class ProviderModelCatalogService
             );
             if (existing != null)
             {
-                if (!request.ImportDisabled && !existing.Enabled)
+                if (!existing.Enabled)
                 {
                     existing.Enabled = true;
                 }
@@ -280,7 +280,7 @@ public sealed class ProviderModelCatalogService
                     MaxContextTokens = 128000,
                     MaxOutputTokens = 4096,
                     Temperature = 0.2,
-                    Enabled = !request.ImportDisabled,
+                    Enabled = true,
                     SupportsVision = false,
                     MaxImagesPerTurn = 4,
                     VisionDetail = "high",

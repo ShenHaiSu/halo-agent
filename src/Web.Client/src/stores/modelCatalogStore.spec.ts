@@ -94,7 +94,7 @@ describe('modelCatalogStore', () => {
     const store = useModelCatalogStore();
     await store.fetch('provider-openai');
     store.toggle('glm-5.3');
-    const res = await store.importSelected(false);
+    const res = await store.importSelected();
     expect(res.ok).toBe(true);
     expect(store.selection.size).toBe(0);
     expect(store.snapshot?.models.find((m) => m.id === 'glm-5.3')?.state).toBe('existing');
