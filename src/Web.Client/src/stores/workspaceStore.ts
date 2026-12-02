@@ -598,10 +598,14 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       timelineSummaries.value = [];
       return;
     }
-    try {
-      clearTimelineCaches();
-    } catch {
-      /* cache clear never blocks */
+    // 导航加载预清防串会话残影；同会话刷新保留旧摘要与正文缓存等回包原子替换。
+    const isNavLoad = opts?.epoch !== undefined;
+    if (isNavLoad) {
+      try {
+        clearTimelineCaches();
+      } catch {
+        /* cache clear never blocks */
+      }
     }
     // need22-P2 F3：无显式 epoch 时按进入时 epoch 快照；旧 epoch 响应丢弃不覆盖视图
     const sessionStore = useSessionStore();
@@ -612,7 +616,10 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     if (!opts?.background && sid !== activeSessionId.value) return;
     // 发送链保留旧预算，切会话仍清空：消息列表照旧清空防闪旧历史
     sessionMessages.value = [];
-    timelineSummaries.value = [];
+    // 同会话刷新保留旧摘要等回包原子替换，防历史轮卸载闪烁；导航加载同步清空防串会话。
+    if (isNavLoad) {
+      timelineSummaries.value = [];
+    }
     if (!opts?.preserveBudget) {
       budgetStatus.value = null;
       budgetError.value = null;
@@ -631,7 +638,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       }
       if (res.ok && Array.isArray(res.data)) {
         timelineSummaries.value = res.data;
-      } else {
+      } else if (isNavLoad) {
+        // 同会话刷新回包异常时保留旧视图可重试；导航加载保持原清空行为。
         timelineSummaries.value = [];
       }
       // 首屏摘要直达：不再拉全量消息；旧全量字段保留为待删死代码，收尾阶段统一清理。
