@@ -842,16 +842,6 @@ export const useWorkspaceStore = defineStore('workspace', () => {
             const n = Number(direct.data.userCount ?? 0);
             userCount = Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
             countedRemotely = true;
-            // DEBUG-TITLE: 临时诊断日志，定位“标题生成失败”后删除
-            console.debug('[title-debug] firstRound via getFirstRoundTexts', {
-              sid,
-              userCount,
-              firstLen: firstUser.trim().length,
-              assistantLen: assistant.trim().length,
-            });
-          } else if (direct && !direct.ok) {
-            // DEBUG-TITLE: 临时诊断日志，定位“标题生成失败”后删除
-            console.debug('[title-debug] getFirstRoundTexts not ok, fallback legacy', { sid, code: direct.code, message: direct.message });
           }
         }
         if (!countedRemotely) {
@@ -992,30 +982,16 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     titleGenerating.value[sid] = true;
     try {
       const { firstUser, assistant, userCount } = await resolveFirstRoundTexts(sid);
-      // DEBUG-TITLE: 临时诊断日志，定位“标题生成失败”后删除
-      console.debug('[title-debug] resolve', { sid, userCount, firstLen: firstUser.trim().length, assistantLen: assistant.trim().length });
       if (userCount === 0 || !firstUser.trim()) {
-        console.debug('[title-debug] early-return: 无可概括内容', { sid, userCount });
         return false;
       }
       const t1 = instantTitleFromUserText(firstUser);
       let backendTitle = '';
       try {
         backendTitle = await requestTitleViaLlm(sid, 20000, true);
-      } catch (e) {
-        // DEBUG-TITLE: 临时诊断日志，定位“标题生成失败”后删除
-        console.debug('[title-debug] backendTitle failed', {
-          sid,
-          titleCode: (e as { titleCode?: string } | null)?.titleCode,
-          message: e instanceof Error ? e.message : String(e),
-        });
+      } catch {
         backendTitle = '';
       }
-      console.debug('[title-debug] backendTitle result', {
-        sid,
-        len: backendTitle.trim().length,
-        preview: backendTitle.trim().slice(0, 20),
-      });
       if (backendTitle) {
         const parsed = parseTitleResult(backendTitle, t1) || backendTitle;
         const item = sessions.value.find((s) => s.id === sid);
@@ -1027,8 +1003,6 @@ export const useWorkspaceStore = defineStore('workspace', () => {
         return true;
       }
       const parsed = refineTitleLocal(assistant, firstUser);
-      // DEBUG-TITLE: 临时诊断日志，定位“标题生成失败”后删除
-      console.debug('[title-debug] local refine', { sid, parsed, titleLocked: !!titleLocked.value[sid] });
       if (!parsed) return false;
       if (titleLocked.value[sid]) {
         const item = sessions.value.find((s) => s.id === sid);
