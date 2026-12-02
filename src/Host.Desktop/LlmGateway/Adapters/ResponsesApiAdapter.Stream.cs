@@ -351,6 +351,73 @@ public sealed partial class ResponsesApiAdapter : ILlmProtocolAdapter
                                 respIncomplete = true;
                             }
                         }
+
+                        // 兜底：部分 Responses 兼容网关（如 opencode-go）把 function_call 连同
+                        // arguments 放在 response.completed.response.output[]，既不发
+                        // function_call_arguments.delta 也不发 output_item.done 的 function_call。
+                        // 不补发会导致 ArgumentsBuilder 为空 → ToolDone("") → 校验层当 {} → required 缺失。
+                        if (
+                            root.TryGetProperty("response", out var doneRespElem)
+                            && doneRespElem.ValueKind == JsonValueKind.Object
+                            && doneRespElem.TryGetProperty("output", out var doneOutputArr)
+                            && doneOutputArr.ValueKind == JsonValueKind.Array
+                        )
+                        {
+                            foreach (var item in doneOutputArr.EnumerateArray())
+                            {
+                                if (
+                                    item.ValueKind != JsonValueKind.Object
+                                    || !item.TryGetProperty("type", out var it2)
+                                    || !string.Equals(
+                                        it2.GetString(),
+                                        "function_call",
+                                        StringComparison.OrdinalIgnoreCase
+                                    )
+                                )
+                                {
+                                    continue;
+                                }
+
+                                string iid = item.TryGetProperty("id", out var i2)
+                                    ? i2.GetString() ?? string.Empty
+                                    : string.Empty;
+                                if (!functionCallItems.TryGetValue(iid, out var st))
+                                {
+                                    string cid = item.TryGetProperty("call_id", out var c2)
+                                        ? c2.GetString() ?? iid
+                                        : iid;
+                                    st = new RespFunctionCallState { ItemId = iid, CallId = cid };
+                                    functionCallItems[iid] = st;
+                                }
+
+                                if (st.StartedEmitted && st.CompletedEmitted)
+                                {
+                                    continue;
+                                }
+
+                                if (
+                                    item.TryGetProperty("name", out var n2)
+                                    && !string.IsNullOrWhiteSpace(n2.GetString())
+                                )
+                                {
+                                    st.Name = n2.GetString() ?? st.Name;
+                                }
+
+                                string finalArgs = item.TryGetProperty("arguments", out var a2)
+                                    ? a2.GetString() ?? st.ArgumentsBuilder.ToString()
+                                    : st.ArgumentsBuilder.ToString();
+
+                                st.StartedEmitted = true;
+                                st.CompletedEmitted = true;
+                                yield return UnifiedStreamEvent.ToolDone(
+                                    st.CallId,
+                                    st.Name,
+                                    finalArgs,
+                                    st.ItemId
+                                );
+                            }
+                        }
+
                         yield return UnifiedStreamEvent.Completed();
                         streamCompletedEmitted = true;
                         break;

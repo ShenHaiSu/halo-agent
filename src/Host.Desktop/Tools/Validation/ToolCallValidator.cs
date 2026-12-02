@@ -617,6 +617,7 @@ public static partial class ToolCallValidator
             // 远端显式 additionalProperties:false 才走严格未知字段失败。
             if (isDynamic)
             {
+                // 安全字段永远硬失败（防往远端塞执行侧字段），优先级最高。
                 if (SafetyFieldTable.Contains(key, StringComparer.OrdinalIgnoreCase))
                 {
                     return Fail(
@@ -625,6 +626,18 @@ public static partial class ToolCallValidator
                         tool,
                         new { tool, unknown = key }
                     );
+                }
+                // required 字段永不剥离：远端 schema 常见 required 与 properties 不同步（required-only），
+                // 必须原样透传给远端，否则远端 required 校验会以「缺少 termId」拒绝。
+                if (spec.Required.Contains(key, StringComparer.Ordinal))
+                {
+                    continue;
+                }
+                // 组合式 schema（oneOf/anyOf/$ref）降级后顶层 properties/required 解析不全，
+                // 按设计「无约束透传」：除安全字段外一律原样发给远端，不再剥离。
+                if (spec.IsDegraded)
+                {
+                    continue;
                 }
                 if (spec.AdditionalPropertiesFalse)
                 {
