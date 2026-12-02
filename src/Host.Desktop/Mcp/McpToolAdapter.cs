@@ -100,7 +100,17 @@ public sealed class McpToolAdapter : IToolHandler
         }
         catch (JsonException)
         {
-            arguments = JsonDocument.Parse("{}").RootElement;
+            // 不再吞成 {}：坏 JSON 直接判 INVALID_JSON_ARGUMENTS，附前 200 字符脱敏摘要，便于定位丢参位置。
+            string raw = call?.ArgumentsJson ?? string.Empty;
+            string snippet = raw.Length > 200 ? raw.Substring(0, 200) : raw;
+            string safe = HaloLogger.MaskSensitiveText(snippet);
+            return ToolResult.FailCode(
+                McpErrorCodes.InvalidJsonArguments,
+                $"MCP 工具 '{_remoteName}' 的参数不是合法 JSON：{safe}。请修正 JSON 后重试。",
+                payloadJson: System.Text.Json.JsonSerializer.Serialize(
+                    new { tool = _remoteName, received = safe }
+                )
+            );
         }
 
         // 路径类参数「尽力而为」校验：越界直接拒绝，无路径语义的工具不误伤。
@@ -109,6 +119,9 @@ public sealed class McpToolAdapter : IToolHandler
         {
             return pathFail;
         }
+
+        // 审计形状摘要（键集合 + 长度，绝不含参数值），确认门短路/异常同样落盘。
+        string argShape = BuildArgShape(arguments);
 
         // 调用前确认门：requireConfirm 的 server 或命中写操作语义的工具，真正 CallToolAsync 之前阻塞确认。
         if (_requireConfirm || ConfirmPolicy.Matches(_remoteName, arguments))
@@ -172,7 +185,8 @@ public sealed class McpToolAdapter : IToolHandler
                 startUtc,
                 sw.ElapsedMilliseconds,
                 mapped.Success,
-                mapped.ErrorCode
+                mapped.ErrorCode,
+                argShape
             );
             return mapped;
         }
@@ -185,7 +199,8 @@ public sealed class McpToolAdapter : IToolHandler
                 startUtc,
                 sw.ElapsedMilliseconds,
                 false,
-                ct.IsCancellationRequested ? McpErrorCodes.Cancelled : McpErrorCodes.Timeout
+                ct.IsCancellationRequested ? McpErrorCodes.Cancelled : McpErrorCodes.Timeout,
+                argShape
             );
             return ToolResult.FailCode(
                 ct.IsCancellationRequested ? McpErrorCodes.Cancelled : McpErrorCodes.Timeout,
@@ -203,7 +218,8 @@ public sealed class McpToolAdapter : IToolHandler
                 startUtc,
                 sw.ElapsedMilliseconds,
                 false,
-                code
+                code,
+                argShape
             );
             return ToolResult.FailCode(code, $"MCP 协议错误：{safe}");
         }
@@ -217,7 +233,8 @@ public sealed class McpToolAdapter : IToolHandler
                 startUtc,
                 sw.ElapsedMilliseconds,
                 false,
-                McpErrorCodes.TransportError
+                McpErrorCodes.TransportError,
+                argShape
             );
             return ToolResult.FailCode(McpErrorCodes.TransportError, $"MCP 传输错误：{safe}");
         }
@@ -231,7 +248,8 @@ public sealed class McpToolAdapter : IToolHandler
                 startUtc,
                 sw.ElapsedMilliseconds,
                 false,
-                McpErrorCodes.Disconnected
+                McpErrorCodes.Disconnected,
+                argShape
             );
             return ToolResult.FailCode(McpErrorCodes.Disconnected, $"MCP 连接已断开：{safe}");
         }
@@ -245,10 +263,23 @@ public sealed class McpToolAdapter : IToolHandler
                 startUtc,
                 sw.ElapsedMilliseconds,
                 false,
-                McpErrorCodes.TransportError
+                McpErrorCodes.TransportError,
+                argShape
             );
             return ToolResult.FailCode(McpErrorCodes.TransportError, $"MCP 工具调用异常：{safe}");
         }
+    }
+
+    /// <summary>审计形状摘要：键集合 + JSON 长度，绝不含参数值明文。</summary>
+    private static string BuildArgShape(JsonElement arguments)
+    {
+        if (arguments.ValueKind != JsonValueKind.Object)
+        {
+            return "len=0";
+        }
+
+        var keys = arguments.EnumerateObject().Select(p => p.Name);
+        return $"keys={string.Join(",", keys)};len={arguments.GetRawText().Length}";
     }
 
     private static ToolResult MapResult(CallToolResult result)
@@ -280,6 +311,7 @@ public sealed class McpToolAdapter : IToolHandler
         }
 
         var found = new List<string>();
+        var foundKeys = new List<string>();
         foreach (var prop in arguments.EnumerateObject())
         {
             if (
@@ -291,6 +323,7 @@ public sealed class McpToolAdapter : IToolHandler
                 if (!string.IsNullOrWhiteSpace(v))
                 {
                     found.Add(v);
+                    foundKeys.Add(prop.Name);
                 }
             }
         }
@@ -301,9 +334,18 @@ public sealed class McpToolAdapter : IToolHandler
             var check = PathSafetyValidator.ValidateRead(context.WorkspaceRoot, raw);
             if (!check.Allowed)
             {
+                bool workspaceRootEmpty = string.IsNullOrWhiteSpace(context.WorkspaceRoot);
                 return ToolResult.FailCode(
                     McpErrorCodes.PathOutsideWorkspace,
-                    $"MCP 工具 '{_remoteName}' 的路径参数 '{raw}' 越出工作区：{check.Error}"
+                    $"MCP 工具 '{_remoteName}' 的路径参数 '{raw}' 越出工作区：{check.Error}",
+                    payloadJson: System.Text.Json.JsonSerializer.Serialize(
+                        new
+                        {
+                            tool = _remoteName,
+                            keys = foundKeys,
+                            workspaceRootEmpty
+                        }
+                    )
                 );
             }
         }
@@ -329,6 +371,7 @@ public static class McpErrorCodes
     public const string ConfirmDenied = "MCP_CONFIRM_DENIED";
     public const string ConfirmTimeout = "MCP_CONFIRM_TIMEOUT";
     public const string ConfirmUnavailable = "MCP_CONFIRM_UNAVAILABLE";
+    public const string InvalidJsonArguments = "INVALID_JSON_ARGUMENTS";
 }
 
 /// <summary>工具名归一：小写、非 [a-z0-9_-] 转 '_'、截断；对外名带 mcp_ 前缀防撞名。</summary>

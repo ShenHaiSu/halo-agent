@@ -195,6 +195,12 @@ public sealed partial class SystemPromptBuilder
         new("grep_search", "Search file content", Array.Empty<string>()),
         new("view_image", "Inspect workspace images", Array.Empty<string>()),
         new("undo_edit", "Undo the last file edit", Array.Empty<string>()),
+        // MCP 两步走入口（唯一默认可见的 mcp 工具）：先问路拿 externalName，再按原名调用。
+        new(
+            "mcp_discover",
+            "Discover MCP servers/tools before calling",
+            new[] { "先 mcp_discover 拿 externalName，再按原名调用；Hidden 工具不在声明里。", }
+        ),
         // NEED17-05 §5.3 overlay 行（与各工具 PromptBrief/PromptRules 常量同文）：
         new(
             "ask_user",
@@ -231,7 +237,7 @@ public sealed partial class SystemPromptBuilder
         "edit"
     };
 
-    /// <summary>need17-01/05：Coding 预设（工具段恰 5 行，供验收与 orchestrator 传入）。</summary>
+    /// <summary>need17-01/05：Coding 预设（工具段行集合，供验收与 orchestrator 传入；MCP 两步走入口 mcp_discover 默认可见）。</summary>
     public static readonly ISet<string> Need17CodingPreset = new HashSet<string>(
         StringComparer.OrdinalIgnoreCase
     )
@@ -240,7 +246,8 @@ public sealed partial class SystemPromptBuilder
         "exec_command",
         "edit_file",
         "edit_lines",
-        "write_file"
+        "write_file",
+        "mcp_discover"
     };
 
     /// <summary>need17-06 §6.2：exec 有但 grep/list 任一无时的条件规则行（抄 pi 10.3 §38）。</summary>

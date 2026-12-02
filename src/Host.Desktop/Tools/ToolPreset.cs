@@ -21,7 +21,9 @@ public static class ToolPreset
         "edit_lines",
         "edit_batch",
         "write_file",
-        "delete_file"
+        "delete_file",
+        // 唯一默认可见的 MCP 入口：模型先 mcp_discover 问路，再按 externalName 调 Hidden 的 mcp_* 工具。
+        "mcp_discover"
     };
     public static readonly string[] ReadOnly =
     {

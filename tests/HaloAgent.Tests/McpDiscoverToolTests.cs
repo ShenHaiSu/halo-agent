@@ -63,8 +63,8 @@ public sealed class McpDiscoverToolTests
         Assert.True(result.Success);
         Assert.Contains("mcp_fs_read_file", result.Output);
         Assert.Contains("read_file", result.Output);
-        Assert.Contains("[Hidden]", result.Output);
-        Assert.Contains("exactly as listed", result.Output);
+        Assert.Contains("verbatim", result.Output);
+        Assert.Contains("mcp_discover({\"serverId\"", result.Output);
     }
 
     [Fact]

@@ -240,7 +240,8 @@ public static partial class ToolCallValidator
     private static bool IsMissing(
         Dictionary<string, JsonElement> dict,
         string name,
-        bool exceptEmptyString
+        bool exceptEmptyString,
+        bool nullAsPresent = false
     )
     {
         if (!dict.TryGetValue(name, out var el))
@@ -249,7 +250,8 @@ public static partial class ToolCallValidator
         }
         if (el.ValueKind == JsonValueKind.Null || el.ValueKind == JsonValueKind.Undefined)
         {
-            return true;
+            // 动态工具：显式 null 视为「已出现」（透传清空语义），仅缺键/Undefined 才判缺失。
+            return !(nullAsPresent && el.ValueKind == JsonValueKind.Null);
         }
         if (
             !exceptEmptyString
@@ -339,11 +341,21 @@ public static partial class ToolCallValidator
         public List<string> Warnings { get; init; } = new();
     }
 
-    private static ShimResult ApplyShim(string toolName, Dictionary<string, JsonElement> args)
+    private static ShimResult ApplyShim(
+        string toolName,
+        Dictionary<string, JsonElement> args,
+        bool isBuiltin
+    )
     {
         var dict = new Dictionary<string, JsonElement>(args, StringComparer.Ordinal);
         var warnings = new List<string>();
         string tool = (toolName ?? string.Empty).Trim();
+
+        // 动态工具（MCP/插件）：不做任何别名搬运/删除，按远端 schema 原样透传。
+        if (!isBuiltin)
+        {
+            return new ShimResult { Args = dict, Warnings = warnings };
+        }
 
         // 全工具：path(string)→file_path 搬运（后者缺失时）。
         if (

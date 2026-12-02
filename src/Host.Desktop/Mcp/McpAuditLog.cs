@@ -30,7 +30,8 @@ public static class McpAuditLog
         DateTimeOffset startUtc,
         long durationMs,
         bool success,
-        string? code
+        string? code,
+        string? argShape = null
     )
     {
         try
@@ -43,6 +44,8 @@ public static class McpAuditLog
                 ["durationMs"] = durationMs,
                 ["success"] = success,
                 ["code"] = success ? null : (code ?? string.Empty),
+                // 形状摘要（键集合 + 长度），绝不含参数值明文；老库无此列仍可解析（可空）。
+                ["argShape"] = argShape,
             };
 
             string line = JsonSerializer.Serialize(record, HaloJsonOptions.CompactCamelCase);

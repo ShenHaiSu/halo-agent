@@ -32,8 +32,8 @@ public sealed class McpDiscoverTool : IToolHandler
         "Discover tools exposed by connected MCP servers. Call this first to see what MCP tools are available. "
         + "Without serverId: lists every connected server with its tool count. "
         + "With serverId: lists that server's tools (externalName, remoteName, description). "
-        + "These tools are Hidden (not in the declaration); invoke by externalName exactly as listed, "
-        + "without adding or stripping prefixes.";
+        + "Then call the listed name verbatim, e.g. mcp_discover({\"serverId\":\"fs\"}) "
+        + "then call mcp_fs_read_file with its documented arguments such as {\"file_path\":\"...\"}.";
 
     public ToolDefinition GetDefinition() =>
         new(
@@ -49,7 +49,7 @@ public sealed class McpDiscoverTool : IToolHandler
         {
             Exposure = ToolExposure.Direct,
             Category = "mcp",
-            PromptBrief = "List available MCP tools before calling them",
+            PromptBrief = "Discover MCP servers/tools before calling",
         };
 
     public Task<ToolResult> ExecuteAsync(
@@ -100,8 +100,8 @@ public sealed class McpDiscoverTool : IToolHandler
             }
 
             sb.AppendLine(
-                "These tools are Hidden (not in the declaration). Call mcp_discover with serverId to list a server's tools, "
-                    + "then invoke by full externalName exactly as listed, without adding or stripping prefixes."
+                "Call mcp_discover with a serverId to list that server's tools, "
+                    + "then call the listed externalName verbatim, e.g. mcp_fs_read_file."
             );
             return Task.FromResult(ToolResult.Ok(sb.ToString()));
         }
@@ -118,16 +118,15 @@ public sealed class McpDiscoverTool : IToolHandler
 
         var body = new System.Text.StringBuilder();
         body.AppendLine(
-            $"Tools for MCP server '{serverId}' (all Hidden; invoke by full externalName exactly as listed):"
+            $"Tools for MCP server '{serverId}' (call the externalName verbatim as listed):"
         );
         foreach (var t in tools)
         {
-            body.AppendLine(
-                $"- {t.ExternalName} [Hidden] (remote: {t.RemoteName}): {t.Description}"
-            );
+            body.AppendLine($"- {t.ExternalName} (remote: {t.RemoteName}): {t.Description}");
         }
         body.AppendLine(
-            "Call the tool by its full externalName (e.g. mcp_fs_read_file). Do not strip the mcp_<server>_ prefix and do not call by remote name alone."
+            "Call the tool by its full externalName, e.g. mcp_discover({\"serverId\":\"fs\"}) "
+                + "then call mcp_fs_read_file with its documented arguments such as {\"file_path\":\"...\"}."
         );
 
         return Task.FromResult(ToolResult.Ok(body.ToString()));

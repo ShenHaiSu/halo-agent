@@ -469,9 +469,22 @@ public static partial class ToolCallValidator
         }
     }
 
-    /// <summary>静态表优先，其次动态表；都未命中返回 false（Validate 据此判 UNKNOWN_TOOL）。</summary>
-    private static bool TryGetSchema(string name, out ToolSchemaSpec spec) =>
-        Schemas.TryGetValue(name, out spec!) || DynamicSchemas.TryGetValue(name, out spec!);
+    /// <summary>静态表优先，其次动态表；都未命中返回 false（Validate 据此判 UNKNOWN_TOOL）。isDynamic 透出来源（动态工具走宽容分支）。</summary>
+    private static bool TryGetSchema(string name, out ToolSchemaSpec spec, out bool isDynamic)
+    {
+        if (Schemas.TryGetValue(name, out spec!))
+        {
+            isDynamic = false;
+            return true;
+        }
+        if (DynamicSchemas.TryGetValue(name, out spec!))
+        {
+            isDynamic = true;
+            return true;
+        }
+        isDynamic = false;
+        return false;
+    }
 
     public static ToolCallValidationResult Validate(
         string toolName,
@@ -483,7 +496,7 @@ public static partial class ToolCallValidator
         string tool = (toolName ?? string.Empty).Trim();
         string raw = string.IsNullOrWhiteSpace(rawArgsJson) ? "{}" : rawArgsJson!;
 
-        if (!TryGetSchema(tool, out var spec))
+        if (!TryGetSchema(tool, out var spec, out bool isDynamic))
         {
             return Fail(
                 Codes.UnknownTool,
@@ -492,6 +505,7 @@ public static partial class ToolCallValidator
                 new { tool }
             );
         }
+        bool isBuiltin = !isDynamic;
 
         // 1. Parse with conservative repair fallback.
         Dictionary<string, JsonElement> args;
@@ -532,7 +546,7 @@ public static partial class ToolCallValidator
         }
 
         // 2. Shim.
-        var shim = ApplyShim(tool, args);
+        var shim = ApplyShim(tool, args, isBuiltin);
         var dict = shim.Args;
         var warnings = new List<string>(shim.Warnings);
         warnings.AddRange(repairWarnings);
@@ -561,7 +575,14 @@ public static partial class ToolCallValidator
         }
         foreach (var name in required)
         {
-            if (IsMissing(dict, name, exceptEmptyString: name is "new_text" or "content"))
+            if (
+                IsMissing(
+                    dict,
+                    name,
+                    exceptEmptyString: name is "new_text" or "content",
+                    nullAsPresent: isDynamic
+                )
+            )
             {
                 return Fail(
                     Codes.MissingRequiredParam,
@@ -572,7 +593,12 @@ public static partial class ToolCallValidator
                         tool,
                         missing = required
                             .Where(n =>
-                                IsMissing(dict, n, exceptEmptyString: n is "new_text" or "content")
+                                IsMissing(
+                                    dict,
+                                    n,
+                                    exceptEmptyString: n is "new_text" or "content",
+                                    nullAsPresent: isDynamic
+                                )
                             )
                             .ToArray()
                     }
@@ -585,6 +611,32 @@ public static partial class ToolCallValidator
         {
             if (spec.Params.ContainsKey(key) || AliasToCanonical.ContainsKey(key))
             {
+                continue;
+            }
+            // 动态工具（MCP/插件）：默认剥离 + warning；命中安全字段子集仍硬失败（防往远端塞执行侧字段）；
+            // 远端显式 additionalProperties:false 才走严格未知字段失败。
+            if (isDynamic)
+            {
+                if (SafetyFieldTable.Contains(key, StringComparer.OrdinalIgnoreCase))
+                {
+                    return Fail(
+                        Codes.UnknownArgument,
+                        $"未知参数 '{key}'（工具 '{tool}' 不支持该安全字段）。请删掉该字段后重试。收到的参数：{Summarize(SerializeArgs(dict))}。",
+                        tool,
+                        new { tool, unknown = key }
+                    );
+                }
+                if (spec.AdditionalPropertiesFalse)
+                {
+                    return Fail(
+                        Codes.UnknownArgument,
+                        $"未知参数 '{key}'（工具 '{tool}' 的 schema 不允许额外字段）。请删掉该字段后重试。收到的参数：{Summarize(SerializeArgs(dict))}。",
+                        tool,
+                        new { tool, unknown = key }
+                    );
+                }
+                warnings.Add($"STRIPPED_UNKNOWN_PARAM：未知参数 '{key}' 已剥离忽略。");
+                dict.Remove(key);
                 continue;
             }
             bool readOnly = ReadOnlyTools.Contains(tool, StringComparer.OrdinalIgnoreCase);
@@ -647,7 +699,16 @@ public static partial class ToolCallValidator
             }
             if (el.ValueKind == JsonValueKind.Null || el.ValueKind == JsonValueKind.Undefined)
             {
-                dict.Remove(kv.Key);
+                // 动态工具：schema 声明该键时保留 null 原样透传给远端（清空语义）；内置工具维持删除语义。
+                if (!(isDynamic && el.ValueKind == JsonValueKind.Null))
+                {
+                    dict.Remove(kv.Key);
+                }
+                continue;
+            }
+            // 降级 spec（组合式 schema）跳过类型检查，只靠 required 出现性兜底。
+            if (spec.IsDegraded)
+            {
                 continue;
             }
             if (
@@ -673,8 +734,10 @@ public static partial class ToolCallValidator
         var normalized = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
         foreach (var kv in dict)
         {
+            // 归一化删除别名键仅限内置静态工具；动态工具按远端 schema 原样透传。
             if (
-                AliasToCanonical.ContainsKey(kv.Key)
+                isBuiltin
+                && AliasToCanonical.ContainsKey(kv.Key)
                 && !kv.Key.Equals("path", StringComparison.Ordinal)
             )
             {

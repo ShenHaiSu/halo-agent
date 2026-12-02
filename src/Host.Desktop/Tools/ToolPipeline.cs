@@ -122,9 +122,70 @@ public sealed class ToolPipeline
     }
 
     /// <summary>
+    /// 构造 UNKNOWN_TOOL 结果：只读建议（不改名、不代调），本轮必失败返回。
+    /// 唯一候选 → message 写「可能想调用的是 mcp_*」+ payload.suggestion；歧义 → 候选列表；无命中 → discover 草稿。
+    /// </summary>
+    private static ToolResult BuildUnknownToolResult(
+        string toolName,
+        Func<string> availableNames,
+        Func<string, McpNameSuggestion?>? suggestMcpName,
+        long durationMs
+    )
+    {
+        McpNameSuggestion? suggestion = null;
+        if (suggestMcpName != null)
+        {
+            try
+            {
+                suggestion = suggestMcpName(toolName);
+            }
+            catch
+            {
+                suggestion = null;
+            }
+        }
+
+        if (suggestion?.Suggestion != null)
+        {
+            return ToolResult.FailCode(
+                "UNKNOWN_TOOL",
+                $"未知工具 '{toolName}'。可能想调用的是 {suggestion.Suggestion}？请按该名重试。",
+                payloadJson: System.Text.Json.JsonSerializer.Serialize(
+                    new { tool = toolName, suggestion = suggestion.Suggestion }
+                ),
+                durationMs: durationMs
+            );
+        }
+
+        if (suggestion != null && suggestion.Candidates.Count > 0)
+        {
+            return ToolResult.FailCode(
+                "UNKNOWN_TOOL",
+                $"未知工具 '{toolName}'。可能想调用的是：{string.Join(" / ", suggestion.Candidates)}？请按其中一个原名重试。",
+                payloadJson: System.Text.Json.JsonSerializer.Serialize(
+                    new { tool = toolName, candidates = suggestion.Candidates }
+                ),
+                durationMs: durationMs
+            );
+        }
+
+        string draft =
+            suggestion?.ServerGuess != null
+                ? $"mcp_discover({{\"serverId\":\"{suggestion.ServerGuess}\"}})"
+                : "mcp_discover({})";
+        return ToolResult.FailCode(
+            "UNKNOWN_TOOL",
+            $"未知工具 '{toolName}'。请先调用 {draft} 查看可用的 MCP 工具名后再重试。可用工具：{availableNames()}。",
+            payloadJson: System.Text.Json.JsonSerializer.Serialize(new { tool = toolName }),
+            durationMs: durationMs
+        );
+    }
+
+    /// <summary>
     /// 管线执行：路由（resolver 查 handler/未知→UNKNOWN_TOOL；Disabled/激活集→TOOL_NOT_ENABLED）
     /// → Validation → Safety → Handler → 输出守卫 → warnings → 计时日志。
     /// 与旧 ToolRegistry.DispatchAsync 行为一致（纯搬迁 + Safety 顺序固化）。
+    /// suggestMcpName 仅用于 UNKNOWN_TOOL 的只读建议文本，不改名、不代调。
     /// </summary>
     public async Task<ToolResult> ExecuteAsync(
         ToolCallDto call,
@@ -134,7 +195,8 @@ public sealed class ToolPipeline
         bool closedWorld,
         Func<string, IToolHandler?> resolver,
         Func<string> availableNames,
-        bool enableRepair = true
+        bool enableRepair = true,
+        Func<string, McpNameSuggestion?>? suggestMcpName = null
     )
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -147,11 +209,11 @@ public sealed class ToolPipeline
         if (handler == null)
         {
             sw.Stop();
-            return ToolResult.FailCode(
-                "UNKNOWN_TOOL",
-                $"未知工具 '{toolName}'。可用工具：{availableNames()}。请修正工具名后重试。",
-                payloadJson: System.Text.Json.JsonSerializer.Serialize(new { tool = toolName }),
-                durationMs: sw.ElapsedMilliseconds
+            return BuildUnknownToolResult(
+                toolName,
+                availableNames,
+                suggestMcpName,
+                sw.ElapsedMilliseconds
             );
         }
 
@@ -181,14 +243,13 @@ public sealed class ToolPipeline
         )
         {
             sw.Stop();
-            string available = string.Join(
-                "、",
-                activeTools.OrderBy(n => n, StringComparer.Ordinal)
-            );
+            int activeCount = activeTools.Count;
             return ToolResult.FailCode(
                 "TOOL_NOT_ENABLED",
-                $"工具 '{toolName}' 存在但未在本轮启用。本轮可用工具：{available}。请切换 toolsPreset 或在 toolsAllowlist 中点名该工具后重试。",
-                payloadJson: System.Text.Json.JsonSerializer.Serialize(new { tool = toolName }),
+                $"工具 '{toolName}' 存在但未在本轮启用。本轮可用 {activeCount} 个工具（全量名单见 debug 日志）。请切换 toolsPreset 或在 toolsAllowlist 中点名该工具后重试。",
+                payloadJson: System.Text.Json.JsonSerializer.Serialize(
+                    new { tool = toolName, activeCount }
+                ),
                 durationMs: sw.ElapsedMilliseconds
             );
         }

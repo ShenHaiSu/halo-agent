@@ -20,6 +20,12 @@ public sealed partial class ToolRegistry
     private readonly object _registerLock = new();
     private readonly ToolPipeline _pipeline;
 
+    /// <summary>
+    /// MCP 工具名只读建议委托（由 McpClientManager 注入）：UNKNOWN_TOOL 时用于拼「可能想调用的是 mcp_*」文本。
+    /// 只读、不改名、不代调；为 null 时退回纯精确匹配无建议（历史行为）。
+    /// </summary>
+    public Func<string, McpNameSuggestion?>? McpNameSuggester { get; set; }
+
     /// <summary>默认注册内置工具并使用透传钩子；可注入自定义钩子（插件拦截插槽）与关闭内置注册。</summary>
     public ToolRegistry(bool registerBuiltIns = true, IToolHook? toolHook = null)
     {
@@ -185,7 +191,8 @@ public sealed partial class ToolRegistry
             closedWorld,
             ResolveHandler,
             () => string.Join("、", ToolNames),
-            enableRepair
+            enableRepair,
+            McpNameSuggester
         );
 
     private IToolHandler? ResolveHandler(string name)

@@ -67,6 +67,21 @@ public sealed partial class AgentOrchestrator
             ToolResult toolResult;
             try
             {
+#if DEBUG
+                // 调度前形状日志（仅 Debug 构建写入，Release 默认关闭，不污染生产日志/不刷屏）。
+                try
+                {
+                    string shape = call.ArgumentsJson ?? string.Empty;
+                    if (shape.Length > 120)
+                    {
+                        shape = shape.Substring(0, 120);
+                    }
+                    Host.Desktop.Infrastructure.Logging.HaloLogger.Tool.Debug(
+                        $"dispatch tool={call.FunctionName} argsLen={call.ArgumentsJson?.Length ?? 0} shape={shape}"
+                    );
+                }
+                catch { }
+#endif
                 var dto = new ToolCallDto(call.CallId, call.FunctionName, call.ArgumentsJson);
                 var toolContext = new ToolContext
                 {

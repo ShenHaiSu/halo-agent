@@ -56,7 +56,16 @@ public sealed class McpClientManager : IAsyncDisposable
         new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, McpConnection> _connections =
         new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// 只读反查表（external → 远端名/serverId）：仅供 UNKNOWN_TOOL 建议文本读取，不做调度路由。
+    /// RegisterAdapter/UnregisterTool/RollbackTool 同步维护。
+    /// </summary>
+    private readonly ConcurrentDictionary<string, McpToolRef> _externalToRef =
+        new(StringComparer.OrdinalIgnoreCase);
     private bool _disposed;
+
+    private sealed record McpToolRef(string External, string Remote, string ServerId);
 
     public McpClientManager(
         IMcpServerConfigStore store,
@@ -69,6 +78,9 @@ public sealed class McpClientManager : IAsyncDisposable
         _tools = tools ?? throw new ArgumentNullException(nameof(tools));
         _transportFactory = transportFactory;
         _httpClientFactory = httpClientFactory;
+
+        // 注入只读建议委托：UNKNOWN_TOOL 时拼「可能想调用的是 mcp_*」文本（不改名、不代调）。
+        _tools.McpNameSuggester = SuggestMcpName;
 
         // 发现式元工具（Direct）：让模型先 mcp_discover 列工具，再 Hidden 调用具体 mcp_ 工具。
         // handler 与动态 schema 成对注册（与 RegisterAdapter / 插件 RegisterTool 同构），
@@ -555,10 +567,11 @@ public sealed class McpClientManager : IAsyncDisposable
         }
 
         connection.Tools = connection.Tools.Append(adapter).ToList();
+        _externalToRef[externalName] = new McpToolRef(externalName, tool.Name, config.Id);
         return externalName;
     }
 
-    private static void RollbackTool(string externalName)
+    private void RollbackTool(string externalName)
     {
         if (string.IsNullOrWhiteSpace(externalName))
         {
@@ -573,6 +586,8 @@ public sealed class McpClientManager : IAsyncDisposable
         {
             // 忽略。
         }
+
+        _externalToRef.TryRemove(externalName, out _);
     }
 
     private void UnregisterTool(string externalName)
@@ -587,6 +602,99 @@ public sealed class McpClientManager : IAsyncDisposable
         }
 
         ToolCallValidator.UnregisterDynamicSchema(externalName);
+        _externalToRef.TryRemove(externalName, out _);
+    }
+
+    /// <summary>
+    /// 只读建议（供 ToolRegistry.McpNameSuggester 调用）：按 `.` 从后往前取后缀，反查远端名唯一命中→建议外名；
+    /// 歧义→候选列表；无命中→server 猜测（唯一候选才给）。大小写/连字符差异经 NormalizeSegment 归一后比对。
+    /// 不改名、不代调。
+    /// </summary>
+    public McpNameSuggestion? SuggestMcpName(string originalName)
+    {
+        string raw = (originalName ?? string.Empty).Trim();
+        if (raw.Length == 0)
+        {
+            return null;
+        }
+
+        // 1. 按 `.` 从后往前取后缀（最长先中）：a.b.foo → b.foo → foo。
+        var suffixes = new List<string>();
+        if (raw.Contains('.'))
+        {
+            string[] parts = raw.Split('.');
+            for (int i = 1; i < parts.Length; i++)
+            {
+                string suffix = string.Join(".", parts.Skip(i));
+                if (!string.IsNullOrWhiteSpace(suffix))
+                {
+                    suffixes.Add(suffix);
+                }
+            }
+        }
+        else
+        {
+            suffixes.Add(raw);
+        }
+
+        // 2~3. 逐后缀反查（NormalizeSegment 归一后比对）。
+        foreach (var suffix in suffixes)
+        {
+            string normSuffix = McpNaming.NormalizeSegment(suffix);
+            var matches = _externalToRef
+                .Values.Where(r =>
+                    string.Equals(
+                        McpNaming.NormalizeSegment(r.Remote),
+                        normSuffix,
+                        StringComparison.Ordinal
+                    )
+                )
+                .ToList();
+
+            if (matches.Count == 1)
+            {
+                return new McpNameSuggestion(
+                    raw,
+                    matches[0].External,
+                    Array.Empty<string>(),
+                    matches[0].ServerId
+                );
+            }
+
+            if (matches.Count > 1)
+            {
+                var candidates = matches
+                    .Select(m => m.External)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .Take(3)
+                    .ToList();
+                return new McpNameSuggestion(raw, null, candidates, null);
+            }
+        }
+
+        // 4. 无命中：server 猜测仅当唯一候选，否则只给 mcp_discover({})。
+        string? serverGuess = null;
+        if (raw.Contains('.'))
+        {
+            string head = raw.Split('.')[0];
+            var servers = _externalToRef
+                .Values.Where(r =>
+                    string.Equals(
+                        McpNaming.NormalizeSegment(r.ServerId),
+                        McpNaming.NormalizeSegment(head),
+                        StringComparison.Ordinal
+                    )
+                )
+                .Select(r => r.ServerId)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            if (servers.Count == 1)
+            {
+                serverGuess = servers[0];
+            }
+        }
+
+        return new McpNameSuggestion(raw, null, Array.Empty<string>(), serverGuess);
     }
 
     private async Task RollbackConnectionAsync(McpConnection connection)

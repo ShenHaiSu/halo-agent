@@ -54,13 +54,27 @@ public static class DynamicSchemaParser
             {
                 return null;
             }
+
+            // 组合式/引用 schema（$ref/oneOf/anyOf/allOf）不再丢弃整个工具：
+            // 降级为「无约束透传 + required 保留」，打 IsDegraded 标记，校验只查 required 出现性。
+            bool isDegraded = false;
             foreach (var key in UnsupportedCombinators)
             {
                 if (root.TryGetProperty(key, out _))
                 {
-                    // 组合式/引用 schema 超出 P0 子集，交由调用方决定跳过该能力。
-                    return null;
+                    isDegraded = true;
+                    break;
                 }
+            }
+
+            // 远端显式 additionalProperties:false 才走严格未知字段失败；缺省视为宽容剥离。
+            bool additionalPropertiesFalse = false;
+            if (
+                root.TryGetProperty("additionalProperties", out var apEl)
+                && apEl.ValueKind == JsonValueKind.False
+            )
+            {
+                additionalPropertiesFalse = true;
             }
 
             var required = new List<string>();
@@ -102,6 +116,8 @@ public static class DynamicSchemaParser
                 ToolName = toolName ?? string.Empty,
                 Required = required.ToArray(),
                 Params = props,
+                IsDegraded = isDegraded,
+                AdditionalPropertiesFalse = additionalPropertiesFalse,
             };
         }
         catch
