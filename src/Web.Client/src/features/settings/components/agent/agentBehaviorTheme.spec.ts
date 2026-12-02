@@ -87,23 +87,23 @@ describe('智能体行为页主色源码扫描', () => {
     return sources;
   }
 
-  it('模块 CSS / SFC 中不允许把默认蓝写死为主色（仅允许作为 var 兜底）', () => {
+  it('模块 CSS / SFC 中不允许把默认蓝写死为主色（B 方案：无自制 css）', () => {
     const sources = collectModuleSources();
     expect(sources.length).toBeGreaterThan(0);
+    // B 方案已删除 agent-behavior.css：确认不再有自制样式文件
+    expect(sources.some((source) => source.file === 'agent-behavior.css')).toBe(false);
     for (const source of sources) {
       const withoutFallbacks = source.text.replace(allowedFallback, '');
       expect(/#(?:3b82f6|2563eb)\b/i.test(withoutFallbacks), `${source.file} 写死了默认蓝`).toBe(false);
     }
   });
 
-  it('模块 CSS 使用语义变量声明主题色', () => {
-    const css = sourcesFind('agent-behavior.css');
-    expect(css).toContain('var(--accent-primary');
-    expect(css).toContain('rgb(var(--accent-primary-rgb');
-    expect(css).not.toContain('color-mix(');
+  it('B 方案无自制主题样式：主题色由 naive-ui 主题变量承载', () => {
+    const sources = collectModuleSources();
+    for (const source of sources) {
+      if (source.file.endsWith('.css')) continue;
+      expect(source.text).not.toContain('agent-behavior-card');
+      expect(source.text).not.toContain('agent-card-toggle');
+    }
   });
-
-  function sourcesFind(name: string): string {
-    return readFileSync(path.join(moduleDir, name), 'utf8');
-  }
 });

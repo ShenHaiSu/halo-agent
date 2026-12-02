@@ -1,55 +1,68 @@
 <template>
-  <div class="agent-behavior min-w-0 max-w-full overflow-x-hidden" data-testid="agent-behavior-tab">
-    <AgentBehaviorActionBar
-      :dirty="agentStore.dirty"
-      :dirty-count="agentStore.dirtyFields.length"
-      :saving="agentStore.saving"
-      :all-open="cards.allOpen.value"
-      @save="onSave"
-      @discard="onDiscard"
-      @reset-all="onResetAll"
-      @toggle-all="cards.toggleAll()"
-    />
+  <div class="space-y-4 min-w-0 max-w-full overflow-x-hidden" data-testid="agent-behavior-tab">
+    <!-- 状态与操作：顶栏收进首卡，不再 sticky -->
+    <n-card title="状态与操作" size="small" data-testid="agent-card-status">
+      <n-space justify="space-between" align="center" :wrap="true">
+        <n-tag :type="agentStore.dirty ? 'warning' : 'success'" :bordered="false" aria-live="polite">
+          {{ agentStore.dirty ? `尚未保存（${agentStore.dirtyFields.length} 项）` : '已保存' }}
+        </n-tag>
+        <n-space align="center" size="small" :wrap="true">
+          <n-button size="small" data-testid="agent-discard" :disabled="!agentStore.dirty || agentStore.saving" @click="onDiscard">
+            放弃更改
+          </n-button>
+          <n-button size="small" data-testid="agent-reset-all" :disabled="agentStore.saving" @click="onResetAll"> 恢复全部默认 </n-button>
+          <n-button
+            type="primary"
+            size="small"
+            title="生效范围：全局 config/agent.json，保存后下一轮对话起生效"
+            data-testid="agent-save"
+            :loading="agentStore.saving"
+            :disabled="!agentStore.dirty || agentStore.saving"
+            @click="onSave"
+          >
+            保存
+          </n-button>
+        </n-space>
+      </n-space>
 
-    <n-alert
-      v-if="validationMessage"
-      type="error"
-      :show-icon="true"
-      closable
-      class="agent-inline-alert"
-      data-testid="agent-validation-alert"
-      @close="validationMessage = ''"
-    >
-      {{ validationMessage }}
-    </n-alert>
+      <n-alert
+        v-if="validationMessage"
+        type="error"
+        :show-icon="true"
+        closable
+        class="mt-3"
+        data-testid="agent-validation-alert"
+        @close="validationMessage = ''"
+      >
+        {{ validationMessage }}
+      </n-alert>
 
-    <n-alert v-if="agentStore.externalChangePending" type="warning" :show-icon="true" class="agent-inline-alert">
-      <template #default>
-        <div>配置已在外部更改。请先保存或放弃当前修改，再重新加载。</div>
-        <div class="agent-inline-alert-actions">
-          <n-button size="tiny" @click="onDiscard">放弃当前修改并加载外部配置</n-button>
-          <n-button size="tiny" @click="onKeepLocal">保留当前修改，暂不加载</n-button>
-        </div>
-      </template>
-    </n-alert>
+      <n-alert v-if="agentStore.externalChangePending" type="warning" :show-icon="true" class="mt-3">
+        <template #default>
+          <div>配置已在外部更改。请先保存或放弃当前修改，再重新加载。</div>
+          <n-space size="small" :wrap="true" class="mt-2">
+            <n-button size="tiny" @click="onDiscard">放弃当前修改并加载外部配置</n-button>
+            <n-button size="tiny" @click="onKeepLocal">保留当前修改，暂不加载</n-button>
+          </n-space>
+        </template>
+      </n-alert>
+    </n-card>
 
-    <AgentBehaviorCard
-      title="命令执行超时"
-      :summary="summaries.timeout"
-      :open="cards.expanded.timeout"
-      :dirty="cards.isCardDirty('timeout', agentStore.dirtyFields)"
-      test-id="agent-card-timeout"
-      @update:open="(v: boolean) => cards.setOpen('timeout', v)"
-    >
+    <n-card title="命令执行超时" size="small" data-testid="agent-card-timeout">
       <template #header-extra>
-        <n-button
-          size="tiny"
-          quaternary
-          :loading="resettingCard === 'timeout'"
-          :disabled="agentStore.saving || resettingCard !== null"
-          @click="onResetCard('timeout')"
-          >恢复本卡默认</n-button
-        >
+        <n-space align="center" size="small" :wrap="false">
+          <n-tag v-if="isCardDirty('timeout')" size="small" type="warning" :bordered="false" data-testid="agent-card-dirty-timeout">
+            未保存
+          </n-tag>
+          <n-button
+            size="tiny"
+            quaternary
+            :loading="resettingCard === 'timeout'"
+            :disabled="agentStore.saving || resettingCard !== null"
+            @click="onResetCard('timeout')"
+            >恢复本卡默认</n-button
+          >
+        </n-space>
       </template>
       <AgentTimeoutCard
         v-if="agentStore.config"
@@ -58,25 +71,23 @@
         @update="onNum"
         @reset="onResetField"
       />
-    </AgentBehaviorCard>
+    </n-card>
 
-    <AgentBehaviorCard
-      title="工具轮次与单轮时限"
-      :summary="summaries.iterations"
-      :open="cards.expanded.iterations"
-      :dirty="cards.isCardDirty('iterations', agentStore.dirtyFields)"
-      test-id="agent-card-iterations"
-      @update:open="(v: boolean) => cards.setOpen('iterations', v)"
-    >
+    <n-card title="工具轮次与单轮时限" size="small" data-testid="agent-card-iterations">
       <template #header-extra>
-        <n-button
-          size="tiny"
-          quaternary
-          :loading="resettingCard === 'iterations'"
-          :disabled="agentStore.saving || resettingCard !== null"
-          @click="onResetCard('iterations')"
-          >恢复本卡默认</n-button
-        >
+        <n-space align="center" size="small" :wrap="false">
+          <n-tag v-if="isCardDirty('iterations')" size="small" type="warning" :bordered="false" data-testid="agent-card-dirty-iterations">
+            未保存
+          </n-tag>
+          <n-button
+            size="tiny"
+            quaternary
+            :loading="resettingCard === 'iterations'"
+            :disabled="agentStore.saving || resettingCard !== null"
+            @click="onResetCard('iterations')"
+            >恢复本卡默认</n-button
+          >
+        </n-space>
       </template>
       <AgentIterationsCard
         v-if="agentStore.config"
@@ -85,25 +96,23 @@
         @update="onNum"
         @reset="onResetField"
       />
-    </AgentBehaviorCard>
+    </n-card>
 
-    <AgentBehaviorCard
-      title="子代理配置"
-      :summary="summaries.subagents"
-      :open="cards.expanded.subagents"
-      :dirty="cards.isCardDirty('subagents', agentStore.dirtyFields)"
-      test-id="agent-card-subagents"
-      @update:open="(v: boolean) => cards.setOpen('subagents', v)"
-    >
+    <n-card title="子代理配置" size="small" data-testid="agent-card-subagents">
       <template #header-extra>
-        <n-button
-          size="tiny"
-          quaternary
-          :loading="resettingCard === 'subagents'"
-          :disabled="agentStore.saving || resettingCard !== null"
-          @click="onResetCard('subagents')"
-          >恢复本卡默认</n-button
-        >
+        <n-space align="center" size="small" :wrap="false">
+          <n-tag v-if="isCardDirty('subagents')" size="small" type="warning" :bordered="false" data-testid="agent-card-dirty-subagents">
+            未保存
+          </n-tag>
+          <n-button
+            size="tiny"
+            quaternary
+            :loading="resettingCard === 'subagents'"
+            :disabled="agentStore.saving || resettingCard !== null"
+            @click="onResetCard('subagents')"
+            >恢复本卡默认</n-button
+          >
+        </n-space>
       </template>
       <SubAgentConfigCard
         v-if="agentStore.config"
@@ -113,15 +122,12 @@
         @num="onSubNum"
         @reset="onResetField"
       />
-    </AgentBehaviorCard>
+    </n-card>
 
-    <AgentBehaviorCard
-      title="子运行监控"
-      :summary="summaries.monitor"
-      :open="cards.expanded.monitor"
-      test-id="agent-card-monitor"
-      @update:open="(v: boolean) => cards.setOpen('monitor', v)"
-    >
+    <n-card title="子运行监控" size="small" data-testid="agent-card-monitor">
+      <template #header-extra>
+        <n-tag size="small" :bordered="false">{{ subRuntimeRows.length }} 个运行中</n-tag>
+      </template>
       <SubRuntimeMonitorCard
         :rows="subRuntimeRows"
         :loading="subRuntimeLoading"
@@ -132,28 +138,23 @@
         @open-history="onOpenHistory"
         @view-rejection="onViewRejection"
       />
-    </AgentBehaviorCard>
+    </n-card>
 
-    <AgentBehaviorCard
-      title="拒绝与自愈记录"
-      :summary="summaries.rejection"
-      :open="cards.expanded.rejection"
-      test-id="agent-card-rejection"
-      @update:open="(v: boolean) => cards.setOpen('rejection', v)"
-    >
+    <n-card title="拒绝与自愈记录" size="small" data-testid="agent-card-rejection">
+      <template #header-extra>
+        <n-tag size="small" :bordered="false">{{ rejectionRows.length }} 条记录</n-tag>
+      </template>
       <RejectionLogCard :rows="rejectionRows" />
-    </AgentBehaviorCard>
+    </n-card>
   </div>
 </template>
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
+import { nextTick, onMounted, onUnmounted, ref } from 'vue';
 import { useMessage, useDialog } from 'naive-ui';
 import { useAgentConfigStore } from '@/stores/agentConfigStore';
 import { getHostBridge, type AgentConfigDocument, type SubRuntimeInfo } from '@shared/bridge/hostBridge';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
 import { useSettingsDrawer } from '../composables/useSettingsDrawer';
-import AgentBehaviorActionBar from './agent/AgentBehaviorActionBar.vue';
-import AgentBehaviorCard from './agent/AgentBehaviorCard.vue';
 import AgentTimeoutCard from './agent/cards/AgentTimeoutCard.vue';
 import AgentIterationsCard from './agent/cards/AgentIterationsCard.vue';
 import SubAgentConfigCard from './agent/cards/SubAgentConfigCard.vue';
@@ -161,18 +162,15 @@ import SubRuntimeMonitorCard from './agent/cards/SubRuntimeMonitorCard.vue';
 import RejectionLogCard from './agent/cards/RejectionLogCard.vue';
 import { clampSubNum, SUB_MAX_ITERATIONS_CONFIRM_THRESHOLD, type SubBoolField, type SubNumField } from './agent/cards/subAgentFields';
 import type { SubRejectionRow, SubRuntimeRow } from './agent/cards/subRuntimeTypes';
-import { useAgentBehaviorCards } from './agent/composables/useAgentBehaviorCards';
 import { validateAgentBehavior } from './agent/composables/useAgentBehaviorValidation';
-import { formatDuration, formatPermissionSummary } from './agent/utils/agentBehaviorFormat';
-import { fieldToCard, type AgentBehaviorCardName } from './agent/agentBehaviorTypes';
-import './agent/agent-behavior.css';
+import { formatPermissionSummary } from './agent/utils/agentBehaviorFormat';
+import { CONFIG_FIELD_CARD, fieldToCard, type AgentBehaviorCardName } from './agent/agentBehaviorTypes';
 
 const message = useMessage();
 const dialog = useDialog();
 const agentStore = useAgentConfigStore();
 const workspaceStore = useWorkspaceStore();
 const settingsDrawer = useSettingsDrawer();
-const cards = useAgentBehaviorCards();
 
 const validationMessage = ref('');
 const resettingCard = ref<AgentBehaviorCardName | null>(null);
@@ -193,17 +191,11 @@ const CARD_RESET_ALIASES: Record<AgentBehaviorCardName, readonly string[]> = {
 
 type NumericField = 'execDefaultTimeoutMs' | 'execMaxTimeoutMs' | 'maxIterations' | 'turnTimeoutMs';
 
-const summaries = computed(() => {
-  const cfg = agentStore.config;
-  const toolCalls = subRuntimeRows.value.reduce((total, row) => total + (row.toolCount || 0), 0);
-  return {
-    timeout: cfg ? `默认 ${formatDuration(cfg.execDefaultTimeoutMs)} · 上限 ${formatDuration(cfg.execMaxTimeoutMs)}` : '',
-    iterations: cfg ? `${cfg.maxIterations} 轮 · 单轮 ${formatDuration(cfg.turnTimeoutMs ?? 600000)}` : '',
-    subagents: cfg ? `${cfg.subAgentEnabled ? '已启用' : '已关闭'} · 并发 ${cfg.subMaxParallel} · 每子 ${cfg.subMaxIterations} 轮` : '',
-    monitor: `${subRuntimeRows.value.length} 个运行中 · ${toolCalls} 次工具调用`,
-    rejection: `${rejectionRows.value.length} 条记录`,
-  };
-});
+/** B 方案：5 卡全展开，无折叠；脏态用卡头 n-tag + 行内 feedback 表达。 */
+function isCardDirty(name: AgentBehaviorCardName): boolean {
+  if (name === 'monitor' || name === 'rejection') return false;
+  return agentStore.dirtyFields.some((field) => CONFIG_FIELD_CARD[field] === name);
+}
 
 function setConfigField<K extends keyof AgentConfigDocument>(field: K, value: AgentConfigDocument[K]): void {
   const cfg = agentStore.config;
@@ -224,10 +216,11 @@ function onSubNum(field: SubNumField, v: number | null): void {
   setConfigField(field, clampSubNum(field, v));
 }
 
-/** 展开出错字段所属卡片并把焦点移到控件，不只靠 toast。 */
+/** 把出错卡片滚到可见并把焦点移到控件，不只靠 toast。 */
 async function focusAgentField(field: string): Promise<void> {
-  cards.setOpen(fieldToCard(field), true);
+  const card = fieldToCard(field);
   await nextTick();
+  document.querySelector(`[data-testid="agent-card-${card}"]`)?.scrollIntoView?.({ block: 'nearest' });
   const host = document.querySelector<HTMLElement>(`[data-agent-field="${field}"]`);
   if (!host) return;
   const control = host.querySelector<HTMLElement>('input, textarea, button') ?? host;
@@ -392,7 +385,6 @@ function onSubCancelTree(): void {
 }
 
 function onViewRejection(): void {
-  cards.setOpen('rejection', true);
   void nextTick(() => {
     document.querySelector('[data-testid="agent-card-rejection"]')?.scrollIntoView?.({ block: 'nearest' });
   });

@@ -175,7 +175,7 @@ describe('AgentBehaviorView（设置与诊断中心 → 智能体行为）', () 
     expect(enterSubMock.mock.calls[0][2]).toBe(FULL_SUB_ID);
   });
 
-  it('装配 5 张独占卡片，不存在模块内二级导航', async () => {
+  it('装配 5 张常开卡片，不存在模块内二级导航（B 方案：无折叠）', async () => {
     const w = await mountView(pinia);
     expect(w.find('[role="tablist"]').exists()).toBe(false);
     expect(w.find('[data-testid="agent-section-nav"]').exists()).toBe(false);
@@ -188,12 +188,9 @@ describe('AgentBehaviorView（设置与诊断中心 → 智能体行为）', () 
     ]) {
       expect(w.find(`[data-testid="${id}"]`).exists(), id).toBe(true);
     }
-    for (const id of ['timeout', 'iterations', 'subagents']) {
-      expect(w.get(`[data-testid="agent-card-${id}"] .agent-card-toggle`).attributes('aria-expanded')).toBe('true');
-    }
-    for (const id of ['monitor', 'rejection']) {
-      expect(w.get(`[data-testid="agent-card-${id}"] .agent-card-toggle`).attributes('aria-expanded')).toBe('false');
-    }
+    // B 方案无折叠：不再有 toggle，卡片正文常驻
+    expect(w.find('.agent-card-toggle').exists()).toBe(false);
+    expect(w.find('[data-testid="agent-collapse-all"]').exists()).toBe(false);
   });
 
   it('修改超时只标记超时卡片及其字段行', async () => {
@@ -201,9 +198,9 @@ describe('AgentBehaviorView（设置与诊断中心 → 智能体行为）', () 
     await w.get('[data-testid="agent-timeout-default-input"]').findComponent({ name: 'InputNumber' }).vm.$emit('update:value', 45000);
     await flushPromises();
     expect(w.get('[data-testid="agent-card-timeout"]').find('[data-testid="agent-card-dirty-timeout"]').exists()).toBe(true);
-    expect(w.get('[data-testid="agent-card-timeout"]').find('.agent-setting-row.is-changed').exists()).toBe(true);
-    expect(w.get('[data-testid="agent-card-iterations"]').find('.agent-card-dirty').exists()).toBe(false);
-    expect(w.get('[data-testid="agent-card-subagents"]').find('.agent-card-dirty').exists()).toBe(false);
+    expect(w.get('[data-testid="agent-card-timeout"]').text()).toContain('已修改未保存');
+    expect(w.get('[data-testid="agent-card-iterations"]').find('[data-testid="agent-card-dirty-iterations"]').exists()).toBe(false);
+    expect(w.get('[data-testid="agent-card-subagents"]').find('[data-testid="agent-card-dirty-subagents"]').exists()).toBe(false);
   });
 
   it('保存成功后脏态清零', async () => {
@@ -213,7 +210,7 @@ describe('AgentBehaviorView（设置与诊断中心 → 智能体行为）', () 
     await w.get('[data-testid="agent-save"]').trigger('click');
     await flushPromises();
     expect((w.get('[data-testid="agent-save"]').element as HTMLButtonElement).disabled).toBe(true);
-    expect(w.find('[data-testid="agent-card-timeout"] .agent-card-dirty').exists()).toBe(false);
+    expect(w.find('[data-testid="agent-card-dirty-timeout"]').exists()).toBe(false);
   });
 
   it('放弃更改恢复到最后一次保存值', async () => {
@@ -224,6 +221,14 @@ describe('AgentBehaviorView（设置与诊断中心 → 智能体行为）', () 
     await w.get('[data-testid="agent-discard"]').trigger('click');
     await flushPromises();
     expect(store.config?.execDefaultTimeoutMs).toBe(120000);
+  });
+
+  it('放弃按钮脏时可用、干净时禁用占位（不跳动布局）', async () => {
+    const w = await mountView(pinia);
+    expect((w.get('[data-testid="agent-discard"]').element as HTMLButtonElement).disabled).toBe(true);
+    await w.get('[data-testid="agent-timeout-default-input"]').findComponent({ name: 'InputNumber' }).vm.$emit('update:value', 45000);
+    await flushPromises();
+    expect((w.get('[data-testid="agent-discard"]').element as HTMLButtonElement).disabled).toBe(false);
   });
 
   it('恢复全部走确认弹窗并调用后端 resetAll', async () => {
@@ -248,23 +253,20 @@ describe('AgentBehaviorView（设置与诊断中心 → 智能体行为）', () 
     expect(bridgeStub.resetAgentConfig.mock.calls.map((call) => call[0])).toEqual(['defaultTimeout', 'maxTimeout']);
   });
 
-  it('前端校验失败时展开卡片并展示定位提示', async () => {
+  it('前端校验失败展示定位提示并聚焦出错字段', async () => {
     bridgeStub.getAgentConfig.mockReset().mockResolvedValue({
       ok: true,
       data: { ...agentConfigDoc, execDefaultTimeoutMs: 3600001 },
     });
     const w = await mountView(pinia);
     await w.get('[data-testid="agent-timeout-max-input"]').findComponent({ name: 'InputNumber' }).vm.$emit('update:value', 500000);
-    const toggle = w.get('[data-testid="agent-card-timeout"] .agent-card-toggle');
-    await toggle.trigger('click');
-    expect(toggle.attributes('aria-expanded')).toBe('false');
     await w.get('[data-testid="agent-save"]').trigger('click');
     await flushPromises();
     expect(w.find('[data-testid="agent-validation-alert"]').exists()).toBe(true);
-    expect(w.get('[data-testid="agent-card-timeout"] .agent-card-toggle').attributes('aria-expanded')).toBe('true');
+    expect(w.find('[data-testid="agent-validation-alert"]').text()).toContain('默认超时');
   });
 
-  it('后端校验失败按 lastError.field 定位到子代理卡片', async () => {
+  it('后端校验失败按 lastError.field 展示定位提示', async () => {
     bridgeStub.saveAgentConfig.mockReset().mockResolvedValue({
       ok: false,
       code: 'AGENT_VALIDATION',
@@ -275,7 +277,6 @@ describe('AgentBehaviorView（设置与诊断中心 → 智能体行为）', () 
     await w.get('[data-testid="agent-save"]').trigger('click');
     await flushPromises();
     expect(w.get('[data-testid="agent-validation-alert"]').text()).toContain('invalid subMaxParallel');
-    expect(w.get('[data-testid="agent-card-subagents"] .agent-card-toggle').attributes('aria-expanded')).toBe('true');
   });
 
   it('外部 storage 变更不覆盖未保存编辑', async () => {
@@ -288,12 +289,12 @@ describe('AgentBehaviorView（设置与诊断中心 → 智能体行为）', () 
     expect(store.externalChangePending).toBe(true);
   });
 
-  it('查看拒绝告警展开拒绝记录卡', async () => {
+  it('查看拒绝告警滚动到拒绝记录卡（B 方案：卡片常开）', async () => {
     const w = await mountView(pinia);
-    expect(w.get('[data-testid="agent-card-rejection"] .agent-card-toggle').attributes('aria-expanded')).toBe('false');
+    expect(w.find('[data-testid="agent-sub-view-rejection"]').exists()).toBe(true);
     await w.get('[data-testid="agent-sub-view-rejection"]').trigger('click');
     await flushPromises();
-    expect(w.get('[data-testid="agent-card-rejection"] .agent-card-toggle').attributes('aria-expanded')).toBe('true');
+    expect(w.find('[data-testid="agent-card-rejection"]').exists()).toBe(true);
   });
 
   it('生效说明不再常驻，改由保存按钮 title 承载', async () => {

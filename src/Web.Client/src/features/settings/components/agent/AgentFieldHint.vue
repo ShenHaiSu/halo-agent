@@ -3,6 +3,7 @@
     <template #trigger>
       <span
         class="agent-field-info"
+        style="display: inline-flex; align-items: center; margin-left: 4px; color: var(--n-text-color-3); cursor: help"
         tabindex="0"
         role="button"
         :aria-label="label"

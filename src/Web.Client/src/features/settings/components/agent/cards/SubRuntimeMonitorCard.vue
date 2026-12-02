@@ -1,25 +1,31 @@
 <template>
-  <div class="agent-monitor-body">
-    <div class="agent-monitor-toolbar">
+  <n-space vertical size="small" style="width: 100%">
+    <n-space align="center" size="small" :wrap="true">
       <n-button size="small" data-testid="agent-sub-refresh" :loading="loading" @click="emit('refresh')">刷新</n-button>
       <n-button size="small" type="error" ghost data-testid="agent-sub-cancel-tree" :disabled="!rows.length" @click="emit('cancelTree')">
         掐断整树
       </n-button>
-      <n-tag v-if="policyText" size="small" :bordered="false" class="agent-policy-tag" :title="policyText">
-        {{ policyText }}
-      </n-tag>
-    </div>
-    <n-alert v-if="rejection" type="warning" :show-icon="true" class="agent-monitor-alert" data-testid="agent-sub-rejection">
+      <n-ellipsis v-if="policyText" style="max-width: 100%" :title="policyText">
+        <n-text depth="3" style="font-size: 11px">{{ policyText }}</n-text>
+      </n-ellipsis>
+    </n-space>
+    <n-alert v-if="rejection" type="warning" :show-icon="true" data-testid="agent-sub-rejection">
       <template #default>
         <div>最近拒绝 [{{ rejection.code }}] {{ rejection.callId }} · {{ formatRejectionTime(rejection.atUtc) }}</div>
         <n-button size="tiny" quaternary data-testid="agent-sub-view-rejection" @click="emit('viewRejection')">查看记录</n-button>
       </template>
     </n-alert>
-    <div class="agent-monitor-table-wrap" role="region" aria-label="子代理运行监控表">
-      <n-data-table :columns="columns" :data="rows" :bordered="false" size="small" data-testid="agent-runtime-table" />
-    </div>
-    <n-empty v-if="!rows.length && !loading" description="当前无子代理运行" class="agent-monitor-empty" />
-  </div>
+    <n-data-table
+      :columns="columns"
+      :data="rows"
+      :bordered="false"
+      size="small"
+      :scroll-x="736"
+      data-testid="agent-runtime-table"
+      aria-label="子代理运行监控表"
+    />
+    <n-empty v-if="!rows.length && !loading" description="当前无子代理运行" />
+  </n-space>
 </template>
 <script setup lang="ts">
 import { computed, h } from 'vue';
