@@ -60,34 +60,98 @@
         <div class="space-y-1" data-testid="provider-apikey-block">
           <div class="flex items-center justify-between">
             <label class="text-xs text-secondary">API Key 密钥 (Windows DPAPI 加密存储)</label>
-            <n-tag
-              :type="provider.hasApiKey || provider.apiKeyMasked ? 'success' : 'warning'"
-              size="tiny"
-              :bordered="false"
-              class="font-mono"
-            >
-              {{ provider.apiKeyMasked ? `已加密 (${provider.apiKeyMasked})` : '未设置密钥' }}
+            <n-tag :type="hasAnyKey ? 'success' : 'warning'" size="tiny" :bordered="false" class="font-mono">
+              {{ keySummaryText }}
             </n-tag>
           </div>
           <n-input
-            :value="apiKey"
+            :value="newKeyInput"
             type="password"
             show-password-on="click"
-            :placeholder="
-              provider.apiKeyMasked
-                ? `当前已保存 ${provider.apiKeyMasked}，输入新密钥可覆盖`
-                : '输入 sk-... 密钥（保存时自动经 DPAPI 加密落盘，绝不明文落盘）'
-            "
+            placeholder="粘贴新密钥后回车（将弹窗设置别名）"
             size="small"
             class="font-mono text-xs"
-            data-testid="provider-apikey-input"
-            @update:value="emit('update:api-key', $event)"
+            data-testid="provider-newkey-input"
+            @update:value="emit('update:new-key', $event)"
+            @keyup.enter="emit('request-new-key')"
             @keydown="caps.onKeydown($event)"
             @keyup="caps.onKeyup($event)"
             @blur="caps.onBlur()"
           />
           <CapsLockHint :show="caps.capsLockOn.value" />
+          <div v-if="slots.length === 0 && provider.apiKeyMasked" class="text-[11px] text-secondary" data-testid="provider-legacy-key-hint">
+            检测到旧版单密钥（{{ provider.apiKeyMasked }}），保存后将自动迁移为别名 default 的槽位
+          </div>
+          <div v-if="slots.length > 0" class="space-y-2 pt-1" data-testid="provider-key-slots">
+            <div
+              v-for="slot in slots"
+              :key="slot.id"
+              class="flex items-center justify-between gap-2 rounded border border-subtle bg-surface px-2 py-1.5"
+              :data-testid="`provider-key-slot-${slot.id}`"
+            >
+              <div class="min-w-0 flex-1">
+                <div class="truncate text-xs font-semibold text-primary" :data-testid="`provider-key-alias-${slot.id}`">
+                  {{ slot.alias }}
+                </div>
+              </div>
+              <n-tag
+                v-if="slot.id === provider.activeKeyId"
+                type="success"
+                size="tiny"
+                :bordered="false"
+                :data-testid="`provider-key-active-${slot.id}`"
+              >
+                当前激活
+              </n-tag>
+              <div class="flex shrink-0 items-center gap-1.5">
+                <n-button
+                  v-if="slot.id !== provider.activeKeyId"
+                  size="tiny"
+                  secondary
+                  :data-testid="`provider-key-activate-${slot.id}`"
+                  @click="emit('activate-key', slot.id)"
+                >
+                  设为激活
+                </n-button>
+                <n-popconfirm @positive-click="emit('remove-key', slot.id)">
+                  <template #trigger>
+                    <n-button size="tiny" type="error" ghost :data-testid="`provider-key-delete-${slot.id}`"> 删除 </n-button>
+                  </template>
+                  {{
+                    slot.id === provider.activeKeyId ? '删除激活密钥后将自动转移到首个剩余槽，确认删除？' : '确认删除该密钥？删除后不可恢复'
+                  }}
+                </n-popconfirm>
+              </div>
+            </div>
+          </div>
         </div>
+        <n-modal
+          :show="pendingAliasVisible"
+          preset="card"
+          style="width: 420px"
+          title="为新密钥设置别名"
+          data-testid="provider-alias-dialog"
+          @close="emit('cancel-new-key')"
+        >
+          <div class="space-y-2">
+            <div class="font-mono text-[11px] text-secondary" data-testid="provider-alias-preview">
+              {{ pendingMasked }}
+            </div>
+            <n-input
+              :value="pendingAlias"
+              placeholder="别名（1-32 个字符，创建后不可重命名）"
+              size="small"
+              autofocus
+              data-testid="provider-alias-input"
+              @update:value="emit('update:pending-alias', $event)"
+              @keyup.enter="emit('confirm-new-key')"
+            />
+            <div class="flex items-center justify-end gap-2">
+              <n-button size="small" secondary data-testid="provider-alias-cancel" @click="emit('cancel-new-key')">取消</n-button>
+              <n-button size="small" type="primary" data-testid="provider-alias-confirm" @click="emit('confirm-new-key')">确认</n-button>
+            </div>
+          </div>
+        </n-modal>
         <div class="space-y-1" data-testid="provider-proxy-block">
           <label class="text-xs text-secondary">服务商代理策略 (默认继承全局)</label>
           <n-select
@@ -137,7 +201,8 @@
   </n-card>
 </template>
 <script setup lang="ts">
-import type { ProviderConfig, ProviderEndpointPreviewDto, ProviderProxyMode } from '@shared/bridge/hostBridge';
+import { computed } from 'vue';
+import type { ProviderApiKeySlot, ProviderConfig, ProviderEndpointPreviewDto, ProviderProxyMode } from '@shared/bridge/hostBridge';
 import { providerProxyModeOptions, proxySchemeOptions } from '../composables/providerOptions';
 import { useCapsLock } from '../composables/useCapsLock';
 import CapsLockHint from './CapsLockHint.vue';
@@ -147,6 +212,10 @@ const caps = useCapsLock();
 const props = defineProps<{
   provider: ProviderConfig;
   apiKey: string;
+  newKeyInput: string;
+  pendingAliasVisible: boolean;
+  pendingPlaintext: string;
+  pendingAlias: string;
   preview: ProviderEndpointPreviewDto | null;
   proxySummary: string;
   chatEndpoint: string;
@@ -156,10 +225,31 @@ const props = defineProps<{
 const emit = defineEmits<{
   change: [next: ProviderConfig];
   'update:api-key': [v: string];
+  'update:new-key': [v: string];
+  'update:pending-alias': [v: string];
+  'request-new-key': [];
+  'confirm-new-key': [];
+  'cancel-new-key': [];
+  'activate-key': [id: string];
+  'remove-key': [id: string];
   preview: [];
   'proxy-change': [mode: ProviderProxyMode];
   'goto-fetch': [];
 }>();
+const slots = computed<ProviderApiKeySlot[]>(() => (Array.isArray(props.provider.apiKeySlots) ? props.provider.apiKeySlots : []));
+const hasAnyKey = computed<boolean>(() => slots.value.length > 0 || !!(props.provider.hasApiKey || props.provider.apiKeyMasked));
+const keySummaryText = computed<string>(() => {
+  if (slots.value.length > 0) {
+    const active = slots.value.find((s) => s.id === props.provider.activeKeyId) ?? slots.value[0];
+    return `共 ${slots.value.length} 个密钥 · 激活 ${active?.alias || ''}`;
+  }
+  return props.provider.apiKeyMasked ? `已加密 (${props.provider.apiKeyMasked})` : '未设置密钥';
+});
+const pendingMasked = computed<string>(() => {
+  const plain = props.pendingPlaintext || '';
+  if (!plain) return '';
+  return `待保存密钥长度 ${plain.length}，确认后加入列表（记得点保存）`;
+});
 function patch(fn: (p: ProviderConfig) => void): void {
   const next = JSON.parse(JSON.stringify(props.provider)) as ProviderConfig;
   fn(next);

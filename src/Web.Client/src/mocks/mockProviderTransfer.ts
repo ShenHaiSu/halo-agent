@@ -91,8 +91,21 @@ export function mockProviderTransferMethods(s: MockState): Partial<HostBridgeApi
             existing.apiKeyEncrypted = 'DPAPI_MOCK_CIPHER';
             existing.apiKeyMasked = `sk-****(len=${apply.apiKey.length})`;
             existing.hasApiKey = true;
+            const slotId = `mock-slot-${provider.tempId}`;
+            existing.apiKeySlots = [
+              {
+                id: slotId,
+                alias: 'default',
+                keyEncrypted: 'DPAPI_MOCK_CIPHER',
+                keyMasked: `sk-****(len=${apply.apiKey.length})`,
+                hasKey: true,
+                createdAtUtc: new Date(0).toISOString(),
+              },
+            ];
+            existing.activeKeyId = slotId;
           }
         } else {
+          const slotId = `mock-slot-${provider.tempId}`;
           doc.providers.push({
             id: `mock-imported-${provider.tempId}`,
             name: provider.name,
@@ -101,6 +114,19 @@ export function mockProviderTransferMethods(s: MockState): Partial<HostBridgeApi
             apiKeyEncrypted: apply.apiKey ? 'DPAPI_MOCK_CIPHER' : '',
             apiKeyMasked: apply.apiKey ? `sk-****(len=${apply.apiKey.length})` : '',
             hasApiKey: !!apply.apiKey,
+            apiKeySlots: apply.apiKey
+              ? [
+                  {
+                    id: slotId,
+                    alias: 'default',
+                    keyEncrypted: 'DPAPI_MOCK_CIPHER',
+                    keyMasked: `sk-****(len=${apply.apiKey.length})`,
+                    hasKey: true,
+                    createdAtUtc: new Date(0).toISOString(),
+                  },
+                ]
+              : [],
+            activeKeyId: apply.apiKey ? slotId : null,
             proxyMode: 'None',
             customProxy: null,
             enableCustomHeaders: false,

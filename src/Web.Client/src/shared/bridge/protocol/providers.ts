@@ -98,6 +98,16 @@ export interface CustomHeaderEntry {
   isSecret: boolean;
 }
 
+export interface ProviderApiKeySlot {
+  id: string;
+  alias: string;
+  keyEncrypted: string;
+  key?: string | null;
+  keyMasked?: string | null;
+  hasKey?: boolean | null;
+  createdAtUtc: string;
+}
+
 export interface ProviderConfig {
   id: string;
   name: string;
@@ -107,6 +117,8 @@ export interface ProviderConfig {
   apiKey?: string | null;
   apiKeyMasked?: string | null;
   hasApiKey?: boolean | null;
+  apiKeySlots?: ProviderApiKeySlot[];
+  activeKeyId?: string | null;
   proxyMode: ProviderProxyMode;
   customProxy?: ManualProxyConfig | null;
   enableCustomHeaders: boolean;

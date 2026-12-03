@@ -30,10 +30,10 @@ const Host = defineComponent({
 });
 
 describe('CapsLockHint 提示槽位', () => {
-  it('show=false 时不渲染提示节点，仅保留固定高度槽位', () => {
+  it('show=false 时不渲染任何节点，不占空白行', () => {
     const wrapper = mount(CapsLockHint, { props: { show: false } });
     expect(wrapper.find('[data-testid="caps-lock-hint"]').exists()).toBe(false);
-    expect(wrapper.find('.caps-lock-hint-slot').exists()).toBe(true);
+    expect(wrapper.html()).not.toContain('caps-lock-hint-slot');
   });
 
   it('show=true 时渲染提示文案', () => {

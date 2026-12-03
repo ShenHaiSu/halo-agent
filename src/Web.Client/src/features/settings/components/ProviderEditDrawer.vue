@@ -3,12 +3,23 @@
     <ProviderConnectionCard
       :provider="provider"
       :api-key="apiKey"
+      :new-key-input="newKeyInput"
+      :pending-alias-visible="pendingAliasVisible"
+      :pending-plaintext="pendingPlaintext"
+      :pending-alias="pendingAlias"
       :preview="preview"
       :proxy-summary="proxySummary"
       :chat-endpoint="chatEndpoint"
       :resp-endpoint="respEndpoint"
       :models-endpoint="modelsEndpoint"
       @update:api-key="emit('update:api-key', $event)"
+      @update:new-key="emit('update:new-key', $event)"
+      @update:pending-alias="emit('update:pending-alias', $event)"
+      @request-new-key="emit('request-new-key')"
+      @confirm-new-key="emit('confirm-new-key')"
+      @cancel-new-key="emit('cancel-new-key')"
+      @activate-key="emit('activate-key', $event)"
+      @remove-key="emit('remove-key', $event)"
       @preview="emit('preview')"
       @proxy-change="emit('proxy-change', $event)"
       @change="emit('change', $event)"
@@ -104,6 +115,10 @@ import ProviderModelList from './ProviderModelList.vue';
 defineProps<{
   provider: ProviderConfig | null;
   apiKey: string;
+  newKeyInput: string;
+  pendingAliasVisible: boolean;
+  pendingPlaintext: string;
+  pendingAlias: string;
   preview: ProviderEndpointPreviewDto | null;
   proxySummary: string;
   chatEndpoint: string;
@@ -123,6 +138,13 @@ defineProps<{
 }>();
 const emit = defineEmits<{
   'update:api-key': [v: string];
+  'update:new-key': [v: string];
+  'update:pending-alias': [v: string];
+  'request-new-key': [];
+  'confirm-new-key': [];
+  'cancel-new-key': [];
+  'activate-key': [id: string];
+  'remove-key': [id: string];
   change: [next: ProviderConfig];
   preview: [];
   'proxy-change': [mode: ProviderProxyMode];

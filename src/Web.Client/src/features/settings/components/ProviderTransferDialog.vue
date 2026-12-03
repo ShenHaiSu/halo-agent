@@ -120,6 +120,7 @@
               </div>
             </div>
           </div>
+          <div class="text-[11px] text-secondary">导入的单密钥将落到别名 default 的首槽并激活；多 Key 迁移二期再支持。</div>
         </div>
         <div class="flex items-center justify-end gap-2">
           <n-button size="small" secondary data-testid="transfer-back-password" @click="store.goStep(2)">上一步</n-button>

@@ -7,6 +7,7 @@ import type {
   GlobalNetworkSettings,
   GlobalProxyMode,
   LlmProtocolType,
+  ProviderApiKeySlot,
   PromptConfigDocument,
   ProviderProxyMode,
   ProvidersConfigDocument,
@@ -54,6 +55,8 @@ export function normalizeProvidersDocDto(res: BridgeResponse<ProvidersConfigDocu
     res.data.providers = res.data.providers.map((p) => ({
       ...p,
       proxyMode: normalizeProviderProxyMode(p.proxyMode),
+      apiKeySlots: normalizeApiKeySlots(p.apiKeySlots),
+      activeKeyId: typeof p.activeKeyId === 'string' && p.activeKeyId.trim() ? p.activeKeyId : null,
       customHeaders: Array.isArray(p.customHeaders) ? p.customHeaders : [],
       models: Array.isArray(p.models)
         ? p.models.map((m) => {
@@ -87,6 +90,27 @@ export function normalizeCatalogDto(res: BridgeResponse<FetchProviderModelsResul
     res.data.models = cleaned;
   }
   return res;
+}
+
+function normalizeApiKeySlots(raw: unknown): ProviderApiKeySlot[] {
+  if (!Array.isArray(raw)) return [];
+  const cleaned: ProviderApiKeySlot[] = [];
+  for (const item of raw) {
+    if (item == null || typeof item !== 'object') continue;
+    const r = item as Record<string, unknown>;
+    const id = typeof r.id === 'string' && r.id.trim() ? r.id : '';
+    const alias = typeof r.alias === 'string' ? r.alias : '';
+    cleaned.push({
+      id,
+      alias,
+      keyEncrypted: typeof r.keyEncrypted === 'string' ? r.keyEncrypted : '',
+      key: typeof r.key === 'string' ? (r.key as string) : null,
+      keyMasked: typeof r.keyMasked === 'string' ? (r.keyMasked as string) : null,
+      hasKey: typeof r.hasKey === 'boolean' ? (r.hasKey as boolean) : null,
+      createdAtUtc: typeof r.createdAtUtc === 'string' ? (r.createdAtUtc as string) : new Date(0).toISOString(),
+    });
+  }
+  return cleaned;
 }
 
 export function normalizeVersionedBaseUrlClient(baseUrl: string): string {

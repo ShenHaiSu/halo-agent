@@ -293,6 +293,7 @@ export type {
   PluginMethodView,
   PluginUiView,
   ProviderConfig,
+  ProviderApiKeySlot,
   ProviderEndpointPreviewDto,
   ProviderProxyMode,
   ProvidersConfigDocument,
