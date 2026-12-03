@@ -149,6 +149,7 @@ public sealed partial class AgentOrchestrator
         bool streamTruncated = false; // NEED17-06 §6.4
         string? streamErrorCode = null;
         string? streamErrorMessage = null;
+        int? streamHttpStatus = null;
         long ttftMark = Environment.TickCount64;
         bool ttftSent = false;
         var timelineTracker = new TimelineBlockTracker(request.RequestId, iteration);
@@ -384,6 +385,7 @@ public sealed partial class AgentOrchestrator
                     case UnifiedStreamEventKind.StreamError:
                         streamErrorCode = evt.ErrorCode ?? "STREAM_ERROR";
                         streamErrorMessage = evt.ErrorMessage ?? "流式推理失败";
+                        streamHttpStatus = evt.HttpStatus;
                         timelineTracker.CloseCurrent();
                         break;
                     case UnifiedStreamEventKind.StreamCompleted:
@@ -477,7 +479,8 @@ public sealed partial class AgentOrchestrator
                 {
                     iteration,
                     errorCode = streamErrorCode,
-                    errorMessage = streamErrorMessage
+                    errorMessage = streamErrorMessage,
+                    httpStatus = streamHttpStatus
                 }
             );
             // need12-P2：错误同样智能落袋（有实测用实测，无实测用估算）。
@@ -495,7 +498,14 @@ public sealed partial class AgentOrchestrator
                 UsageRecorder.SourceAgent
             );
             UsageRecorder.Flush(_usageMetrics, ctx.UsageRows, sessionId, workspaceId);
-            await MarkTimelineTurnEndedAsync(ctx, TimelineTurnStatus.Error).ConfigureAwait(false);
+            await MarkTimelineTurnEndedAsync(
+                    ctx,
+                    TimelineTurnStatus.Error,
+                    streamErrorCode,
+                    streamErrorMessage,
+                    streamHttpStatus
+                )
+                .ConfigureAwait(false);
             return (
                 PhaseOutcome.End(
                     AgentTurnResult.Failed(

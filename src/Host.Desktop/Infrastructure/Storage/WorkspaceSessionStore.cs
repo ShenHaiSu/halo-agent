@@ -73,7 +73,7 @@ public sealed class WorkspaceSessionStore : IWorkspaceSessionStore
         cmd.CommandText =
             "SELECT t.turn_id, t.turn_seq, t.iter_end, t.user_preview, t.user_content,"
             + " t.final_block_id, t.blocks, t.tools, t.failed, t.duration_ms, t.chars,"
-            + " t.status, t.last_request_id, t.kind, t.removed_messages, t.updated_at,"
+            + " t.status, t.last_request_id, t.error_code, t.error_message, t.http_status, t.kind, t.removed_messages, t.updated_at,"
             + " b.preview, b.content, b.content_ref"
             + " FROM turns t LEFT JOIN blocks b"
             + " ON b.block_id = t.final_block_id AND b.session_id = t.session_id"
@@ -98,15 +98,18 @@ public sealed class WorkspaceSessionStore : IWorkspaceSessionStore
                 Chars = reader.IsDBNull(10) ? 0 : reader.GetInt32(10),
                 Status = reader.IsDBNull(11) ? TimelineTurnStatus.Completed : reader.GetString(11),
                 LastRequestId = reader.IsDBNull(12) ? string.Empty : reader.GetString(12),
-                Kind = reader.IsDBNull(13) ? "turn" : reader.GetString(13),
-                RemovedMessages = reader.IsDBNull(14) ? 0 : reader.GetInt32(14),
-                UpdatedAtUtc = reader.IsDBNull(15) ? string.Empty : reader.GetString(15),
+                ErrorCode = reader.IsDBNull(13) ? null : reader.GetString(13),
+                ErrorMessage = reader.IsDBNull(14) ? null : reader.GetString(14),
+                HttpStatus = reader.IsDBNull(15) ? (int?)null : reader.GetInt32(15),
+                Kind = reader.IsDBNull(16) ? "turn" : reader.GetString(16),
+                RemovedMessages = reader.IsDBNull(17) ? 0 : reader.GetInt32(17),
+                UpdatedAtUtc = reader.IsDBNull(18) ? string.Empty : reader.GetString(18),
             };
             summary.CreatedAtUtc = summary.UpdatedAtUtc;
             summary.AnchorKey = turnId;
-            string finalPreview = reader.IsDBNull(16) ? string.Empty : reader.GetString(16);
-            string finalContent = reader.IsDBNull(17) ? string.Empty : reader.GetString(17);
-            string? contentRef = reader.IsDBNull(18) ? null : reader.GetString(18);
+            string finalPreview = reader.IsDBNull(19) ? string.Empty : reader.GetString(19);
+            string finalContent = reader.IsDBNull(20) ? string.Empty : reader.GetString(20);
+            string? contentRef = reader.IsDBNull(21) ? null : reader.GetString(21);
             summary.FinalPreview = finalPreview ?? string.Empty;
             string resolved = finalContent ?? string.Empty;
             if (!string.IsNullOrWhiteSpace(contentRef))

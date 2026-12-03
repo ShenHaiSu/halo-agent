@@ -79,6 +79,9 @@ public static class WorkspaceHistorySchema
         + "status TEXT NOT NULL DEFAULT 'completed'"
         + " CHECK(status IN ('completed','truncated','cancelled','error')),"
         + "last_request_id TEXT NOT NULL DEFAULT '',"
+        + "error_code TEXT,"
+        + "error_message TEXT,"
+        + "http_status INTEGER,"
         + "kind TEXT NOT NULL DEFAULT 'turn',"
         + "removed_messages INT NOT NULL DEFAULT 0,"
         + "updated_at TEXT NOT NULL,"
@@ -92,6 +95,8 @@ public static class WorkspaceHistorySchema
     /// 在给定连接上建表并对齐结构版本。
     /// 空库（尚无业务表）允许初始化并写入当前版本；
     /// 已有业务表但版本标记不是当前值的库一律拒绝，不做迁移与静默兼容。
+    /// 错误归档三列（error_code/error_message/http_status）为可空附加列，
+    /// 走同版本就地补列，老轮读出为空回退固定文案，不触发版本拒绝。
     /// </summary>
     public static void EnsureSchema(SqliteConnection conn)
     {
@@ -113,10 +118,37 @@ public static class WorkspaceHistorySchema
             );
         }
 
+        // 建表语句幂等（IF NOT EXISTS）：新库直接含错误归档三列，旧库不受影响走下方补列。
         using (var cmd = conn.CreateCommand())
         {
             cmd.CommandText = BuildCreateSql();
             cmd.ExecuteNonQuery();
+        }
+
+        // 旧库就地补列：error_code/error_message/http_status 均为可空，老轮读出为空回退固定文案。
+        using (var migrate = conn.CreateCommand())
+        {
+            migrate.CommandText =
+                "SELECT COUNT(*) FROM pragma_table_info('turns') WHERE name='error_code';";
+            object? hit = migrate.ExecuteScalar();
+            bool hasErrorCols = hit != null && hit != DBNull.Value && Convert.ToInt32(hit) > 0;
+            if (!hasErrorCols)
+            {
+                // SQLite 不支持多语句单命令，逐条执行。
+                foreach (
+                    string part in new[]
+                    {
+                        "ALTER TABLE turns ADD COLUMN error_code TEXT;",
+                        "ALTER TABLE turns ADD COLUMN error_message TEXT;",
+                        "ALTER TABLE turns ADD COLUMN http_status INTEGER;",
+                    }
+                )
+                {
+                    using var one = conn.CreateCommand();
+                    one.CommandText = part;
+                    one.ExecuteNonQuery();
+                }
+            }
         }
 
         using (var version = conn.CreateCommand())
@@ -127,10 +159,6 @@ public static class WorkspaceHistorySchema
     }
 
     /// <summary>
-    /// 会话格式路由断言：合法工作区会话通过；未标注老会话抛用户可读异常，
-    /// 界面据此列表可见但拒绝打开；其余非法值按数据异常拒绝并记日志。
-    /// 仅作用于打开会话后的正文读入口，不作用于会话列表。
-    /// </summary>
     public static void EnsureSupportedFormat(int? format, string? sessionId = null)
     {
         if (format == CurrentFormatVersion)

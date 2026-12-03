@@ -187,7 +187,10 @@ public sealed partial class SessionHistoryStore
         string turnId,
         string status,
         TurnSummary? fallback,
-        CancellationToken ct = default
+        CancellationToken ct = default,
+        string? errorCode = null,
+        string? errorMessage = null,
+        int? httpStatus = null
     )
     {
         if (
@@ -202,7 +205,17 @@ public sealed partial class SessionHistoryStore
         {
             throw new ArgumentException("补建摘要的轮次标识与目标轮次不一致。", nameof(fallback));
         }
-        return await EnsureTurnEndedCoreAsync(workspaceId, sessionId, turnId, status, fallback, ct)
+        return await EnsureTurnEndedCoreAsync(
+                workspaceId,
+                sessionId,
+                turnId,
+                status,
+                fallback,
+                ct,
+                errorCode,
+                errorMessage,
+                httpStatus
+            )
             .ConfigureAwait(false);
     }
 
@@ -212,7 +225,10 @@ public sealed partial class SessionHistoryStore
         string turnId,
         string status,
         TurnSummary? fallback,
-        CancellationToken ct
+        CancellationToken ct,
+        string? errorCode = null,
+        string? errorMessage = null,
+        int? httpStatus = null
     )
     {
         string ended = NormalizeStatus(status);
@@ -244,14 +260,29 @@ public sealed partial class SessionHistoryStore
                     }
 
                     bool created = false;
+                    bool isErrorEnd = string.Equals(
+                        ended,
+                        TimelineTurnStatus.Error,
+                        StringComparison.Ordinal
+                    );
+                    string? errCode =
+                        isErrorEnd && !string.IsNullOrWhiteSpace(errorCode) ? errorCode : null;
+                    string? errMsg =
+                        isErrorEnd && !string.IsNullOrWhiteSpace(errorMessage)
+                            ? errorMessage
+                            : null;
+                    int? errHttp = isErrorEnd ? httpStatus : null;
                     if (exists)
                     {
                         using var mark = conn.CreateCommand();
                         mark.Transaction = tx;
                         mark.CommandText =
-                            "UPDATE turns SET status=$st, updated_at=$now WHERE session_id=$sid AND turn_id=$tid;";
+                            "UPDATE turns SET status=$st, updated_at=$now, error_code=$ec, error_message=$em, http_status=$hs WHERE session_id=$sid AND turn_id=$tid;";
                         mark.Parameters.AddWithValue("$st", ended);
                         mark.Parameters.AddWithValue("$now", now);
+                        mark.Parameters.AddWithValue("$ec", (object?)errCode ?? DBNull.Value);
+                        mark.Parameters.AddWithValue("$em", (object?)errMsg ?? DBNull.Value);
+                        mark.Parameters.AddWithValue("$hs", (object?)errHttp ?? DBNull.Value);
                         mark.Parameters.AddWithValue("$sid", sid);
                         mark.Parameters.AddWithValue("$tid", turnId);
                         mark.ExecuteNonQuery();
@@ -283,6 +314,18 @@ public sealed partial class SessionHistoryStore
                     {
                         fallback.Status = ended;
                         fallback.UpdatedAtUtc = now;
+                        if (isErrorEnd)
+                        {
+                            fallback.ErrorCode = errCode;
+                            fallback.ErrorMessage = errMsg;
+                            fallback.HttpStatus = errHttp;
+                        }
+                        else
+                        {
+                            fallback.ErrorCode = null;
+                            fallback.ErrorMessage = null;
+                            fallback.HttpStatus = null;
+                        }
                         long turnSeq = ResolveTurnSeq(conn, tx, sid, fallback);
                         UpsertTurn(conn, tx, sid, fallback, turnSeq);
                         created = true;
@@ -573,7 +616,7 @@ public sealed partial class SessionHistoryStore
         cmd.CommandText =
             "SELECT turn_id, turn_seq, iter_end, user_preview, user_content, final_block_id,"
             + " (SELECT preview FROM blocks WHERE block_id = turns.final_block_id AND session_id = turns.session_id) AS final_preview,"
-            + " blocks, tools, failed, duration_ms, chars, status, last_request_id, kind, removed_messages, updated_at"
+            + " blocks, tools, failed, duration_ms, chars, status, last_request_id, error_code, error_message, http_status, kind, removed_messages, updated_at"
             + " FROM turns WHERE session_id = $sid ORDER BY turn_seq;";
         cmd.Parameters.AddWithValue("$sid", sessionId ?? string.Empty);
         using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
@@ -596,9 +639,12 @@ public sealed partial class SessionHistoryStore
                 Chars = reader.IsDBNull(11) ? 0 : reader.GetInt32(11),
                 Status = reader.IsDBNull(12) ? TimelineTurnStatus.Completed : reader.GetString(12),
                 LastRequestId = reader.IsDBNull(13) ? string.Empty : reader.GetString(13),
-                Kind = reader.IsDBNull(14) ? "turn" : reader.GetString(14),
-                RemovedMessages = reader.IsDBNull(15) ? 0 : reader.GetInt32(15),
-                UpdatedAtUtc = reader.IsDBNull(16) ? string.Empty : reader.GetString(16),
+                ErrorCode = reader.IsDBNull(14) ? null : reader.GetString(14),
+                ErrorMessage = reader.IsDBNull(15) ? null : reader.GetString(15),
+                HttpStatus = reader.IsDBNull(16) ? (int?)null : reader.GetInt32(16),
+                Kind = reader.IsDBNull(17) ? "turn" : reader.GetString(17),
+                RemovedMessages = reader.IsDBNull(18) ? 0 : reader.GetInt32(18),
+                UpdatedAtUtc = reader.IsDBNull(19) ? string.Empty : reader.GetString(19),
             };
             summary.CreatedAtUtc = summary.UpdatedAtUtc;
             summary.AnchorKey = summaryTurnId;
@@ -1784,6 +1830,9 @@ public sealed partial class SessionHistoryStore
                 int Chars,
                 string Status,
                 string LastRequestId,
+                string? ErrorCode,
+                string? ErrorMessage,
+                int? HttpStatus,
                 string Kind,
                 int Removed,
                 string UpdatedAt
@@ -1792,7 +1841,7 @@ public sealed partial class SessionHistoryStore
         {
             readTurns.Transaction = tx;
             readTurns.CommandText =
-                "SELECT turn_id, turn_seq, iter_end, user_preview, user_content, final_block_id, blocks, tools, failed, duration_ms, chars, status, last_request_id, kind, removed_messages, updated_at FROM turns WHERE session_id = $src;";
+                "SELECT turn_id, turn_seq, iter_end, user_preview, user_content, final_block_id, blocks, tools, failed, duration_ms, chars, status, last_request_id, error_code, error_message, http_status, kind, removed_messages, updated_at FROM turns WHERE session_id = $src;";
             readTurns.Parameters.AddWithValue("$src", src);
             using (var reader = readTurns.ExecuteReader())
             {
@@ -1816,11 +1865,14 @@ public sealed partial class SessionHistoryStore
                             reader.IsDBNull(10) ? 0 : reader.GetInt32(10),
                             reader.IsDBNull(11) ? "completed" : reader.GetString(11),
                             reader.IsDBNull(12) ? string.Empty : reader.GetString(12),
-                            reader.IsDBNull(13) ? "turn" : reader.GetString(13),
-                            reader.IsDBNull(14) ? 0 : reader.GetInt32(14),
-                            reader.IsDBNull(15)
+                            reader.IsDBNull(13) ? null : reader.GetString(13),
+                            reader.IsDBNull(14) ? null : reader.GetString(14),
+                            reader.IsDBNull(15) ? (int?)null : reader.GetInt32(15),
+                            reader.IsDBNull(16) ? "turn" : reader.GetString(16),
+                            reader.IsDBNull(17) ? 0 : reader.GetInt32(17),
+                            reader.IsDBNull(18)
                                 ? DateTime.UtcNow.ToString("o")
-                                : reader.GetString(15)
+                                : reader.GetString(18)
                         )
                     );
                 }
@@ -1835,8 +1887,8 @@ public sealed partial class SessionHistoryStore
             using var ins = conn.CreateCommand();
             ins.Transaction = tx;
             ins.CommandText =
-                "INSERT OR IGNORE INTO turns(session_id, turn_id, turn_seq, iter_end, user_preview, user_content, final_block_id, blocks, tools, failed, duration_ms, chars, status, last_request_id, kind, removed_messages, updated_at)"
-                + " VALUES($sid, $tid, $seq, $iterEnd, $upreview, $ucontent, $final, $blocks, $tools, $failed, $dur, $chars, $status, $req, $kind, $removed, $updated);";
+                "INSERT OR IGNORE INTO turns(session_id, turn_id, turn_seq, iter_end, user_preview, user_content, final_block_id, blocks, tools, failed, duration_ms, chars, status, last_request_id, error_code, error_message, http_status, kind, removed_messages, updated_at)"
+                + " VALUES($sid, $tid, $seq, $iterEnd, $upreview, $ucontent, $final, $blocks, $tools, $failed, $dur, $chars, $status, $req, $ec, $em, $hs, $kind, $removed, $updated);";
             ins.Parameters.AddWithValue("$sid", dst);
             ins.Parameters.AddWithValue("$tid", newTurnId);
             ins.Parameters.AddWithValue("$seq", row.TurnSeq);
@@ -1851,6 +1903,9 @@ public sealed partial class SessionHistoryStore
             ins.Parameters.AddWithValue("$chars", row.Chars);
             ins.Parameters.AddWithValue("$status", row.Status);
             ins.Parameters.AddWithValue("$req", row.LastRequestId);
+            ins.Parameters.AddWithValue("$ec", (object?)row.ErrorCode ?? DBNull.Value);
+            ins.Parameters.AddWithValue("$em", (object?)row.ErrorMessage ?? DBNull.Value);
+            ins.Parameters.AddWithValue("$hs", (object?)row.HttpStatus ?? DBNull.Value);
             ins.Parameters.AddWithValue("$kind", row.Kind);
             ins.Parameters.AddWithValue("$removed", row.Removed);
             ins.Parameters.AddWithValue("$updated", row.UpdatedAt);
@@ -1964,7 +2019,7 @@ public sealed partial class SessionHistoryStore
         var list = new List<TurnSummary>();
         using var cmd = conn.CreateCommand();
         cmd.CommandText =
-            "SELECT turn_id, turn_seq, iter_end, user_preview, user_content, final_block_id, blocks, tools, failed, duration_ms, chars, status, last_request_id, kind, removed_messages, updated_at"
+            "SELECT turn_id, turn_seq, iter_end, user_preview, user_content, final_block_id, blocks, tools, failed, duration_ms, chars, status, last_request_id, error_code, error_message, http_status, kind, removed_messages, updated_at"
             + " FROM turns WHERE session_id = $sid ORDER BY turn_seq;";
         cmd.Parameters.AddWithValue("$sid", sessionId ?? string.Empty);
         using var reader = cmd.ExecuteReader();
@@ -1993,9 +2048,12 @@ public sealed partial class SessionHistoryStore
                         ? TimelineTurnStatus.Completed
                         : reader.GetString(11),
                     LastRequestId = reader.IsDBNull(12) ? string.Empty : reader.GetString(12),
-                    Kind = reader.IsDBNull(13) ? "turn" : reader.GetString(13),
-                    RemovedMessages = reader.IsDBNull(14) ? 0 : reader.GetInt32(14),
-                    UpdatedAtUtc = reader.IsDBNull(15) ? string.Empty : reader.GetString(15),
+                    ErrorCode = reader.IsDBNull(13) ? null : reader.GetString(13),
+                    ErrorMessage = reader.IsDBNull(14) ? null : reader.GetString(14),
+                    HttpStatus = reader.IsDBNull(15) ? (int?)null : reader.GetInt32(15),
+                    Kind = reader.IsDBNull(16) ? "turn" : reader.GetString(16),
+                    RemovedMessages = reader.IsDBNull(17) ? 0 : reader.GetInt32(17),
+                    UpdatedAtUtc = reader.IsDBNull(18) ? string.Empty : reader.GetString(18),
                 }
             );
         }
@@ -2500,8 +2558,8 @@ public sealed partial class SessionHistoryStore
         using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText =
-            "INSERT INTO turns(session_id, turn_id, turn_seq, iter_end, user_preview, user_content, final_block_id, blocks, tools, failed, duration_ms, chars, status, last_request_id, kind, removed_messages, updated_at)"
-            + " VALUES($sid, $tid, $seq, $iterEnd, $userPreview, $userContent, $finalBid, $blocks, $tools, $failed, $dur, $chars, $status, $req, $kind, $removed, $updated)"
+            "INSERT INTO turns(session_id, turn_id, turn_seq, iter_end, user_preview, user_content, final_block_id, blocks, tools, failed, duration_ms, chars, status, last_request_id, error_code, error_message, http_status, kind, removed_messages, updated_at)"
+            + " VALUES($sid, $tid, $seq, $iterEnd, $userPreview, $userContent, $finalBid, $blocks, $tools, $failed, $dur, $chars, $status, $req, $ec, $em, $hs, $kind, $removed, $updated)"
             + " ON CONFLICT(turn_id) DO UPDATE SET"
             + " iter_end=excluded.iter_end,"
             + " blocks=turns.blocks+excluded.blocks,"
@@ -2513,6 +2571,9 @@ public sealed partial class SessionHistoryStore
             + " final_block_id=excluded.final_block_id,"
             + " status=excluded.status,"
             + " last_request_id=excluded.last_request_id,"
+            + " error_code=excluded.error_code,"
+            + " error_message=excluded.error_message,"
+            + " http_status=excluded.http_status,"
             + " kind=excluded.kind,"
             + " removed_messages=excluded.removed_messages,"
             + " updated_at=excluded.updated_at;";
@@ -2530,6 +2591,9 @@ public sealed partial class SessionHistoryStore
         cmd.Parameters.AddWithValue("$chars", turn.Chars);
         cmd.Parameters.AddWithValue("$status", NormalizeStatus(turn.Status));
         cmd.Parameters.AddWithValue("$req", turn.LastRequestId ?? string.Empty);
+        cmd.Parameters.AddWithValue("$ec", (object?)turn.ErrorCode ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$em", (object?)turn.ErrorMessage ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$hs", (object?)turn.HttpStatus ?? DBNull.Value);
         // P007：桩轮标记与覆盖条数（普通轮默认 turn/0）。
         cmd.Parameters.AddWithValue(
             "$kind",

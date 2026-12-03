@@ -13,7 +13,13 @@ public sealed partial class AgentOrchestrator
             ? "uturn-" + ctx.UserMessage.Id
             : string.Empty;
 
-    private async Task<bool> MarkTimelineTurnEndedAsync(TurnContext ctx, string status)
+    private async Task<bool> MarkTimelineTurnEndedAsync(
+        TurnContext ctx,
+        string status,
+        string? errorCode = null,
+        string? errorMessage = null,
+        int? httpStatus = null
+    )
     {
         if (
             _storageManager == null
@@ -32,17 +38,47 @@ public sealed partial class AgentOrchestrator
                 || string.Equals(status, TimelineTurnStatus.Error, StringComparison.Ordinal)
                     ? TimelineFinalizer.FinalizeUserTurn(ctx, status).Turn
                     : null;
+            if (
+                fallback != null
+                && string.Equals(status, TimelineTurnStatus.Error, StringComparison.Ordinal)
+            )
+            {
+                fallback.ErrorCode = string.IsNullOrWhiteSpace(errorCode) ? null : errorCode;
+                fallback.ErrorMessage = string.IsNullOrWhiteSpace(errorMessage)
+                    ? null
+                    : errorMessage;
+                fallback.HttpStatus = httpStatus;
+            }
             var store = new Infrastructure.Storage.SessionHistoryStore(_storageManager);
-            return await store
+            bool ok = await store
                 .EnsureTurnEndedAsync(
                     ctx.WorkspaceId,
                     ctx.SessionId,
                     turnId,
                     status,
                     fallback,
-                    CancellationToken.None
+                    CancellationToken.None,
+                    errorCode,
+                    errorMessage,
+                    httpStatus
                 )
                 .ConfigureAwait(false);
+            if (ok && string.Equals(status, TimelineTurnStatus.Error, StringComparison.Ordinal))
+            {
+                Infrastructure.Logging.HaloLogger.App.Info(
+                    "[Timeline] turn finalize error sess="
+                        + ctx.SessionId
+                        + " turn="
+                        + turnId
+                        + " request="
+                        + ctx.TurnRequestId
+                        + " code="
+                        + (errorCode ?? string.Empty)
+                        + " http="
+                        + (httpStatus.HasValue ? httpStatus.Value.ToString() : string.Empty)
+                );
+            }
+            return ok;
         }
         catch (Exception ex)
         {

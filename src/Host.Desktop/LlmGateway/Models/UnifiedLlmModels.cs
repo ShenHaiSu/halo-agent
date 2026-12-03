@@ -766,6 +766,7 @@ public sealed record UnifiedStreamEvent(
     UnifiedTokenUsage? Usage = null,
     string? ErrorCode = null,
     string? ErrorMessage = null,
+    int? HttpStatus = null,
     long Sequence = 0,
     string Epoch = "",
     string? BlockId = null,
@@ -829,8 +830,13 @@ public sealed record UnifiedStreamEvent(
 
     public static UnifiedStreamEvent Cancelled() => new(UnifiedStreamEventKind.StreamCancelled);
 
-    public static UnifiedStreamEvent Error(string code, string message) =>
-        new(UnifiedStreamEventKind.StreamError, ErrorCode: code, ErrorMessage: message);
+    public static UnifiedStreamEvent Error(string code, string message, int? httpStatus = null) =>
+        new(
+            UnifiedStreamEventKind.StreamError,
+            ErrorCode: code,
+            ErrorMessage: message,
+            HttpStatus: httpStatus
+        );
 }
 
 /// <summary>
@@ -866,6 +872,7 @@ public sealed class SessionStreamEventDto
     public UnifiedTokenUsage? Usage { get; set; }
     public string? ErrorCode { get; set; }
     public string? ErrorMessage { get; set; }
+    public int? HttpStatus { get; set; }
     public string? BlockId { get; set; }
     public long Seq { get; set; }
     public string? Tag { get; set; }
@@ -883,6 +890,7 @@ public sealed class SessionStreamEventDto
             Usage = evt.Usage,
             ErrorCode = evt.ErrorCode,
             ErrorMessage = evt.ErrorMessage,
+            HttpStatus = evt.HttpStatus,
             BlockId = evt.BlockId,
             Seq = evt.Sequence,
             Tag = evt.Tag

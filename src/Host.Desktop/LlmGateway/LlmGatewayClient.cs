@@ -293,14 +293,22 @@ public sealed partial class LlmGatewayClient : ILlmGatewayClient
                     cachedTokens,
                     totalTokens,
                     toolCallCount,
-                    toolNames
+                    toolNames,
+                    predictedHit,
+                    predictedCached,
+                    divergenceBlock,
+                    $"HTTP_{finalStatusCode}"
                 );
                 // need22-P1 T2：取消后不再写旧事件（错误码 HTTP_{code} 照常透传给未取消的调用方）。
                 if (!ct.IsCancellationRequested)
                     await writer
                         .WriteAsync(
                             WithTimelineOrder(
-                                UnifiedStreamEvent.Error($"HTTP_{finalStatusCode}", formattedError),
+                                UnifiedStreamEvent.Error(
+                                    $"HTTP_{finalStatusCode}",
+                                    formattedError,
+                                    finalStatusCode
+                                ),
                                 timelineEpoch
                             ),
                             ct
@@ -402,7 +410,11 @@ public sealed partial class LlmGatewayClient : ILlmGatewayClient
                 cachedTokens,
                 totalTokens,
                 toolCallCount,
-                toolNames
+                toolNames,
+                predictedHit,
+                predictedCached,
+                divergenceBlock,
+                IsTimeoutException(ex) ? "TIMEOUT" : "GATEWAY_EXCEPTION"
             );
             // need22-P1 T3：网关侧超时（HttpClient.Timeout/传输超时且非用户取消）透传 TIMEOUT 码，其它异常沿用 GATEWAY_EXCEPTION。
             string code = IsTimeoutException(ex) ? "TIMEOUT" : "GATEWAY_EXCEPTION";

@@ -422,7 +422,8 @@ public sealed partial class LlmGatewayClient : ILlmGatewayClient
         HashSet<string> toolNames,
         double? predictedHit = null,
         int predictedCached = 0,
-        string? divergenceBlock = null
+        string? divergenceBlock = null,
+        string? errorCode = null
     )
     {
         try
@@ -434,7 +435,7 @@ public sealed partial class LlmGatewayClient : ILlmGatewayClient
             long effectiveTtft = ttftMs ?? totalMs;
             string predText = predictedHit.HasValue ? $"{predictedHit.Value * 100.0:F1}%" : "-";
             string line =
-                $"[RES] reqId={request.RequestId} | status={statusCode} | ttftMs={effectiveTtft} | totalMs={totalMs} | inTokens={inTokens} (cached={cachedTokens}, hitRate={hitRate:F1}%) | outTokens={outTokens} | toolCalls={toolCallsText} | predictedHit={predText} (cached~{predictedCached}, div={divergenceBlock ?? "-"})";
+                $"[RES] reqId={request.RequestId} | status={statusCode} | ttftMs={effectiveTtft} | totalMs={totalMs} | inTokens={inTokens} (cached={cachedTokens}, hitRate={hitRate:F1}%) | outTokens={outTokens} | toolCalls={toolCallsText} | predictedHit={predText} (cached~{predictedCached}, div={divergenceBlock ?? "-"}) | errorCode={errorCode ?? "-"}";
             AppendAuditTrace(line);
         }
         catch (Exception ex)

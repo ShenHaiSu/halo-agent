@@ -81,6 +81,15 @@ public sealed class TurnSummary
     public int Chars { get; set; }
     public string Status { get; set; } = TimelineTurnStatus.Completed;
     public string LastRequestId { get; set; } = string.Empty;
+
+    /// <summary>失败归档：上游错误码（HTTP_xxx / 上游原 code / 本地 TIMEOUT 等）；成功轮为空。</summary>
+    public string? ErrorCode { get; set; }
+
+    /// <summary>失败归档：截断后的可读错误正文（密钥与完整上游 body 永不入库）。</summary>
+    public string? ErrorMessage { get; set; }
+
+    /// <summary>失败归档：HTTP 数字状态（路径 A 实码；路径 B 流内失败为空）。</summary>
+    public int? HttpStatus { get; set; }
     public string CreatedAtUtc { get; set; } = string.Empty;
     public string UpdatedAtUtc { get; set; } = string.Empty;
     public string AnchorKey { get; set; } = string.Empty;

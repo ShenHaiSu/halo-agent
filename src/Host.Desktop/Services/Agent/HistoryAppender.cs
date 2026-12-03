@@ -273,7 +273,13 @@ public sealed partial class AgentOrchestrator
                 ex
             );
             UsageRecorder.Flush(_usageMetrics, ctx.UsageRows, sessionId, workspaceId);
-            await MarkTimelineTurnEndedAsync(ctx, Core.Models.TimelineTurnStatus.Error)
+            await MarkTimelineTurnEndedAsync(
+                    ctx,
+                    Core.Models.TimelineTurnStatus.Error,
+                    "TIMELINE_PERSIST_FAILED",
+                    ex.Message,
+                    null
+                )
                 .ConfigureAwait(false);
             PublishTurnEvent(
                 sessionId,
@@ -283,6 +289,7 @@ public sealed partial class AgentOrchestrator
                     iteration,
                     errorCode = "TIMELINE_PERSIST_FAILED",
                     errorMessage = ex.Message,
+                    httpStatus = (int?)null,
                 }
             );
             return PhaseOutcome.End(
