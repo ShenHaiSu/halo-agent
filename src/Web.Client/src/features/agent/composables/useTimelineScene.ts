@@ -96,6 +96,17 @@ export function provideTimelineScene(t: SceneSource, opts: SceneOpts): TimelineV
     get lastError() {
       return t.turn.lastError;
     },
+    get lastErrorInfo() {
+      return t.turn.activeTurn.lastErrorInfo ?? null;
+    },
+    get lastRequestId() {
+      try {
+        const active = t.turn.activeTurn as unknown as { requestId?: unknown; handoffRequestId?: unknown } | null;
+        return String(active?.requestId || active?.handoffRequestId || '');
+      } catch {
+        return '';
+      }
+    },
     get showRetry() {
       return !!t.turn.activeTurn.lastErrorInfo?.retry;
     },

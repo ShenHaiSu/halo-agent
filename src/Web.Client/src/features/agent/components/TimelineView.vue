@@ -8,9 +8,12 @@
           :pending="pendingUser"
           :handoff-active="showLiveHandoff"
           :handoff-final-text="handoffFinalText"
+          :transient-error="summaryTransientError"
           @user-menu="onSummaryUserMenu"
           @assistant-menu="onSummaryAssistantMenu"
           @retry-pending="emit('retry-pending', liveList[0] ?? ({ key: 'live-pending', kind: 'live' } as TimelineEntry))"
+          @retry-terminal="emit('retry')"
+          @copy-terminal-error="onCopyTerminalError"
         />
         <TimelineEmptyState v-if="isEmpty" />
         <template v-for="entry in liveList" :key="entry.key">
@@ -32,13 +35,13 @@
           />
         </template>
         <!-- 主链纯 V2：只留摘要区 + Live 条 + 全局区。 -->
-        <n-alert v-if="turnNotice && !noticeInTurn" type="info" :show-icon="false" class="text-xs">
+        <n-alert v-if="showGlobalNotice" type="info" :show-icon="false" class="text-xs">
           {{ turnNotice }}
         </n-alert>
-        <n-alert v-if="lastError && !noticeInTurn" type="error" class="text-xs" data-testid="turn-error-alert">
+        <n-alert v-if="showGlobalError" type="error" class="text-xs" data-testid="turn-error-alert">
           {{ lastError }}
         </n-alert>
-        <div v-if="showRetry && !noticeInTurn" class="flex items-center gap-2">
+        <div v-if="showRetry && showGlobalError" class="flex items-center gap-2">
           <n-button size="small" type="error" ghost data-testid="turn-retry-btn" @click="emit('retry')"> 重试本轮 </n-button>
           <n-button size="small" quaternary data-testid="turn-error-dismiss" @click="emit('dismiss')"> 忽略 </n-button>
         </div>
@@ -152,7 +155,51 @@ const liveList = computed<TimelineEntry[]>(() => {
 const noticeInTurn = computed(() => view.value.noticeInTurn);
 const turnNotice = computed(() => view.value.turnNotice);
 const lastError = computed(() => view.value.lastError);
+/** 全局兜底：交接窗行内已挂载时去重隐藏，零 delta 失败轮无行内位时常驻显示。 */
+const hasLiveErrorSlot = computed(() => showLiveHandoff.value);
+const showGlobalNotice = computed(() => !!turnNotice.value && (!noticeInTurn.value || !hasLiveErrorSlot.value));
+const showGlobalError = computed(() => !!lastError.value && (!noticeInTurn.value || !hasLiveErrorSlot.value));
 const showRetry = computed(() => view.value.showRetry);
+/** 摘要区零块行瞬态错误：内存态末轮 lastError 按 requestId 配对，持久化到达后自动让位。 */
+const summaryTransientError = computed(() => {
+  try {
+    const info = view.value.lastErrorInfo;
+    if (!info || !info.retry) return null;
+    const message = String(info.message || view.value.lastError || '').trim();
+    const code = String(info.code || '').trim();
+    if (!message && !code) return null;
+    const requestId = String(view.value.lastRequestId || '');
+    if (!requestId.trim()) return null;
+    return {
+      code,
+      message,
+      httpStatus: typeof info.httpStatus === 'number' ? info.httpStatus : null,
+      requestId,
+    };
+  } catch {
+    return null;
+  }
+});
+async function onCopyTerminalError(payload: {
+  code: string;
+  message: string;
+  httpStatus: number | null;
+  requestId: string;
+}): Promise<void> {
+  try {
+    const parts = [
+      payload.message || '',
+      payload.code ? `code=${payload.code}` : '',
+      payload.httpStatus !== null ? `http=${payload.httpStatus}` : '',
+      payload.requestId ? `requestId=${payload.requestId}` : '',
+    ].filter((s) => !!String(s || '').trim());
+    const text = parts.join(' | ');
+    if (!text) return;
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) await navigator.clipboard.writeText(text);
+  } catch {
+    /* 剪贴板失败不阻断渲染 */
+  }
+}
 const liveTelemetry = computed(() => view.value.liveTelemetry);
 const menu = computed(() => view.value.menu);
 const pendingReplay = computed(() => view.value.pendingReplay ?? null);

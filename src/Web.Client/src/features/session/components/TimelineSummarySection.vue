@@ -7,9 +7,12 @@
         :turn="turn"
         :hide-final="handoffActive && turn.key === lastTurnKey"
         :initial-markdown="handoffActive && turn.key === lastTurnKey ? handoffFinalText : finalSeedForTurn(turn)"
+        :terminal-error="terminalErrorForTurn(turn)"
         @expand-change="onExpandChange"
         @user-menu="(ev, id) => emit('user-menu', ev, id)"
         @assistant-menu="(ev, id) => emit('assistant-menu', ev, id)"
+        @retry="(id) => emit('retry-terminal', id)"
+        @copy-error="(payload) => emit('copy-terminal-error', payload)"
       />
     </template>
     <PendingBubble
@@ -42,12 +45,16 @@ const props = defineProps<{
   handoffActive?: boolean;
   /** 交接期 Live 正文文本，喂给稳态盒作首帧 markdown 种子。 */
   handoffFinalText?: string;
+  /** 瞬态错误：内存态末轮 lastError/lastErrorInfo，摘要区按 requestId 配对透传给末轮。 */
+  transientError?: { code: string; message: string; httpStatus?: number | null; requestId: string } | null;
 }>();
 
 const emit = defineEmits<{
   (e: 'user-menu', ev: MouseEvent, turnId: string): void;
   (e: 'assistant-menu', ev: MouseEvent, turnId: string): void;
   (e: 'retry-pending'): void;
+  (e: 'retry-terminal', turnId: string): void;
+  (e: 'copy-terminal-error', payload: { code: string; message: string; httpStatus: number | null; requestId: string }): void;
 }>();
 
 const nav = useTimelineNav();
@@ -69,6 +76,26 @@ function finalSeedForTurn(turn: FlatTimelineTurn): string {
 // 交接窗里刚完成轮必是摘要最后一条（pendingUser 已在 finishTurn 清理），
 // 只对这一条隐藏正文；历史轮正文照常显示。
 const lastTurnKey = computed(() => flatTurns.value[flatTurns.value.length - 1]?.key ?? '');
+/** 末轮按 lastRequestId 配对透传瞬态错误；非末轮/配对失败传 null，避免污染历史轮。 */
+function terminalErrorForTurn(turn: FlatTimelineTurn): {
+  code: string;
+  message: string;
+  httpStatus?: number | null;
+  requestId: string;
+} | null {
+  try {
+    const err = props.transientError;
+    if (!err) return null;
+    if (turn.key !== lastTurnKey.value) return null;
+    const want = String(turn.lastRequestId || '').trim();
+    const got = String(err.requestId || '').trim();
+    if (!want || !got || want !== got) return null;
+    if (String(turn.status || '').toLowerCase() !== 'error') return null;
+    return err;
+  } catch {
+    return null;
+  }
+}
 const pendingKey = computed(() => String(props.pending?.requestId || props.pending?.key || 'pending'));
 const registered = ref<string[]>([]);
 

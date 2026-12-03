@@ -88,6 +88,69 @@ describe('零块终态轮展示', () => {
     expect(wrapper.find('[data-testid="timeline-terminal-empty-uturn-user-first"]').text()).toContain('本轮失败，未生成回复');
   });
 
+  it('零块 error 轮持久化码文优先 + 分级入口 + 操作按钮', async () => {
+    setActivePinia(createPinia());
+    const wrapper = mount(TimelineProcessBox, {
+      props: {
+        turn: makeTurn({
+          status: 'error',
+          errorCode: 'HTTP_404',
+          errorMessage: '模型名写错',
+          httpStatus: 404,
+        }),
+      },
+      global: { plugins: [createPinia()] },
+    });
+    await flush();
+    const row = wrapper.find('[data-testid="timeline-terminal-empty-uturn-user-first"]');
+    expect(row.text()).toContain('模型名写错');
+    expect(row.text()).toContain('HTTP_404');
+    expect(row.text()).toContain('HTTP 404');
+    expect(row.text()).toContain('查模型名');
+    expect(row.find('[data-testid="turn-retry-btn-uturn-user-first"]').exists()).toBe(true);
+    expect(row.find('[data-testid="turn-copy-error-uturn-user-first"]').exists()).toBe(true);
+    await row.find('[data-testid="turn-retry-btn-uturn-user-first"]').trigger('click');
+    expect(wrapper.emitted('retry')).toEqual([['uturn-user-first']]);
+    await row.find('[data-testid="turn-copy-error-uturn-user-first"]').trigger('click');
+    const copied = wrapper.emitted('copy-error')?.[0]?.[0] as {
+      code: string;
+      message: string;
+      httpStatus: number | null;
+      requestId: string;
+    };
+    expect(copied.code).toBe('HTTP_404');
+    expect(copied.message).toBe('模型名写错');
+    expect(copied.httpStatus).toBe(404);
+    expect(copied.requestId).toBe('request-cancel');
+  });
+
+  it('零块 error 轮瞬态错误按 requestId 配对透传', async () => {
+    setActivePinia(createPinia());
+    const wrapper = mount(TimelineProcessBox, {
+      props: {
+        turn: makeTurn({ status: 'error' }),
+        terminalError: { code: 'model_not_found', message: '上游 200 回 response.failed', httpStatus: null, requestId: 'request-cancel' },
+      },
+      global: { plugins: [createPinia()] },
+    });
+    await flush();
+    expect(wrapper.find('[data-testid="timeline-terminal-empty-uturn-user-first"]').text()).toContain('model_not_found');
+  });
+
+  it('零块 error 轮瞬态错误 requestId 失配不污染', async () => {
+    setActivePinia(createPinia());
+    const wrapper = mount(TimelineProcessBox, {
+      props: {
+        turn: makeTurn({ status: 'error' }),
+        terminalError: { code: 'other', message: '他轮错误', httpStatus: null, requestId: 'other-req' },
+      },
+      global: { plugins: [createPinia()] },
+    });
+    await flush();
+    expect(wrapper.find('[data-testid="timeline-terminal-empty-uturn-user-first"]').text()).toContain('本轮失败，未生成回复');
+    expect(wrapper.find('[data-testid="timeline-terminal-empty-uturn-user-first"]').text()).not.toContain('他轮错误');
+  });
+
   it('有过程块的取消轮保留过程盒', async () => {
     setActivePinia(createPinia());
     const wrapper = mount(TimelineProcessBox, {
