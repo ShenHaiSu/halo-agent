@@ -247,6 +247,9 @@ public sealed partial class ProviderConfigService
         clone.ApiKeyMasked = null;
         clone.HasApiKey = null;
 
+        clone.ApiKeySlots = NormalizeSlotsForStorage(clone, existing);
+        clone.ActiveKeyId = ResolveActiveKeyIdForStorage(clone);
+
         if (clone.CustomProxy != null)
         {
             clone.CustomProxy.Scheme = EffectiveProxyDescriptor.NormalizeScheme(
@@ -277,6 +280,124 @@ public sealed partial class ProviderConfigService
             .Select(m => NormalizeModelForStorage(m))
             .ToList();
         return clone;
+    }
+
+    /// <summary>
+    /// 密钥槽落盘归一：新建槽明文加密、旧槽缺明文时继承密文、已存在槽别名沿用旧值（不可重命名）。
+    /// 遗留单字段逻辑原样保留，槽写入成功后不清空遗留，保证旧版回滚不断 key。
+    /// </summary>
+    private static List<ProviderApiKeySlot> NormalizeSlotsForStorage(
+        ProviderConfig clone,
+        ProviderConfig? existing
+    )
+    {
+        var incoming = clone.ApiKeySlots ?? new List<ProviderApiKeySlot>();
+        var previousById = (existing?.ApiKeySlots ?? new List<ProviderApiKeySlot>())
+            .Where(s => s != null && !string.IsNullOrWhiteSpace(s.Id))
+            .GroupBy(s => s.Id.Trim(), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+        var seenAlias = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var normalized = new List<ProviderApiKeySlot>();
+        foreach (var raw in incoming)
+        {
+            if (raw == null)
+            {
+                continue;
+            }
+
+            string id = string.IsNullOrWhiteSpace(raw.Id)
+                ? Guid.NewGuid().ToString("N")
+                : raw.Id.Trim();
+            previousById.TryGetValue(id, out var previous);
+            string alias =
+                previous != null
+                    ? previous.Alias ?? string.Empty
+                    : (raw.Alias ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(alias))
+            {
+                throw new ProviderConfigValidationException("apiKeySlots", "密钥别名不能为空");
+            }
+
+            if (alias.Length > 32)
+            {
+                throw new ProviderConfigValidationException("apiKeySlots", "密钥别名最多 32 个字符");
+            }
+
+            if (!seenAlias.Add(alias))
+            {
+                throw new ProviderConfigValidationException("apiKeySlots", $"密钥别名重复：{alias}");
+            }
+
+            string encrypted = raw.KeyEncrypted ?? string.Empty;
+            if (
+                !string.IsNullOrWhiteSpace(raw.Key)
+                && !raw.Key.Contains("****", StringComparison.Ordinal)
+            )
+            {
+                encrypted = SecretProtector.Protect(raw.Key.Trim());
+            }
+            else if (!string.IsNullOrWhiteSpace(encrypted))
+            {
+                if (!SecretProtector.IsProtectedCipherText(encrypted))
+                {
+                    encrypted = SecretProtector.Protect(encrypted.Trim());
+                }
+            }
+            else if (
+                previous != null
+                && !string.IsNullOrWhiteSpace(previous.KeyEncrypted)
+                && raw.Key == null
+            )
+            {
+                encrypted = previous.KeyEncrypted;
+            }
+
+            DateTime createdAt = raw.CreatedAtUtc == default ? DateTime.UtcNow : raw.CreatedAtUtc;
+            normalized.Add(
+                new ProviderApiKeySlot
+                {
+                    Id = id,
+                    Alias = alias,
+                    KeyEncrypted = encrypted,
+                    Key = null,
+                    KeyMasked = null,
+                    HasKey = null,
+                    CreatedAtUtc = createdAt
+                }
+            );
+        }
+
+        return normalized;
+    }
+
+    /// <summary>
+    /// 激活指针归一：非法或缺失时回退首槽，无槽返回空。
+    /// </summary>
+    private static string? ResolveActiveKeyIdForStorage(ProviderConfig clone)
+    {
+        var slots = clone.ApiKeySlots ?? new List<ProviderApiKeySlot>();
+        if (slots.Count == 0)
+        {
+            return null;
+        }
+
+        if (
+            !string.IsNullOrWhiteSpace(clone.ActiveKeyId)
+            && slots.Any(s =>
+                s != null
+                && string.Equals(
+                    s.Id,
+                    clone.ActiveKeyId!.Trim(),
+                    StringComparison.OrdinalIgnoreCase
+                )
+            )
+        )
+        {
+            return clone.ActiveKeyId!.Trim();
+        }
+
+        return slots[0].Id;
     }
 
     /// <summary>need09-03：模型 vision 能力位校验（maxImages 0..16 else PROVIDER_VALIDATION；detail 缺失/非法回退 high；老 json 缺字段即默认值）。</summary>
@@ -370,6 +491,44 @@ public sealed partial class ProviderConfigService
         copy.ApiKeyEncrypted = string.Empty;
         copy.ApiKeyMasked = SecretProtector.MaskSecret(decryptedKey);
         copy.HasApiKey = !string.IsNullOrEmpty(decryptedKey);
+
+        copy.ApiKeySlots = (copy.ApiKeySlots ?? new List<ProviderApiKeySlot>())
+            .Where(s => s != null)
+            .Select(s =>
+            {
+                string plain = string.Empty;
+                if (
+                    !string.IsNullOrWhiteSpace(s.Key)
+                    && !s.Key.Contains("****", StringComparison.Ordinal)
+                )
+                {
+                    plain = s.Key.Trim();
+                }
+                else if (!string.IsNullOrWhiteSpace(s.KeyEncrypted))
+                {
+                    plain = SecretProtector.Unprotect(s.KeyEncrypted);
+                }
+
+                return new ProviderApiKeySlot
+                {
+                    Id = s.Id,
+                    Alias = s.Alias ?? string.Empty,
+                    KeyEncrypted = string.Empty,
+                    Key = null,
+                    KeyMasked = SecretProtector.MaskSecret(plain),
+                    HasKey = !string.IsNullOrEmpty(plain),
+                    CreatedAtUtc = s.CreatedAtUtc
+                };
+            })
+            .ToList();
+        if (copy.ApiKeySlots.Count > 0)
+        {
+            copy.ActiveKeyId = ResolveActiveKeyIdForStorage(copy);
+        }
+        else
+        {
+            copy.ActiveKeyId = null;
+        }
 
         if (copy.CustomProxy != null)
         {

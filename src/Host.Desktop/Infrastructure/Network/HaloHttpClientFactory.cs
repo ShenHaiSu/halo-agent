@@ -162,10 +162,7 @@ public sealed class HaloHttpClientFactory : IDisposable
             // 若传入了 Provider，自动附带 Authorization 与自定义请求头，以便同时验证自定义 Header 与上游网关
             if (provider != null)
             {
-                string apiKey =
-                    !string.IsNullOrWhiteSpace(provider.ApiKey) && !provider.ApiKey.Contains("****")
-                        ? provider.ApiKey
-                        : SecretProtector.Unprotect(provider.ApiKeyEncrypted);
+                string apiKey = provider.ResolveActivePlaintext();
 
                 if (!string.IsNullOrWhiteSpace(apiKey))
                 {

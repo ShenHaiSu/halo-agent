@@ -280,7 +280,7 @@ public sealed partial class LlmGatewayClient : ILlmGatewayClient
         httpRequest.Headers.Remove("api-key");
         httpRequest.Headers.Remove("x-api-key");
         httpRequest.Headers.Authorization = null;
-        string rawApiKey = request.Provider.GetEffectiveApiKey();
+        string rawApiKey = request.Provider.ResolveActivePlaintext();
         if (!string.IsNullOrWhiteSpace(rawApiKey))
         {
             httpRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", rawApiKey);

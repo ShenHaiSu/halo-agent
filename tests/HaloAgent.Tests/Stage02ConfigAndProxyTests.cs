@@ -432,6 +432,203 @@ public sealed class Stage02ConfigAndProxyTests : IDisposable
     }
 
     [Fact]
+    public void ProviderSlots_SaveAndResolve_ShouldEncryptMaskAndFollowActivation()
+    {
+        string dataRoot = Path.Combine(_tempRoot, "SlotData");
+        string bootstrapFile = Path.Combine(_bootstrapRoot, "bootstrap-slot.json");
+        var storage = StoragePathManager.Initialize(bootstrapFile, dataRoot, dataRoot);
+        var configService = new ProviderConfigService(storage, new HaloHttpClientFactory());
+
+        var slotA = new ProviderApiKeySlot
+        {
+            Id = "slot-a",
+            Alias = "first",
+            Key = "sk-first-secret-key-001",
+            CreatedAtUtc = DateTime.UtcNow
+        };
+        var slotB = new ProviderApiKeySlot
+        {
+            Id = "slot-b",
+            Alias = "second",
+            Key = "sk-second-secret-key-002",
+            CreatedAtUtc = DateTime.UtcNow
+        };
+        var provider = new ProviderConfig
+        {
+            Id = "provider-slot-demo",
+            Name = "Slot Demo",
+            BaseUrl = "https://api.openai.com/v1",
+            ApiKeySlots = new List<ProviderApiKeySlot> { slotA, slotB },
+            ActiveKeyId = "slot-b"
+        };
+
+        var saved = configService.UpsertProvider(provider);
+        var clientView = saved.Providers.First(p => p.Id == "provider-slot-demo");
+        Assert.Equal(2, clientView.ApiKeySlots.Count);
+        Assert.Equal("slot-b", clientView.ActiveKeyId);
+        Assert.All(
+            clientView.ApiKeySlots,
+            s =>
+            {
+                Assert.Null(s.Key);
+                Assert.Empty(s.KeyEncrypted);
+                Assert.True(s.HasKey);
+                Assert.Contains("****", s.KeyMasked);
+            }
+        );
+
+        var internalProvider = configService.GetProviderById("provider-slot-demo");
+        Assert.NotNull(internalProvider);
+        Assert.Equal("sk-second-secret-key-002", internalProvider!.ResolveActivePlaintext());
+        Assert.Equal(
+            "sk-second-secret-key-002",
+            configService.GetDecryptedApiKey(internalProvider)
+        );
+
+        string rawDiskJson = File.ReadAllText(
+            Path.Combine(storage.ConfigDirectory, "providers.json"),
+            Encoding.UTF8
+        );
+        Assert.DoesNotContain("sk-first-secret-key-001", rawDiskJson);
+        Assert.DoesNotContain("sk-second-secret-key-002", rawDiskJson);
+
+        var switchActive = internalProvider.Clone();
+        switchActive.ActiveKeyId = "slot-a";
+        configService.UpsertProvider(switchActive);
+        var switched = configService.GetProviderById("provider-slot-demo");
+        Assert.Equal("sk-first-secret-key-001", switched!.ResolveActivePlaintext());
+    }
+
+    [Fact]
+    public void ProviderSlots_AliasValidationAndRenameGuard_ShouldRejectAndKeepOldAlias()
+    {
+        string dataRoot = Path.Combine(_tempRoot, "SlotAliasData");
+        string bootstrapFile = Path.Combine(_bootstrapRoot, "bootstrap-slot-alias.json");
+        var storage = StoragePathManager.Initialize(bootstrapFile, dataRoot, dataRoot);
+        var configService = new ProviderConfigService(storage, new HaloHttpClientFactory());
+
+        var dup = new ProviderConfig
+        {
+            Id = "provider-slot-dup",
+            Name = "Dup Demo",
+            BaseUrl = "https://api.openai.com/v1",
+            ApiKeySlots = new List<ProviderApiKeySlot>
+            {
+                new()
+                {
+                    Id = "d1",
+                    Alias = "Main",
+                    Key = "sk-dup-first-key-001"
+                },
+                new()
+                {
+                    Id = "d2",
+                    Alias = "main",
+                    Key = "sk-dup-second-key-002"
+                }
+            },
+            ActiveKeyId = "d1"
+        };
+        var dupEx = Assert.Throws<ProviderConfigValidationException>(
+            () => configService.UpsertProvider(dup)
+        );
+        Assert.Equal("PROVIDER_VALIDATION", dupEx.Code);
+        Assert.Equal("apiKeySlots", dupEx.Field);
+
+        var emptyAlias = new ProviderConfig
+        {
+            Id = "provider-slot-empty",
+            Name = "Empty Demo",
+            BaseUrl = "https://api.openai.com/v1",
+            ApiKeySlots = new List<ProviderApiKeySlot>
+            {
+                new()
+                {
+                    Id = "e1",
+                    Alias = "   ",
+                    Key = "sk-empty-alias-key-001"
+                }
+            }
+        };
+        var emptyEx = Assert.Throws<ProviderConfigValidationException>(
+            () => configService.UpsertProvider(emptyAlias)
+        );
+        Assert.Equal("apiKeySlots", emptyEx.Field);
+
+        var created = new ProviderConfig
+        {
+            Id = "provider-slot-rename",
+            Name = "Rename Demo",
+            BaseUrl = "https://api.openai.com/v1",
+            ApiKeySlots = new List<ProviderApiKeySlot>
+            {
+                new()
+                {
+                    Id = "r1",
+                    Alias = "primary",
+                    Key = "sk-rename-key-001"
+                }
+            },
+            ActiveKeyId = "r1"
+        };
+        configService.UpsertProvider(created);
+        var renameAttempt = configService.GetProviderById("provider-slot-rename")!.Clone();
+        renameAttempt.ApiKeySlots[0].Alias = "tampered";
+        renameAttempt.ApiKeySlots[0].Key = null;
+        renameAttempt.ApiKeySlots[0].KeyEncrypted = string.Empty;
+        configService.UpsertProvider(renameAttempt);
+        var afterRename = configService.GetProviderById("provider-slot-rename");
+        Assert.Equal("primary", afterRename!.ApiKeySlots[0].Alias);
+        Assert.Equal("sk-rename-key-001", afterRename.ResolveActivePlaintext());
+
+        var badActive = afterRename.Clone();
+        badActive.ActiveKeyId = "missing-slot";
+        var corrected = configService.UpsertProvider(badActive);
+        var correctedView = corrected.Providers.First(p => p.Id == "provider-slot-rename");
+        Assert.Equal("r1", correctedView.ActiveKeyId);
+    }
+
+    [Fact]
+    public void ProviderSlots_LegacyFallbackAndNullKeyInherit_ShouldKeepWorking()
+    {
+        string dataRoot = Path.Combine(_tempRoot, "SlotLegacyData");
+        string bootstrapFile = Path.Combine(_bootstrapRoot, "bootstrap-slot-legacy.json");
+        var storage = StoragePathManager.Initialize(bootstrapFile, dataRoot, dataRoot);
+        var configService = new ProviderConfigService(storage, new HaloHttpClientFactory());
+
+        var legacy = new ProviderConfig
+        {
+            Id = "provider-slot-legacy",
+            Name = "Legacy Demo",
+            BaseUrl = "https://api.openai.com/v1",
+            ApiKey = "sk-legacy-secret-key-001"
+        };
+        configService.UpsertProvider(legacy);
+        var stored = configService.GetProviderById("provider-slot-legacy");
+        Assert.NotNull(stored);
+        Assert.Empty(stored!.ApiKeySlots);
+        Assert.Equal("sk-legacy-secret-key-001", stored.ResolveActivePlaintext());
+
+        var inheritAttempt = stored.Clone();
+        inheritAttempt.ApiKeySlots = new List<ProviderApiKeySlot>
+        {
+            new()
+            {
+                Id = "keep-1",
+                Alias = "keep",
+                KeyEncrypted = stored.ApiKeyEncrypted,
+                Key = null
+            }
+        };
+        inheritAttempt.ApiKey = null;
+        inheritAttempt.ApiKeyEncrypted = string.Empty;
+        configService.UpsertProvider(inheritAttempt);
+        var afterInherit = configService.GetProviderById("provider-slot-legacy");
+        Assert.Equal("sk-legacy-secret-key-001", afterInherit!.ResolveActivePlaintext());
+        Assert.Equal("sk-legacy-secret-key-001", configService.GetDecryptedApiKey(afterInherit));
+    }
+
+    [Fact]
     public async Task HostBridgeFacade_Stage02IpcMethods_ShouldReturnCamelCaseBridgeResponses()
     {
         string dataRoot = Path.Combine(_tempRoot, "BridgeData");

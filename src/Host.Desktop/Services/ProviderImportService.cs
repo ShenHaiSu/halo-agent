@@ -230,6 +230,22 @@ public sealed class ProviderImportService
         {
             // 用户未填 key 时沿用本地已加密密文，避免把已有密钥清空。
             target.ApiKeyEncrypted = localProvider.ApiKeyEncrypted;
+            target.ApiKeySlots = localProvider.ApiKeySlots.Select(s => s.Clone()).ToList();
+            target.ActiveKeyId = localProvider.ActiveKeyId;
+        }
+        else if (!string.IsNullOrWhiteSpace(target.ApiKey))
+        {
+            // 首版语义：导入单 key 落首槽并激活；二期再扩展多 key 迁移。
+            var importedSlot = new ProviderApiKeySlot
+            {
+                Id = Guid.NewGuid().ToString("N"),
+                Alias = "default",
+                Key = target.ApiKey.Trim(),
+                CreatedAtUtc = DateTime.UtcNow
+            };
+            target.ApiKeySlots = new List<ProviderApiKeySlot> { importedSlot };
+            target.ActiveKeyId = importedSlot.Id;
+            target.ApiKey = null;
         }
 
         return target;

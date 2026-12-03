@@ -120,16 +120,48 @@ public sealed partial class HostBridgeFacade
                     providerJson,
                     HaloJsonOptions.IndentedCamelCase
                 );
-                if (
-                    provider != null
-                    && string.IsNullOrWhiteSpace(provider.ApiKeyEncrypted)
-                    && !string.IsNullOrWhiteSpace(provider.Id)
-                )
+                if (provider != null && !string.IsNullOrWhiteSpace(provider.Id))
                 {
                     var persisted = _providerConfigService.GetProviderById(provider.Id);
                     if (persisted != null)
                     {
-                        provider.ApiKeyEncrypted = persisted.ApiKeyEncrypted;
+                        if (
+                            (provider.ApiKeySlots == null || provider.ApiKeySlots.Count == 0)
+                            && !string.IsNullOrWhiteSpace(persisted.ApiKeyEncrypted)
+                            && string.IsNullOrWhiteSpace(provider.ApiKeyEncrypted)
+                        )
+                        {
+                            provider.ApiKeyEncrypted = persisted.ApiKeyEncrypted;
+                        }
+
+                        if (provider.ApiKeySlots != null && persisted.ApiKeySlots != null)
+                        {
+                            var persistedById = persisted
+                                .ApiKeySlots.Where(s =>
+                                    s != null && !string.IsNullOrWhiteSpace(s.Id)
+                                )
+                                .ToDictionary(
+                                    s => s.Id.Trim(),
+                                    s => s,
+                                    StringComparer.OrdinalIgnoreCase
+                                );
+                            foreach (var slot in provider.ApiKeySlots)
+                            {
+                                if (
+                                    slot != null
+                                    && string.IsNullOrWhiteSpace(slot.KeyEncrypted)
+                                    && slot.Key == null
+                                    && !string.IsNullOrWhiteSpace(slot.Id)
+                                    && persistedById.TryGetValue(
+                                        slot.Id.Trim(),
+                                        out var persistedSlot
+                                    )
+                                )
+                                {
+                                    slot.KeyEncrypted = persistedSlot.KeyEncrypted;
+                                }
+                            }
+                        }
                     }
                 }
             }

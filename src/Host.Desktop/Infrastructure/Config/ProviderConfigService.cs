@@ -363,22 +363,13 @@ public sealed partial class ProviderConfigService
             return string.Empty;
         }
 
-        if (
-            !string.IsNullOrWhiteSpace(provider.ApiKey)
-            && !provider.ApiKey.Contains("****", StringComparison.Ordinal)
-        )
+        string active = provider.ResolveActivePlaintext();
+        if (!string.IsNullOrWhiteSpace(active))
         {
-            return provider.ApiKey.Trim();
-        }
-
-        if (!string.IsNullOrWhiteSpace(provider.ApiKeyEncrypted))
-        {
-            return SecretProtector.Unprotect(provider.ApiKeyEncrypted);
+            return active;
         }
 
         var persisted = GetProviderById(provider.Id);
-        return persisted != null
-            ? SecretProtector.Unprotect(persisted.ApiKeyEncrypted)
-            : string.Empty;
+        return persisted != null ? persisted.ResolveActivePlaintext() : string.Empty;
     }
 }

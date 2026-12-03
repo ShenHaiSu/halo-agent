@@ -237,6 +237,56 @@ public sealed class CustomHeaderEntry
 }
 
 /// <summary>
+/// 服务商下单个密钥槽：别名创建后只读，服务端强制沿用旧别名。
+/// 落盘仅保留 KeyEncrypted；Key/KeyMasked/HasKey 为瞬态展示字段。
+/// </summary>
+public sealed class ProviderApiKeySlot
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+
+    public string Alias { get; set; } = string.Empty;
+
+    /// <summary>
+    /// 经 DPAPI 加密后的 Base64 密文（落盘字段）。
+    /// </summary>
+    public string KeyEncrypted { get; set; } = string.Empty;
+
+    /// <summary>
+    /// 仅新建槽上行瞬态明文，落盘前加密并置空，绝不明文落盘。
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Key { get; set; }
+
+    /// <summary>
+    /// 供前端展示的脱敏掩码，下行只读。
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? KeyMasked { get; set; }
+
+    /// <summary>
+    /// 标识该槽是否已配置有效密钥，供前端只读判断。
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? HasKey { get; set; }
+
+    public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+
+    public ProviderApiKeySlot Clone()
+    {
+        return new ProviderApiKeySlot
+        {
+            Id = Id,
+            Alias = Alias,
+            KeyEncrypted = KeyEncrypted,
+            Key = Key,
+            KeyMasked = KeyMasked,
+            HasKey = HasKey,
+            CreatedAtUtc = CreatedAtUtc
+        };
+    }
+}
+
+/// <summary>
 /// 大模型服务商配置（持久化于 config/providers.json）
 /// </summary>
 public sealed class ProviderConfig
@@ -300,6 +350,16 @@ public sealed class ProviderConfig
     /// </summary>
     public List<ModelConfig> Models { get; set; } = new();
 
+    /// <summary>
+    /// 多密钥槽列表：有槽时按激活指针解析，无槽回退遗留单字段。
+    /// </summary>
+    public List<ProviderApiKeySlot> ApiKeySlots { get; set; } = new();
+
+    /// <summary>
+    /// 当前激活密钥槽 Id；非法或缺失时回退首槽。
+    /// </summary>
+    public string? ActiveKeyId { get; set; }
+
     public ProviderConfig Clone()
     {
         return new ProviderConfig
@@ -312,6 +372,8 @@ public sealed class ProviderConfig
             ApiKey = ApiKey,
             ApiKeyMasked = ApiKeyMasked,
             HasApiKey = HasApiKey,
+            ApiKeySlots = ApiKeySlots.Select(s => s.Clone()).ToList(),
+            ActiveKeyId = ActiveKeyId,
             ProxyMode = ProxyMode,
             CustomProxy = CustomProxy?.Clone(),
             EnableCustomHeaders = EnableCustomHeaders,
@@ -336,6 +398,55 @@ public sealed class ProviderConfig
         }
 
         return string.Empty;
+    }
+
+    /// <summary>
+    /// 激活槽统一解析：有槽读激活槽、无槽回退遗留；损坏槽顺延下一槽。
+    /// </summary>
+    public string ResolveActivePlaintext()
+    {
+        var slots = ApiKeySlots ?? new List<ProviderApiKeySlot>();
+        if (slots.Count > 0)
+        {
+            var ordered = new List<ProviderApiKeySlot>(slots.Count);
+            var active = slots.FirstOrDefault(s =>
+                s != null
+                && !string.IsNullOrWhiteSpace(s.Id)
+                && string.Equals(s.Id, ActiveKeyId, StringComparison.OrdinalIgnoreCase)
+            );
+            if (active != null)
+            {
+                ordered.Add(active);
+            }
+
+            foreach (var s in slots)
+            {
+                if (s != null && !ReferenceEquals(s, active))
+                {
+                    ordered.Add(s);
+                }
+            }
+
+            foreach (var slot in ordered)
+            {
+                string plain = string.Empty;
+                if (!string.IsNullOrWhiteSpace(slot.Key))
+                {
+                    plain = slot.Key.Trim();
+                }
+                else if (!string.IsNullOrWhiteSpace(slot.KeyEncrypted))
+                {
+                    plain = Infrastructure.Storage.SecretProtector.Unprotect(slot.KeyEncrypted);
+                }
+
+                if (!string.IsNullOrWhiteSpace(plain))
+                {
+                    return plain;
+                }
+            }
+        }
+
+        return GetEffectiveApiKey();
     }
 }
 
