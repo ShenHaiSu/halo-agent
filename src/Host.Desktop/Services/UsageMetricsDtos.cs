@@ -25,6 +25,15 @@ public sealed class PendingUsageRow
 
     /// <summary>need12-P2：1=本地估算（无网关实测），0=网关实测。</summary>
     public int Estimated { get; set; }
+
+    // 迁移导入透传：导出文件携带的原始请求时间；为空表示走当前本地时钟回退。
+    public string? RequestDate { get; set; }
+
+    public string? RequestTime { get; set; }
+
+    public string? RequestDatetime { get; set; }
+
+    public string? CreatedUtc { get; set; }
 }
 
 /// <summary>need12：用量过滤器（前后端同构，preset 由后端换算为闭区间）。</summary>

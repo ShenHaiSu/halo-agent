@@ -356,13 +356,16 @@ public sealed partial class HostBridgeFacade
             }
 
             var service = ResolveImportService();
+            int usageSkipped = 0;
             ProvidersConfigDocument saved = await Task.Run(
-                    () => service.ApplyAsync(request),
+                    () => service.ApplyAsync(request, out usageSkipped),
                     CancellationToken.None
                 )
                 .ConfigureAwait(false);
             JsEventDispatcher.Publish("config:providers-changed", saved);
-            return BridgeResponse<ProvidersConfigDocument>.Success(saved, "导入完成");
+            string message =
+                usageSkipped > 0 ? $"导入完成，用量 {usageSkipped} 行因 Provider 未导入被跳过" : "导入完成";
+            return BridgeResponse<ProvidersConfigDocument>.Success(saved, message);
         }
         catch (ImportManifestException ex)
         {

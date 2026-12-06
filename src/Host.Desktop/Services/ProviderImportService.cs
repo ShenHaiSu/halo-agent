@@ -83,8 +83,16 @@ public sealed class ProviderImportService
     public ProvidersConfigDocument ApplyAsync(
         ApplyImportRequest request,
         CancellationToken ct = default
+    ) => ApplyAsync(request, out _, ct);
+
+    /// <summary>同上，额外回传因 Provider 未导入而跳过的用量行数（用于完成提示）。</summary>
+    public ProvidersConfigDocument ApplyAsync(
+        ApplyImportRequest request,
+        out int usageSkipped,
+        CancellationToken ct = default
     )
     {
+        usageSkipped = 0;
         if (request == null || string.IsNullOrWhiteSpace(request.ManifestToken))
         {
             throw new ImportManifestException(CodeTokenExpired, "清单已过期，请重新解密。");
@@ -117,7 +125,10 @@ public sealed class ProviderImportService
         foreach (ProviderExportItem item in document.Providers ?? new List<ProviderExportItem>())
         {
             string baseUrl = (item.BaseUrl ?? string.Empty).Trim();
-            localByBaseUrl.TryGetValue(baseUrl, out ProviderConfig? localProvider);
+            localByBaseUrl.TryGetValue(
+                UsageMetricsService.NormalizeBaseUrlKey(baseUrl),
+                out ProviderConfig? localProvider
+            );
             bool hasRequest = TryFindRequestByBaseUrl(
                 requestByTempId,
                 entry.Manifest,
@@ -139,8 +150,9 @@ public sealed class ProviderImportService
             appliedCount++;
             ProviderConfig target = BuildTargetProvider(item, localProvider, apply!);
             merged.Add(target);
-            // 用量行只带服务商名（导出条目无 Id），按名称建立重映射。
-            usageTargets[item.Name ?? string.Empty] = new UsageMergeTarget(target.Id, target.Name);
+            // 用量行按导出侧 BaseUrl 归一后归属，与 Provider 命中本地同一口径（改名不影响）。
+            usageTargets[UsageMetricsService.NormalizeBaseUrlKey(item.BaseUrl)] =
+                new UsageMergeTarget(target.Id, target.Name);
         }
 
         // 保留本地未被导入的 Provider（按 Id 去重，避免重复添加）。
@@ -167,12 +179,13 @@ public sealed class ProviderImportService
 
         int inserted = _usageMetrics.MergeUsage(
             document.Usage ?? new List<UsageExportRow>(),
-            usageTargets
+            usageTargets,
+            out usageSkipped
         );
 
         _manifestCache.TryRemove(request.ManifestToken, out _);
         HaloLogger.App.Info(
-            $"Provider configuration imported: applied={appliedCount}, usageInserted={inserted}, providers={saved.Providers.Count}"
+            $"Provider configuration imported: applied={appliedCount}, usageInserted={inserted}, usageSkipped={usageSkipped}, providers={saved.Providers.Count}"
         );
         return saved;
     }
@@ -222,7 +235,7 @@ public sealed class ProviderImportService
             CustomHeaders = (item.CustomHeaders ?? new List<CustomHeaderEntry>())
                 .Select(h => h.Clone())
                 .ToList(),
-            Models = FilterModels(item.Models, apply.ImportedModelIds),
+            Models = BuildModels(item.Models, localProvider?.Models, apply.ImportedModelIds),
             ApiKey = string.IsNullOrWhiteSpace(apply.ApiKey) ? null : apply.ApiKey.Trim()
         };
 
@@ -269,8 +282,13 @@ public sealed class ProviderImportService
         return proxy;
     }
 
-    private static List<ModelConfig> FilterModels(
-        List<ModelConfig>? models,
+    /// <summary>
+    /// 组装落盘模型列表：勾选=用导出覆盖；未勾选的 overlap=保留本地原样（沿用本地 Enabled/参数）；
+    /// 未勾选的 new=不引入。避免“取消勾选即删除本地模型”。
+    /// </summary>
+    private static List<ModelConfig> BuildModels(
+        List<ModelConfig>? exportedModels,
+        List<ModelConfig>? localModels,
         List<string>? importedModelIds
     )
     {
@@ -279,17 +297,54 @@ public sealed class ProviderImportService
             .Select(id => id.Trim())
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-        return (models ?? new List<ModelConfig>())
-            .Where(m => m != null && keep.Contains(m.Id ?? string.Empty))
-            .Select(m => m.Clone())
-            .ToList();
+        var result = new List<ModelConfig>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        // 勾选模型：用导出定义覆盖。
+        foreach (ModelConfig model in exportedModels ?? new List<ModelConfig>())
+        {
+            if (
+                model == null
+                || string.IsNullOrWhiteSpace(model.Id)
+                || !keep.Contains(model.Id.Trim())
+            )
+            {
+                continue;
+            }
+
+            string key = model.Id.Trim();
+            if (seen.Add(key))
+            {
+                result.Add(model.Clone());
+            }
+        }
+
+        // 未勾选的本地已有模型：原样保留，不随导入丢失。
+        foreach (ModelConfig local in localModels ?? new List<ModelConfig>())
+        {
+            if (local == null || string.IsNullOrWhiteSpace(local.Id))
+            {
+                continue;
+            }
+
+            string key = local.Id.Trim();
+            if (!keep.Contains(key) && seen.Add(key))
+            {
+                result.Add(local.Clone());
+            }
+        }
+
+        return result;
     }
 
     private static Dictionary<string, ProviderConfig> BuildLocalIndex(ProvidersConfigDocument local)
     {
         return (local.Providers ?? new List<ProviderConfig>())
             .Where(p => p != null && !string.IsNullOrWhiteSpace(p.BaseUrl))
-            .GroupBy(p => p.BaseUrl.Trim(), StringComparer.OrdinalIgnoreCase)
+            .GroupBy(
+                p => UsageMetricsService.NormalizeBaseUrlKey(p.BaseUrl),
+                StringComparer.OrdinalIgnoreCase
+            )
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
     }
 
@@ -310,7 +365,10 @@ public sealed class ProviderImportService
         foreach (ProviderExportItem item in document.Providers ?? new List<ProviderExportItem>())
         {
             string baseUrl = (item.BaseUrl ?? string.Empty).Trim();
-            localByBaseUrl.TryGetValue(baseUrl, out ProviderConfig? localProvider);
+            localByBaseUrl.TryGetValue(
+                UsageMetricsService.NormalizeBaseUrlKey(baseUrl),
+                out ProviderConfig? localProvider
+            );
             var localModelIds =
                 localProvider
                     ?.Models.Where(m => !string.IsNullOrWhiteSpace(m.Id))

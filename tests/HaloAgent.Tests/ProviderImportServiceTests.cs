@@ -162,6 +162,231 @@ public sealed class ProviderImportServiceTests : IDisposable
     }
 
     [Fact]
+    public void ApplyImport_WithUncheckedOverlapModel_ShouldKeepLocalVersion()
+    {
+        // 本地独有模型 local-only 应始终保留；未勾选的 overlap 也保留本地版本。
+        _providerConfig.SaveProvidersConfig(
+            new ProvidersConfigDocument
+            {
+                ActiveProviderId = "local-1",
+                ActiveModelId = "gpt-4o",
+                Providers = new List<ProviderConfig>
+                {
+                    new()
+                    {
+                        Id = "local-1",
+                        Name = "本地服务商",
+                        Enabled = true,
+                        BaseUrl = "https://api.openai.com/v1",
+                        ApiKey = "sk-local-existing-1234",
+                        Models = new List<ModelConfig>
+                        {
+                            new()
+                            {
+                                Id = "gpt-4o",
+                                DisplayName = "本地 GPT-4o",
+                                Enabled = false
+                            },
+                            new()
+                            {
+                                Id = "local-only",
+                                DisplayName = "本地独有",
+                                Enabled = true
+                            }
+                        }
+                    }
+                }
+            }
+        );
+        string path = WriteExportFile(BuildExportDocument());
+
+        ImportManifest manifest = _import.DecodeAsync(path, "pwd").GetAwaiter().GetResult();
+        var request = new ApplyImportRequest
+        {
+            ManifestToken = manifest.ManifestToken,
+            Providers = manifest
+                .Providers.Select(p => new ApplyProviderRequest
+                {
+                    TempId = p.TempId,
+                    ApiKey = "sk-new-key-keep-0009",
+                    // 只勾选 new 的 o3-mini，未勾选 overlap 的 gpt-4o。
+                    ImportedModelIds = new List<string> { "o3-mini" }
+                })
+                .ToList()
+        };
+
+        ProvidersConfigDocument saved = _import.ApplyAsync(request);
+
+        var provider = Assert.Single(saved.Providers);
+        Assert.Equal(3, provider.Models.Count);
+        // 未勾选的 overlap 保留本地版本（沿用本地 DisplayName，而非导出定义）。
+        var gpt = provider.Models.Single(m => m.Id == "gpt-4o");
+        Assert.Equal("本地 GPT-4o", gpt.DisplayName);
+        // 本地独有模型保留。
+        Assert.Contains(provider.Models, m => m.Id == "local-only");
+        // 勾选的 new 用导出覆盖。
+        Assert.Contains(provider.Models, m => m.Id == "o3-mini");
+    }
+
+    [Fact]
+    public void ApplyImport_ShouldPreserveUsageRequestDatesAcrossDays()
+    {
+        SeedLocalProvider(localId: "local-1", baseUrl: "https://api.openai.com/v1");
+        var document = BuildExportDocument();
+        document.Usage = new List<UsageExportRow>
+        {
+            BuildUsageRow("req-day-1", "2026-01-01", "2026-01-01 08:00:00"),
+            BuildUsageRow("req-day-2", "2026-01-02", "2026-01-02 09:30:00"),
+            BuildUsageRow("req-day-3", "2026-01-03", "2026-01-03 21:15:00")
+        };
+        string path = WriteExportFile(document);
+
+        ImportManifest manifest = _import.DecodeAsync(path, "pwd").GetAwaiter().GetResult();
+        _import.ApplyAsync(
+            new ApplyImportRequest
+            {
+                ManifestToken = manifest.ManifestToken,
+                Providers = manifest
+                    .Providers.Select(p => new ApplyProviderRequest
+                    {
+                        TempId = p.TempId,
+                        ApiKey = "sk-new-key-0005",
+                        ImportedModelIds = p.Models.Select(m => m.Id).ToList()
+                    })
+                    .ToList()
+            }
+        );
+
+        var rows = _usage.ExportAllUsageRows();
+        Assert.Equal(3, rows.Count);
+        Assert.Contains(rows, r => r.RequestDate == "2026-01-01");
+        Assert.Contains(rows, r => r.RequestDate == "2026-01-02");
+        Assert.Contains(rows, r => r.RequestDate == "2026-01-03");
+
+        var trend = _usage.GetTrend(
+            new UsageFilter
+            {
+                Preset = "custom",
+                StartDate = "2026-01-01",
+                EndDate = "2026-01-03"
+            },
+            "total"
+        );
+        Assert.Equal(3, trend.Dates.Count);
+        Assert.Equal(3, trend.Totals.Count(t => t > 0));
+    }
+
+    [Fact]
+    public void ApplyImport_WithInvalidUsageDate_ShouldFallbackToNow()
+    {
+        SeedLocalProvider(localId: "local-1", baseUrl: "https://api.openai.com/v1");
+        var document = BuildExportDocument();
+        document.Usage = new List<UsageExportRow>
+        {
+            BuildUsageRow("req-bad-date", "not-a-date", "garbage")
+        };
+        string path = WriteExportFile(document);
+
+        ImportManifest manifest = _import.DecodeAsync(path, "pwd").GetAwaiter().GetResult();
+        _import.ApplyAsync(
+            new ApplyImportRequest
+            {
+                ManifestToken = manifest.ManifestToken,
+                Providers = manifest
+                    .Providers.Select(p => new ApplyProviderRequest
+                    {
+                        TempId = p.TempId,
+                        ApiKey = "sk-new-key-0006",
+                        ImportedModelIds = p.Models.Select(m => m.Id).ToList()
+                    })
+                    .ToList()
+            }
+        );
+
+        var row = Assert.Single(_usage.ExportAllUsageRows());
+        Assert.Equal(DateTime.Now.ToString("yyyy-MM-dd"), row.RequestDate);
+    }
+
+    [Fact]
+    public void ApplyImport_WithUnimportedProviderUsage_ShouldReportSkipped()
+    {
+        // 导出含两个 Provider，仅导入其一：另一 Provider 的用量行应被跳过并可回传计数。
+        SeedLocalProvider(localId: "local-1", baseUrl: "https://api.openai.com/v1");
+        var document = BuildExportDocument();
+        document.Providers.Add(
+            new ProviderExportItem
+            {
+                Name = "未导入服务商",
+                Enabled = true,
+                BaseUrl = "https://skip.example.com/v1",
+                ProviderId = "export-p2",
+                Models = new List<ModelConfig>
+                {
+                    new() { Id = "skip-model", DisplayName = "skip" }
+                }
+            }
+        );
+        document.Usage = new List<UsageExportRow>
+        {
+            BuildUsageRow("req-keep", "2026-02-01", "2026-02-01 10:00:00"),
+            new()
+            {
+                ProviderId = "export-p2",
+                ProviderName = "未导入服务商",
+                ProviderBaseUrl = "https://skip.example.com/v1",
+                ModelId = "skip-model",
+                RequestId = "req-skip",
+                RequestDate = "2026-02-02",
+                RequestDatetime = "2026-02-02 11:00:00",
+                InputTokens = 5,
+                OutputTokens = 5
+            }
+        };
+        string path = WriteExportFile(document);
+
+        ImportManifest manifest = _import.DecodeAsync(path, "pwd").GetAwaiter().GetResult();
+        var keepProvider = manifest.Providers.First(p => p.BaseUrl == "https://api.openai.com/v1");
+        ProvidersConfigDocument saved = _import.ApplyAsync(
+            new ApplyImportRequest
+            {
+                ManifestToken = manifest.ManifestToken,
+                Providers = new List<ApplyProviderRequest>
+                {
+                    new()
+                    {
+                        TempId = keepProvider.TempId,
+                        ApiKey = "sk-new-key-0007",
+                        ImportedModelIds = keepProvider.Models.Select(m => m.Id).ToList()
+                    }
+                }
+            },
+            out int skipped
+        );
+
+        Assert.Equal(1, skipped);
+        var rows = _usage.ExportAllUsageRows();
+        Assert.Single(rows);
+        Assert.Equal("req-keep", rows[0].RequestId);
+        Assert.Single(saved.Providers);
+    }
+
+    private static UsageExportRow BuildUsageRow(string requestId, string date, string datetime) =>
+        new()
+        {
+            ProviderId = "export-p1",
+            ProviderName = "导入后别名",
+            ProviderBaseUrl = "https://api.openai.com/v1",
+            ModelId = "gpt-4o",
+            RequestId = requestId,
+            RequestDate = date,
+            RequestTime = datetime.Length >= 19 ? datetime.Substring(11) : string.Empty,
+            RequestDatetime = datetime,
+            CreatedUtc = DateTime.UtcNow.ToString("o"),
+            InputTokens = 100,
+            OutputTokens = 20
+        };
+
+    [Fact]
     public void ApplyImport_ShouldMergeUsageOnceWithoutDuplication()
     {
         SeedLocalProvider(localId: "local-1", baseUrl: "https://api.openai.com/v1");

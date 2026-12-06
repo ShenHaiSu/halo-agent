@@ -76,6 +76,14 @@ public sealed class ProviderExportService
     public ProviderExportDocument BuildDocument()
     {
         ProvidersConfigDocument source = _providerConfigService.GetProvidersConfigInternal();
+        var baseUrlById = (source.Providers ?? new List<ProviderConfig>())
+            .Where(p => p != null && !string.IsNullOrWhiteSpace(p.Id))
+            .GroupBy(p => p.Id, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(
+                g => g.Key,
+                g => (g.First().BaseUrl ?? string.Empty),
+                StringComparer.OrdinalIgnoreCase
+            );
         var document = new ProviderExportDocument
         {
             SchemaVersion = 1,
@@ -85,7 +93,20 @@ public sealed class ProviderExportService
                 .Where(p => p != null)
                 .Select(BuildExportItem)
                 .ToList(),
-            Usage = _usageMetrics.ExportAllUsageRows()
+            Usage = _usageMetrics
+                .ExportAllUsageRows()
+                .Select(row =>
+                {
+                    // 用量行只带 ProviderId，回填源端 BaseUrl 供导入按地址重新归属（改名/换机不丢）。
+                    row.ProviderBaseUrl = baseUrlById.TryGetValue(
+                        row.ProviderId ?? string.Empty,
+                        out string? url
+                    )
+                        ? url
+                        : string.Empty;
+                    return row;
+                })
+                .ToList()
         };
         return document;
     }
@@ -97,6 +118,7 @@ public sealed class ProviderExportService
             Name = provider.Name ?? string.Empty,
             Enabled = provider.Enabled,
             BaseUrl = provider.BaseUrl ?? string.Empty,
+            ProviderId = provider.Id ?? string.Empty,
             ProxyMode = provider.ProxyMode,
             CustomProxy = StripProxySecret(provider.CustomProxy),
             EnableCustomHeaders = provider.EnableCustomHeaders,

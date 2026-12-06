@@ -31,6 +31,9 @@ public sealed class ProviderExportItem
     /// <summary>去重键：导入按此地址命中本地服务商并覆写。</summary>
     public string BaseUrl { get; set; } = string.Empty;
 
+    /// <summary>源端 Provider Id：仅用于把用量行归属到本导出条目，导入时不落盘。</summary>
+    public string ProviderId { get; set; } = string.Empty;
+
     public ProviderProxyMode ProxyMode { get; set; }
 
     public ManualProxyConfig? CustomProxy { get; set; }
@@ -51,6 +54,9 @@ public sealed class UsageExportRow
     public string ProviderId { get; set; } = string.Empty;
 
     public string ProviderName { get; set; } = string.Empty;
+
+    /// <summary>源端服务商 BaseUrl：导入按归一 BaseUrl 重新归属，改名/换机不影响。</summary>
+    public string ProviderBaseUrl { get; set; } = string.Empty;
 
     public string ModelId { get; set; } = string.Empty;
 
