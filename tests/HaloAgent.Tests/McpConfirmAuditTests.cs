@@ -6,8 +6,10 @@ using Xunit;
 namespace HaloAgent.Tests;
 
 /// <summary>
-/// 调用前确认门：requireConfirm / 工具语义命中时在 CallToolAsync 之前阻塞；
+/// 调用前确认门（新语义）：RequireConfirm 为总开关，关闭则全不弹；
+/// 开启后仅风险关键词（破坏性动词）命中才在 CallToolAsync 之前阻塞；
 /// 确认通过才执行；拒绝/超时/无法挂起都转结构化失败码，绝不误执行。
+/// 开关显式关闭（MCP_CONFIRM_V2=0/false/off/no）时回退历史宽口径，仅作紧急退路。
 /// </summary>
 [Collection("HostBridgeEventQueue")]
 public sealed class McpConfirmGateTests
@@ -33,9 +35,9 @@ public sealed class McpConfirmGateTests
         );
 
     [Fact]
-    public async Task NoSession_FailsOpen_AndInvokes()
+    public async Task NonDangerTool_NoGate_InvokesDirectly()
     {
-        // 缺少会话上下文：确认门无法挂起，按 fail-open 放行（不破坏子代理/无会话主链路），但仍写审计。
+        // 非风险关键词工具：确认门根本不进入（RequireConfirm 总开关仅对破坏性动词生效），直接执行。
         var invoker = new StubProtocolInvoker
         {
             Handler = (n, a, ct) => new CallToolResult { Text = "ok" },
@@ -71,7 +73,7 @@ public sealed class McpConfirmGateTests
         {
             Handler = (n, a, ct) => new CallToolResult { Text = "done" },
         };
-        var tool = Build(invoker, requireConfirm: true);
+        var tool = Build(invoker, requireConfirm: true, remoteName: "delete_file");
         var fixture = new McpTestFixture();
         try
         {
@@ -99,7 +101,7 @@ public sealed class McpConfirmGateTests
             Assert.True(File.Exists(auditPath));
             string audit = File.ReadAllText(auditPath);
             Assert.Contains("\"success\":true", audit);
-            Assert.Contains("read_file", audit);
+            Assert.Contains("delete_file", audit);
             // 审计绝不含参数明文。
             Assert.DoesNotContain("a.txt", audit);
         }
@@ -114,7 +116,7 @@ public sealed class McpConfirmGateTests
     {
         ConfirmGate.ClearAll();
         var invoker = new StubProtocolInvoker();
-        var tool = Build(invoker, requireConfirm: true);
+        var tool = Build(invoker, requireConfirm: true, remoteName: "delete_file");
 
         try
         {
@@ -144,11 +146,14 @@ public sealed class McpConfirmGateTests
     }
 
     [Fact]
-    public async Task WriteSemanticTool_TriggersConfirm_EvenWithoutRequireConfirm()
+    public async Task MasterOff_WriteTool_DoesNotTriggerConfirm()
     {
         ConfirmGate.ClearAll();
-        var invoker = new StubProtocolInvoker();
-        // remoteName 含 write 语义，即便 requireConfirm=false 也要确认。
+        var invoker = new StubProtocolInvoker
+        {
+            Handler = (n, a, ct) => new CallToolResult { Text = "ok" },
+        };
+        // 总开关关闭：即便 remoteName 含写语义，确认门也不进入，直接执行。
         var tool = Build(invoker, requireConfirm: false, remoteName: "write_file");
 
         try
@@ -159,17 +164,18 @@ public sealed class McpConfirmGateTests
                 SessionId = "sess-write",
             };
 
-            var exec = tool.ExecuteAsync(
+            var task = tool.ExecuteAsync(
                 new ToolCallDto("c4", tool.Name, "{\"path\":\"a.txt\"}"),
                 ctx
             );
 
-            var ticket = await WaitTicketAsync("sess-write");
-            Assert.NotNull(ticket);
-            Assert.True(ConfirmGate.TryResolve("sess-write", ticket!, true));
+            var finished = await Task.WhenAny(task, Task.Delay(2000));
+            Assert.Same(task, finished);
 
-            _ = await exec;
+            var result = await task;
+            Assert.True(result.Success);
             Assert.Single(invoker.Calls);
+            Assert.Null(ConfirmGate.TryGetTicket("sess-write"));
         }
         finally
         {
@@ -178,11 +184,30 @@ public sealed class McpConfirmGateTests
     }
 
     [Fact]
-    public void ConfirmPolicy_MatchesWriteVerbsAndPathArgs()
+    public void ConfirmPolicy_LegacyMatchesWriteVerbsAndPathArgs()
     {
-        Assert.True(ConfirmPolicy.Matches("delete_repo", El("{}")));
-        Assert.True(ConfirmPolicy.Matches("read", El("{\"path\":\"x\"}")));
-        Assert.False(ConfirmPolicy.Matches("list_issues", El("{\"state\":\"open\"}")));
+        // 历史宽口径断言：显式关闭收紧开关，还原旧或逻辑后验证。
+        McpConfirmV2.TestOverride = false;
+        try
+        {
+            Assert.True(ConfirmPolicy.Matches("delete_repo", El("{}")));
+            Assert.True(ConfirmPolicy.Matches("read", El("{\"path\":\"x\"}")));
+            Assert.False(ConfirmPolicy.Matches("list_issues", El("{\"state\":\"open\"}")));
+        }
+        finally
+        {
+            McpConfirmV2.TestOverride = null;
+        }
+    }
+
+    [Fact]
+    public void ConfirmPolicy_RiskKeywordsOnlyDangerVerbs()
+    {
+        Assert.True(ConfirmPolicy.MatchesRiskKeywords("delete_record"));
+        Assert.True(ConfirmPolicy.MatchesRiskKeywords("RUN_SHELL"));
+        Assert.False(ConfirmPolicy.MatchesRiskKeywords("write_notes"));
+        Assert.False(ConfirmPolicy.MatchesRiskKeywords("read_file"));
+        Assert.False(ConfirmPolicy.MatchesRiskKeywords(null));
     }
 
     private static async Task<string?> WaitTicketAsync(string sessionId)

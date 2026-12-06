@@ -95,7 +95,7 @@ public static class ConfirmPolicy
         "target",
     };
 
-    /// <summary>工具是否需要调用前确认（配置级 requireConfirm 由 Adapter 单独判断）。</summary>
+    /// <summary>历史宽口径（仅紧急退路用）：工具名命中写语义或参数含路径键即确认；配置级 requireConfirm 由 Adapter 另行或判断。</summary>
     public static bool Matches(string? remoteName, JsonElement arguments)
     {
         string name = (remoteName ?? string.Empty).ToLowerInvariant();
@@ -128,6 +128,10 @@ public static class ConfirmPolicy
 
         return HasPathArgument(arguments);
     }
+
+    /// <summary>风险关键词命中：工具名命中破坏性动词即需确认；总开关 RequireConfirm 由 Adapter 另行与判断，参数内容不影响。</summary>
+    public static bool MatchesRiskKeywords(string? remoteName) =>
+        ContainsAny((remoteName ?? string.Empty).ToLowerInvariant(), DangerVerbs);
 
     private static bool ContainsAny(string name, string[] verbs)
     {
@@ -166,8 +170,9 @@ public static class ConfirmPolicy
 }
 
 /// <summary>
-/// 调用前确认的收紧开关：默认关闭；开启后无法挂起确认时直接拒绝、不再放行。
-/// 开关值取自环境变量，进程内只读一次并缓存；单测可用覆盖值临时指定。
+/// 调用前确认的收紧开关：默认开启；显式关闭后回退历史宽口径（仅作紧急退路）。
+/// 关闭方式：环境变量 MCP_CONFIRM_V2=0/false/off/no；其余值（含未设置）均为开启。
+/// 开启后无法挂起确认时直接拒绝、不再放行；进程内只读一次并缓存；单测可用覆盖值临时指定。
 /// </summary>
 internal static class McpConfirmV2
 {
@@ -182,9 +187,15 @@ internal static class McpConfirmV2
 
     private static bool ReadFromEnvironment()
     {
-        string raw = (Environment.GetEnvironmentVariable(SwitchName) ?? string.Empty).Trim();
-        return raw.Equals("1", StringComparison.OrdinalIgnoreCase)
-            || raw.Equals("true", StringComparison.OrdinalIgnoreCase);
+        string raw = (Environment.GetEnvironmentVariable(SwitchName) ?? string.Empty)
+            .Trim()
+            .ToLowerInvariant();
+        return !(
+            raw.Equals("0", StringComparison.Ordinal)
+            || raw.Equals("false", StringComparison.Ordinal)
+            || raw.Equals("off", StringComparison.Ordinal)
+            || raw.Equals("no", StringComparison.Ordinal)
+        );
     }
 }
 

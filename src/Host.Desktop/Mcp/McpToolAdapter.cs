@@ -150,8 +150,12 @@ public sealed class McpToolAdapter : IToolHandler
         // 审计形状摘要（键集合 + 长度，绝不含参数值），确认门短路/异常同样落盘。
         string argShape = BuildArgShape(arguments);
 
-        // 调用前确认门：requireConfirm 的 server 或命中写操作语义的工具，真正 CallToolAsync 之前阻塞确认。
-        if (_requireConfirm || ConfirmPolicy.Matches(_remoteName, arguments))
+        // 调用前确认门：RequireConfirm 为总开关，关闭则全不弹；开启后仅风险关键词（破坏性动词）命中才弹。
+        // 开关显式关闭（MCP_CONFIRM_V2=0/false/off/no）时回退历史宽口径（或逻辑），仅作紧急退路。
+        bool needConfirm = McpConfirmV2.IsEnabled
+            ? _requireConfirm && ConfirmPolicy.MatchesRiskKeywords(_remoteName)
+            : _requireConfirm || ConfirmPolicy.Matches(_remoteName, arguments);
+        if (needConfirm)
         {
             var confirm = await ConfirmGateFlow
                 .AwaitAsync(
