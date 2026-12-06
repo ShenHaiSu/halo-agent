@@ -24,6 +24,16 @@ public sealed class StdioTransport : IMcpTransport
     private bool _opened;
     private bool _disposed;
 
+    /// <summary>只保留最后 500 字符的诊断尾巴，凭证明文不进日志。</summary>
+    private readonly StringBuilder _stderrTail = new();
+
+    private readonly object _stderrLock = new();
+
+    private const int MaxStderrTailChars = 500;
+
+    /// <summary>单次调用预算覆盖（毫秒）：缺省跟随配置解析；单测可收紧以快速验证超时路径。</summary>
+    internal int? CallTimeoutBudgetMsOverride { get; set; }
+
     public StdioTransport(McpServerConfig config, string? serverId = null)
     {
         _config = config ?? throw new ArgumentNullException(nameof(config));
@@ -34,6 +44,10 @@ public sealed class StdioTransport : IMcpTransport
     public IObservable<JsonElement> Notifications => _notifications;
 
     public bool HasExited => _process?.HasExited ?? true;
+
+    /// <summary>按请求方法解析本次超时预算：握手走连接预算，其余走调用预算。</summary>
+    internal int ResolveTimeoutBudgetMs(string method) =>
+        McpHttpTransportShared.ResolveTimeoutBudgetMs(_config, method, CallTimeoutBudgetMsOverride);
 
     public Task OpenAsync(CancellationToken ct)
     {
@@ -112,16 +126,78 @@ public sealed class StdioTransport : IMcpTransport
         EnsureOpen();
         int id = Interlocked.Increment(ref _nextRequestId);
         var tcs = _pending.Add(id);
-        using var registration = ct.Register(
-            () =>
-                _pending.TryFail(
-                    id,
-                    new McpTransportException($"MCP server '{_serverId}' 的请求 '{method}' 已被取消。")
-                )
-        );
+        using var registration = ct.Register(() =>
+        {
+            _pending.TryFail(
+                id,
+                new McpTransportException($"MCP server '{_serverId}' 的请求 '{method}' 已被取消。")
+            );
+            SendCancellationNotice(method, id);
+        });
 
         WriteFrame(BuildFrame(method, parameters, id));
+
+        using var timeoutCts = new CancellationTokenSource();
+        Task timeoutTask = Task.Delay(
+            Math.Max(1, ResolveTimeoutBudgetMs(method)),
+            timeoutCts.Token
+        );
+        Task settled = await Task.WhenAny(tcs.Task, timeoutTask).ConfigureAwait(false);
+        try
+        {
+            timeoutCts.Cancel();
+        }
+        catch
+        {
+            // 延时任务清理失败不影响已 settled 的请求结果。
+        }
+
+        if (settled == timeoutTask)
+        {
+            _pending.TryFail(
+                id,
+                new McpTransportException($"MCP server '{_serverId}' 的请求 '{method}' 超时（TIMEOUT）。")
+            );
+            _pending.Break();
+        }
+
         return await tcs.Task.ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// 调用方取消时尽力而为补发取消通知；握手请求取消则直接关闭通道，避免半握手连接残留。
+    /// </summary>
+    private void SendCancellationNotice(string method, int requestId)
+    {
+        if (string.Equals(method, McpProtocolClient.Methods.Initialize, StringComparison.Ordinal))
+        {
+            try
+            {
+                _ = CloseAsync(CancellationToken.None);
+            }
+            catch
+            {
+                // 关闭通道失败不掩盖原始取消。
+            }
+
+            return;
+        }
+
+        try
+        {
+            using var notice = JsonDocument.Parse(
+                $"{{\"requestId\":{requestId},\"reason\":\"cancelled\"}}"
+            );
+            _ = SendNotificationAsync(
+                McpHttpTransportShared.CancelledNotificationMethod,
+                notice.RootElement.Clone(),
+                CancellationToken.None
+            );
+        }
+        catch
+        {
+            // 取消通知尽力而为，发送失败不掩盖原始取消。
+        }
     }
 
     public Task SendNotificationAsync(string method, JsonElement? parameters, CancellationToken ct)
@@ -135,6 +211,7 @@ public sealed class StdioTransport : IMcpTransport
     {
         _pending.Break();
         CancelBackgroundLoops();
+        _opened = false;
 
         var process = _process;
         if (process != null)
@@ -143,7 +220,32 @@ public sealed class StdioTransport : IMcpTransport
             {
                 if (!process.HasExited)
                 {
-                    process.Kill(entireProcessTree: true);
+                    try
+                    {
+                        process.StandardInput.Close();
+                    }
+                    catch
+                    {
+                        // 标准输入已不可写，直接进入强杀路径。
+                    }
+
+                    using var graceCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    Task exitedTask = process.WaitForExitAsync(graceCts.Token);
+                    Task elapsedTask = Task.Delay(1000, graceCts.Token);
+                    await Task.WhenAny(exitedTask, elapsedTask).ConfigureAwait(false);
+                    try
+                    {
+                        graceCts.Cancel();
+                    }
+                    catch
+                    {
+                        // 优雅等待清理失败不影响后续强杀。
+                    }
+
+                    if (!process.HasExited)
+                    {
+                        process.Kill(entireProcessTree: true);
+                    }
                 }
             }
             catch
@@ -154,7 +256,6 @@ public sealed class StdioTransport : IMcpTransport
 
         await DisposeProcessAsync(process, ct).ConfigureAwait(false);
         _process = null;
-        _opened = false;
         _notifications.Complete();
     }
 
@@ -168,6 +269,7 @@ public sealed class StdioTransport : IMcpTransport
         _disposed = true;
         _pending.CancelAll();
         CancelBackgroundLoops();
+        _opened = false;
         await DisposeProcessAsync(_process, CancellationToken.None).ConfigureAwait(false);
         _process = null;
         _notifications.Complete();
@@ -231,6 +333,19 @@ public sealed class StdioTransport : IMcpTransport
         return frame;
     }
 
+    /// <summary>桌面端无对外服务能力，对 server 反向请求统一回方法不支持，不挂起在途请求。</summary>
+    private void ReplyMethodNotSupported(int id)
+    {
+        try
+        {
+            WriteFrame(McpHttpTransportShared.BuildMethodNotSupportedResponse(id));
+        }
+        catch
+        {
+            // 回复通道已断则忽略，读循环收尾统一唤醒等待方。
+        }
+    }
+
     private void WriteFrame(object frame)
     {
         string line = McpJsonRpcFrameCodec.Encode(frame);
@@ -279,7 +394,13 @@ public sealed class StdioTransport : IMcpTransport
 
                 if (McpJsonRpcFrameCodec.TryGetId(frame.Value, out int id))
                 {
-                    if (McpJsonRpcFrameCodec.TryGetError(frame.Value, out int code, out string msg))
+                    if (McpJsonRpcFrameCodec.TryGetMethod(frame.Value, out _))
+                    {
+                        ReplyMethodNotSupported(id);
+                    }
+                    else if (
+                        McpJsonRpcFrameCodec.TryGetError(frame.Value, out int code, out string msg)
+                    )
                     {
                         _pending.TryFail(id, new McpProtocolException(code, msg));
                     }
@@ -289,6 +410,16 @@ public sealed class StdioTransport : IMcpTransport
                         if (result.HasValue)
                         {
                             _pending.TryComplete(id, result.Value);
+                        }
+                        else
+                        {
+                            _pending.TryFail(
+                                id,
+                                new McpProtocolException(
+                                    McpHttpTransportShared.InvalidResponseCode,
+                                    $"MCP server '{_serverId}' 的响应缺少可用片段，已判非法响应（INVALID_RESPONSE）。"
+                                )
+                            );
                         }
                     }
                 }
@@ -309,6 +440,7 @@ public sealed class StdioTransport : IMcpTransport
         {
             _pending.Break();
             _notifications.Complete();
+            ReportProcessExit();
         }
     }
 
@@ -326,7 +458,8 @@ public sealed class StdioTransport : IMcpTransport
                     return;
                 }
 
-                HaloLogger.App.Info($"[MCP:{_serverId}] {HaloLogger.MaskSensitiveText(line)}");
+                AppendStderrTail(line);
+                HaloLogger.App.Debug($"[MCP:{_serverId}] {HaloLogger.MaskSensitiveText(line)}");
             }
         }
         catch
@@ -340,6 +473,62 @@ public sealed class StdioTransport : IMcpTransport
         if (!_opened || _process == null)
         {
             throw new McpTransportException($"MCP server '{_serverId}' 的连接尚未打开。");
+        }
+    }
+
+    /// <summary>只保留最后 500 字符的诊断尾巴，凭证明文不进日志。</summary>
+    private void AppendStderrTail(string line)
+    {
+        lock (_stderrLock)
+        {
+            _stderrTail.Append(line);
+            _stderrTail.Append('\n');
+            if (_stderrTail.Length > MaxStderrTailChars)
+            {
+                _stderrTail.Remove(0, _stderrTail.Length - MaxStderrTailChars);
+            }
+        }
+    }
+
+    /// <summary>子进程意外退出时附带诊断尾巴上报；正常关闭不打扰。</summary>
+    private void ReportProcessExit()
+    {
+        try
+        {
+            if (!_opened)
+            {
+                return;
+            }
+
+            var process = _process;
+            if (process == null || !process.HasExited)
+            {
+                return;
+            }
+
+            int code;
+            try
+            {
+                code = process.ExitCode;
+            }
+            catch
+            {
+                code = -1;
+            }
+
+            string tail;
+            lock (_stderrLock)
+            {
+                tail = _stderrTail.ToString();
+            }
+
+            HaloLogger.App.Warn(
+                $"MCP server '{_serverId}' 的进程已退出（码 {code}），stderr 尾部：{HaloLogger.MaskSensitiveText(tail)}"
+            );
+        }
+        catch
+        {
+            // 退出上报失败不影响通道收尾。
         }
     }
 

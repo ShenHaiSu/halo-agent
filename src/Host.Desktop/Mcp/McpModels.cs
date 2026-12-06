@@ -65,6 +65,11 @@ public static class McpConfigDocumentParser
     public const int MaxHeaders = 32;
     public const int MaxValueBytes = 4096;
 
+    /// <summary>连接、调用与发现三类超时上限（毫秒）：调用与发现取用户配置与默认值较大者，连接取用户配置缺省时回落 10 秒。</summary>
+    public const int ConnectTimeoutMs = 10_000;
+    public const int CallTimeoutMs = 100_000;
+    public const int DiscoveryTimeoutMs = 30_000;
+
     private static readonly System.Text.RegularExpressions.Regex IdPattern =
         new(@"^[a-zA-Z][a-zA-Z0-9_-]{0,63}$", System.Text.RegularExpressions.RegexOptions.Compiled);
 

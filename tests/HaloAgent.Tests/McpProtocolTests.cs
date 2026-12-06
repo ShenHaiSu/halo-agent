@@ -147,39 +147,41 @@ public sealed class McpProtocolClientTests
     }
 
     [Fact]
-    public async Task ListTools_StopsAtMaxToolsPerServer()
+    public async Task ListTools_ExceedingMaxToolsPerServer_Throws()
     {
+        var page = 0;
         var transport = new FakeMcpTransport(
-            (method, parameters) =>
+            (method, _) =>
             {
                 if (method != McpProtocolClient.Methods.ToolsList)
                 {
                     return El("{}");
                 }
 
-                // 每页返回 2 个工具且始终带 nextCursor：应被上限截断。
-                bool second =
-                    parameters.HasValue
-                    && parameters.Value.TryGetProperty("cursor", out var c)
-                    && c.GetString() == "cursor";
-                return El(
-                    "{\"tools\":[{\"name\":\""
-                        + (second ? "x" : "y")
-                        + "\",\"inputSchema\":{\"type\":\"object\",\"properties\":{}}},"
-                        + "{\"name\":\"z\",\"inputSchema\":{\"type\":\"object\",\"properties\":{}}}],"
-                        + "\"nextCursor\":\"cursor\"}"
+                // 每页返回 3 个工具且游标唯一递增：总量终将超过单服上限。
+                page++;
+                var names = string.Join(
+                    ",",
+                    Enumerable
+                        .Range((page - 1) * 3, 3)
+                        .Select(i =>
+                            $"{{\"name\":\"tool{i}\",\"inputSchema\":{{\"type\":\"object\",\"properties\":{{}}}}}}"
+                        )
                 );
+                return El($"{{\"tools\":[{names}],\"nextCursor\":\"page-{page}\"}}");
             }
         );
 
         var client = new McpProtocolClient(transport, "fs");
-        var tools = await client.ListToolsAsync(CancellationToken.None);
 
-        Assert.Equal(McpProtocolClient.MaxToolsPerServer, tools.Count);
+        var ex = await Assert.ThrowsAsync<McpProtocolException>(
+            () => client.ListToolsAsync(CancellationToken.None)
+        );
+        Assert.Contains("200", ex.Message);
     }
 
     [Fact]
-    public async Task ListTools_PageFailureKeepsCollectedTools()
+    public async Task ListTools_PageFailureRejectsWholeServer()
     {
         var calls = 0;
         var transport = new FakeMcpTransport(
@@ -203,10 +205,11 @@ public sealed class McpProtocolClientTests
         );
 
         var client = new McpProtocolClient(transport, "fs");
-        var tools = await client.ListToolsAsync(CancellationToken.None);
 
-        Assert.Single(tools);
-        Assert.Equal("a", tools[0].Name);
+        var ex = await Assert.ThrowsAsync<McpTransportException>(
+            () => client.ListToolsAsync(CancellationToken.None)
+        );
+        Assert.Contains("Unavailable", ex.Message);
     }
 
     [Fact]
