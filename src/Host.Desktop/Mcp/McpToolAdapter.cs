@@ -23,6 +23,8 @@ public sealed class McpToolAdapter : IToolHandler
         "uri",
     };
 
+    private const int SettleGraceMs = 3000;
+
     private readonly string _serverId;
     private readonly string _serverName;
     private readonly string _remoteName;
@@ -237,6 +239,8 @@ public sealed class McpToolAdapter : IToolHandler
         catch (OperationCanceledException)
         {
             bool cancelled = ct.IsCancellationRequested || linkedToken.IsCancellationRequested;
+            // 写操作必须等远端停止确认后再结算：传输侧已唤醒全部等待方，此处留出收尾时间让审计落盘后再返回。
+            await Task.Delay(SettleGraceMs).ConfigureAwait(false);
             McpAuditLog.Append(
                 context.DataRoot,
                 _serverId,
@@ -355,6 +359,16 @@ public sealed class McpToolAdapter : IToolHandler
                 McpErrorCodes.ToolError,
                 string.IsNullOrEmpty(text) ? "MCP 工具返回错误（无详细信息）。" : text
             );
+        }
+
+        // TODO: 图片直通前端图片通道（附件引用需落盘，适配器暂无图片持久化路径），当前先拼占位透出，不阻塞调用。
+        if (result?.Images != null && result.Images.Count > 0)
+        {
+            string marks = string.Join(
+                "\n",
+                result.Images.Select(i => $"[image: {i.MimeType}, {i.Data?.Length ?? 0}]")
+            );
+            text = string.IsNullOrEmpty(text) ? marks : text + "\n" + marks;
         }
 
         return ToolResult.Ok(text);

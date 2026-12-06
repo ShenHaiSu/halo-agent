@@ -18,7 +18,11 @@ public sealed partial class HostBridgeFacade
     private Host.Desktop.Mcp.McpClientManager BuildDefaultMcpManager()
     {
         var store = new Host.Desktop.Mcp.McpServerConfigStore(_storageManager.McpServersFilePath);
-        return new Host.Desktop.Mcp.McpClientManager(store, ToolRegistryInternal);
+        return new Host.Desktop.Mcp.McpClientManager(
+            store,
+            ToolRegistryInternal,
+            auditRoot: _storageManager.CurrentDataRoot
+        );
     }
 
     /// <summary>启动恢复入口：宿主在构造窗体后 fire-and-forget 调用一次。</summary>

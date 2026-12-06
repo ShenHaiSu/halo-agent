@@ -7,12 +7,26 @@ namespace Host.Desktop.Mcp;
 /// <summary>远端工具声明（来自 tools/list）。</summary>
 public sealed record McpRemoteTool(string Name, string Description, string InputSchemaJson);
 
-/// <summary>工具调用结果（已把 content 段折叠为文本）。</summary>
+/// <summary>工具结果中的内联图片（base64 数据 + 类型；只进图片集合，绝不进 JSON 文本）。</summary>
+public sealed class McpImageBlock
+{
+    public McpImageBlock(string data, string mimeType)
+    {
+        Data = data ?? string.Empty;
+        MimeType = mimeType ?? string.Empty;
+    }
+
+    public string Data { get; }
+    public string MimeType { get; }
+}
+
+/// <summary>工具调用结果（文本段折叠为文本；图片段分流进图片集合）。</summary>
 public sealed class CallToolResult
 {
     public bool IsError { get; init; }
     public string Text { get; init; } = string.Empty;
     public string? StructuredContentJson { get; init; }
+    public IReadOnlyList<McpImageBlock> Images { get; init; } = Array.Empty<McpImageBlock>();
 }
 
 /// <summary>远端资源声明（来自 resources/list）。</summary>
@@ -642,6 +656,7 @@ public sealed class McpProtocolClient : IMcpProtocolInvoker, IAsyncDisposable
     {
         bool isError = false;
         var texts = new List<string>();
+        var images = new List<McpImageBlock>();
 
         if (result.ValueKind == JsonValueKind.Object)
         {
@@ -659,9 +674,73 @@ public sealed class McpProtocolClient : IMcpProtocolInvoker, IAsyncDisposable
             {
                 foreach (var block in content.EnumerateArray())
                 {
+                    if (block.ValueKind != JsonValueKind.Object)
+                    {
+                        continue;
+                    }
+
+                    string? kind =
+                        block.TryGetProperty("type", out var kindEl)
+                        && kindEl.ValueKind == JsonValueKind.String
+                            ? kindEl.GetString()
+                            : null;
+
+                    // 图片块只进图片集合：base64 进 JSON 文本会撑爆上下文，此处直接分流。
+                    if (string.Equals(kind, "image", StringComparison.Ordinal))
+                    {
+                        if (
+                            block.TryGetProperty("data", out var dataEl)
+                            && dataEl.ValueKind == JsonValueKind.String
+                        )
+                        {
+                            string mime =
+                                block.TryGetProperty("mimeType", out var mimeEl)
+                                && mimeEl.ValueKind == JsonValueKind.String
+                                    ? mimeEl.GetString() ?? string.Empty
+                                    : string.Empty;
+                            images.Add(new McpImageBlock(dataEl.GetString() ?? string.Empty, mime));
+                        }
+
+                        continue;
+                    }
+
+                    // 嵌入式资源取正文；二进制资源不内联（与资源读取的占位策略一致）。
                     if (
-                        block.ValueKind == JsonValueKind.Object
-                        && block.TryGetProperty("text", out var textEl)
+                        string.Equals(kind, "resource", StringComparison.Ordinal)
+                        && block.TryGetProperty("resource", out var embedded)
+                        && embedded.ValueKind == JsonValueKind.Object
+                    )
+                    {
+                        if (
+                            embedded.TryGetProperty("text", out var embeddedText)
+                            && embeddedText.ValueKind == JsonValueKind.String
+                        )
+                        {
+                            texts.Add(embeddedText.GetString() ?? string.Empty);
+                        }
+
+                        continue;
+                    }
+
+                    // 资源链接拼可点占位进正文，前端直接渲染跳转。
+                    if (string.Equals(kind, "resource_link", StringComparison.Ordinal))
+                    {
+                        string uri =
+                            block.TryGetProperty("uri", out var uriEl)
+                            && uriEl.ValueKind == JsonValueKind.String
+                                ? uriEl.GetString() ?? string.Empty
+                                : string.Empty;
+                        string name =
+                            block.TryGetProperty("name", out var nameEl)
+                            && nameEl.ValueKind == JsonValueKind.String
+                                ? nameEl.GetString() ?? string.Empty
+                                : string.Empty;
+                        texts.Add($"[resource link] {name}: {uri}");
+                        continue;
+                    }
+
+                    if (
+                        block.TryGetProperty("text", out var textEl)
                         && textEl.ValueKind == JsonValueKind.String
                     )
                     {
@@ -682,6 +761,7 @@ public sealed class McpProtocolClient : IMcpProtocolInvoker, IAsyncDisposable
             IsError = isError,
             Text = string.Join("\n", texts),
             StructuredContentJson = structured,
+            Images = images,
         };
     }
 

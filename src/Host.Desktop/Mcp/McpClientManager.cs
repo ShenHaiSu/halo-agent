@@ -77,6 +77,9 @@ public sealed class McpClientManager : IAsyncDisposable
     private readonly object _connectingLock = new();
     private readonly McpCallRegistry _calls = new();
 
+    /// <summary>连接审计落盘根目录（与调用审计同一文件；为空则按默认临时目录）。</summary>
+    private readonly string? _auditRoot;
+
     /// <summary>
     /// 只读反查表（external → 远端名/serverId）：仅供 UNKNOWN_TOOL 建议文本读取，不做调度路由。
     /// RegisterAdapter/UnregisterTool/RollbackTool 同步维护。
@@ -91,13 +94,15 @@ public sealed class McpClientManager : IAsyncDisposable
         IMcpServerConfigStore store,
         ToolRegistry tools,
         Func<McpServerConfig, IMcpTransport>? transportFactory = null,
-        Func<System.Net.Http.HttpClient>? httpClientFactory = null
+        Func<System.Net.Http.HttpClient>? httpClientFactory = null,
+        string? auditRoot = null
     )
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _tools = tools ?? throw new ArgumentNullException(nameof(tools));
         _transportFactory = transportFactory;
         _httpClientFactory = httpClientFactory;
+        _auditRoot = auditRoot;
 
         // 注入只读建议委托：UNKNOWN_TOOL 时拼「可能想调用的是 mcp_*」文本（不改名、不代调）。
         _tools.McpNameSuggester = SuggestMcpName;
@@ -189,19 +194,47 @@ public sealed class McpClientManager : IAsyncDisposable
         CancellationToken ct
     )
     {
+        var attemptSw = System.Diagnostics.Stopwatch.StartNew();
         if (string.IsNullOrWhiteSpace(id))
         {
+            McpAuditLog.AppendConnect(
+                _auditRoot,
+                id ?? string.Empty,
+                string.Empty,
+                false,
+                0,
+                attemptSw.ElapsedMilliseconds,
+                "INVALID_ARGS"
+            );
             return McpOpResult.Fail("INVALID_ARGS", "server id 不能为空。");
         }
 
         var config = _store.Get(id);
         if (config == null)
         {
+            McpAuditLog.AppendConnect(
+                _auditRoot,
+                id,
+                string.Empty,
+                false,
+                0,
+                attemptSw.ElapsedMilliseconds,
+                McpErrorCodes.ServerNotFound
+            );
             return McpOpResult.Fail(McpErrorCodes.ServerNotFound, $"MCP server '{id}' 不存在。");
         }
 
         if (!config.Enabled && !bypassDisabledCheck)
         {
+            McpAuditLog.AppendConnect(
+                _auditRoot,
+                id,
+                config.Transport ?? string.Empty,
+                false,
+                0,
+                attemptSw.ElapsedMilliseconds,
+                McpErrorCodes.ServerNotFound
+            );
             return McpOpResult.Fail(
                 McpErrorCodes.ServerNotFound,
                 $"MCP server '{id}' 已禁用，请先启用后再连接。"
@@ -211,6 +244,15 @@ public sealed class McpClientManager : IAsyncDisposable
         string? validationError = McpConfigDocumentParser.Validate(config);
         if (validationError != null)
         {
+            McpAuditLog.AppendConnect(
+                _auditRoot,
+                id,
+                config.Transport ?? string.Empty,
+                false,
+                0,
+                attemptSw.ElapsedMilliseconds,
+                McpErrorCodes.ConfigError
+            );
             return McpOpResult.Fail(McpErrorCodes.ConfigError, validationError);
         }
 
@@ -264,6 +306,7 @@ public sealed class McpClientManager : IAsyncDisposable
     )
     {
         var gate = _gates.GetOrAdd(id, _ => new SemaphoreSlim(1, 1));
+        var connectSw = System.Diagnostics.Stopwatch.StartNew();
         await gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
@@ -276,6 +319,15 @@ public sealed class McpClientManager : IAsyncDisposable
                 {
                     if (!await TryEvictLeastRecentlyUsedAsync(id).ConfigureAwait(false))
                     {
+                        McpAuditLog.AppendConnect(
+                            _auditRoot,
+                            id,
+                            current.Transport ?? string.Empty,
+                            false,
+                            0,
+                            connectSw.ElapsedMilliseconds,
+                            McpErrorCodes.LimitExceeded
+                        );
                         return McpOpResult.Fail(
                             McpErrorCodes.LimitExceeded,
                             "连接缓存已满且无可逐出的空闲连接，请先断开不用的服务。"
@@ -293,6 +345,15 @@ public sealed class McpClientManager : IAsyncDisposable
             {
                 if (!pin)
                 {
+                    McpAuditLog.AppendConnect(
+                        _auditRoot,
+                        id,
+                        current.Transport ?? string.Empty,
+                        false,
+                        0,
+                        connectSw.ElapsedMilliseconds,
+                        McpErrorCodes.ConnectError
+                    );
                     return McpOpResult.Fail(
                         McpErrorCodes.ConnectError,
                         connection.LastError ?? "连接失败，稍后可手动重试。"
@@ -302,6 +363,15 @@ public sealed class McpClientManager : IAsyncDisposable
                 // 计数含本次（入口先加 1），大于 1 说明另有驻留使用者在用旧连接，暂不重握。
                 if (GetActiveCallCount(id) > 1)
                 {
+                    McpAuditLog.AppendConnect(
+                        _auditRoot,
+                        id,
+                        current.Transport ?? string.Empty,
+                        false,
+                        0,
+                        connectSw.ElapsedMilliseconds,
+                        McpErrorCodes.ConnectError
+                    );
                     return McpOpResult.Fail(
                         McpErrorCodes.ConnectError,
                         connection.LastError ?? "连接失败，有探测正在进行，稍后重试。"
@@ -316,6 +386,15 @@ public sealed class McpClientManager : IAsyncDisposable
                 connection.Config = current;
                 connection.ConfigurationHash ??= ComputeConfigurationHash(current);
                 _lastUsedAt[id] = DateTimeOffset.UtcNow;
+                McpAuditLog.AppendConnect(
+                    _auditRoot,
+                    id,
+                    current.Transport ?? string.Empty,
+                    true,
+                    connection.RegisteredToolCount,
+                    connectSw.ElapsedMilliseconds,
+                    null
+                );
                 return McpOpResult.Success("已连接。");
             }
 
@@ -333,6 +412,15 @@ public sealed class McpClientManager : IAsyncDisposable
 
             if (activeOthers >= MaxActiveServers)
             {
+                McpAuditLog.AppendConnect(
+                    _auditRoot,
+                    id,
+                    current.Transport ?? string.Empty,
+                    false,
+                    0,
+                    connectSw.ElapsedMilliseconds,
+                    McpErrorCodes.LimitExceeded
+                );
                 return McpOpResult.Fail(
                     McpErrorCodes.LimitExceeded,
                     $"已连接服务达到上限 {MaxActiveServers} 个，请先断开不用的服务。"
@@ -391,6 +479,15 @@ public sealed class McpClientManager : IAsyncDisposable
                 connection.LastError = null;
                 _lastUsedAt[id] = DateTimeOffset.UtcNow;
                 PublishChanged();
+                McpAuditLog.AppendConnect(
+                    _auditRoot,
+                    id,
+                    current.Transport ?? string.Empty,
+                    true,
+                    adapters.Count,
+                    connectSw.ElapsedMilliseconds,
+                    null
+                );
                 return McpOpResult.Success($"已连接，发现 {adapters.Count} 个工具。");
             }
             catch (OperationCanceledException)
@@ -399,6 +496,15 @@ public sealed class McpClientManager : IAsyncDisposable
                 connection.LastError = "连接被取消。";
                 await RollbackConnectionAsync(connection).ConfigureAwait(false);
                 await transport.DisposeAsync().ConfigureAwait(false);
+                McpAuditLog.AppendConnect(
+                    _auditRoot,
+                    id,
+                    current.Transport ?? string.Empty,
+                    false,
+                    0,
+                    connectSw.ElapsedMilliseconds,
+                    McpErrorCodes.Cancelled
+                );
                 throw;
             }
             catch (Exception ex)
@@ -408,6 +514,15 @@ public sealed class McpClientManager : IAsyncDisposable
                 await RollbackConnectionAsync(connection).ConfigureAwait(false);
                 await transport.DisposeAsync().ConfigureAwait(false);
                 HaloLogger.App.Error($"MCP server '{current.Id}' 连接失败", ex);
+                McpAuditLog.AppendConnect(
+                    _auditRoot,
+                    id,
+                    current.Transport ?? string.Empty,
+                    false,
+                    0,
+                    connectSw.ElapsedMilliseconds,
+                    McpErrorCodes.ConnectError
+                );
                 return McpOpResult.Fail(McpErrorCodes.ConnectError, connection.LastError);
             }
         }

@@ -112,7 +112,8 @@ public static class ServiceRegistration
             sp.GetRequiredService<Host.Desktop.Mcp.IMcpServerConfigStore>(),
             sp.GetRequiredService<ToolRegistry>(),
             transportFactory: null,
-            httpClientFactory: () => sp.GetRequiredService<HaloHttpClientFactory>().CreateClient()
+            httpClientFactory: () => sp.GetRequiredService<HaloHttpClientFactory>().CreateClient(),
+            auditRoot: (storage ?? sp.GetRequiredService<StoragePathManager>()).CurrentDataRoot
         ));
     }
 
