@@ -8,7 +8,24 @@ namespace Host.Desktop.Mcp;
 /// </summary>
 public static class ConfirmPolicy
 {
-    // 写操作语义关键词（命中工具名即要求确认）。
+    // 破坏性不可逆操作：命中工具名即要求确认。
+    private static readonly string[] DangerVerbs =
+    {
+        "delete",
+        "remove",
+        "drop",
+        "truncate",
+        "format",
+        "kill",
+        "exec",
+        "run",
+        "shell",
+        "command",
+        "deploy",
+        "publish",
+    };
+
+    // 一般写操作语义：命中工具名且参数含路径/目标键非空才要求确认。
     private static readonly string[] WriteVerbs =
     {
         "write",
@@ -63,8 +80,8 @@ public static class ConfirmPolicy
         "执行",
     };
 
-    // 路径/目标类参数键（命中且取值非空即要求确认）。
-    private static readonly string[] PathKeys =
+    // 路径/目标类参数键：调用前确认与远端路径复核共用同一份表。
+    internal static readonly string[] PathKeys =
     {
         "file_path",
         "path",
@@ -82,6 +99,17 @@ public static class ConfirmPolicy
     public static bool Matches(string? remoteName, JsonElement arguments)
     {
         string name = (remoteName ?? string.Empty).ToLowerInvariant();
+        if (McpConfirmV2.IsEnabled)
+        {
+            if (ContainsAny(name, DangerVerbs))
+            {
+                return true;
+            }
+
+            return (ContainsAny(name, WriteVerbs) || ContainsAny(name, WriteVerbsCn))
+                && HasPathArgument(arguments);
+        }
+
         foreach (var verb in WriteVerbs)
         {
             if (name.Contains(verb, StringComparison.Ordinal))
@@ -99,6 +127,19 @@ public static class ConfirmPolicy
         }
 
         return HasPathArgument(arguments);
+    }
+
+    private static bool ContainsAny(string name, string[] verbs)
+    {
+        foreach (var verb in verbs)
+        {
+            if (name.Contains(verb, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static bool HasPathArgument(JsonElement arguments)
@@ -121,6 +162,29 @@ public static class ConfirmPolicy
         }
 
         return false;
+    }
+}
+
+/// <summary>
+/// 调用前确认的收紧开关：默认关闭；开启后无法挂起确认时直接拒绝、不再放行。
+/// 开关值取自环境变量，进程内只读一次并缓存；单测可用覆盖值临时指定。
+/// </summary>
+internal static class McpConfirmV2
+{
+    internal const string SwitchName = "MCP_CONFIRM_V2";
+
+    private static readonly bool CachedValue = ReadFromEnvironment();
+
+    /// <summary>单测覆盖值：为空时走环境变量缓存，用完需置空还原。</summary>
+    internal static bool? TestOverride { get; set; }
+
+    internal static bool IsEnabled => TestOverride ?? CachedValue;
+
+    private static bool ReadFromEnvironment()
+    {
+        string raw = (Environment.GetEnvironmentVariable(SwitchName) ?? string.Empty).Trim();
+        return raw.Equals("1", StringComparison.OrdinalIgnoreCase)
+            || raw.Equals("true", StringComparison.OrdinalIgnoreCase);
     }
 }
 

@@ -9,6 +9,7 @@ namespace HaloAgent.Tests;
 /// 调用前确认门：requireConfirm / 工具语义命中时在 CallToolAsync 之前阻塞；
 /// 确认通过才执行；拒绝/超时/无法挂起都转结构化失败码，绝不误执行。
 /// </summary>
+[Collection("HostBridgeEventQueue")]
 public sealed class McpConfirmGateTests
 {
     private static JsonElement El(string json) => JsonDocument.Parse(json).RootElement.Clone();

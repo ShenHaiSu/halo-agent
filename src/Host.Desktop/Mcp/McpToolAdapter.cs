@@ -12,17 +12,6 @@ namespace Host.Desktop.Mcp;
 /// </summary>
 public sealed class McpToolAdapter : IToolHandler
 {
-    private static readonly string[] PathKeys =
-    {
-        "file_path",
-        "path",
-        "dir",
-        "directory",
-        "target_path",
-        "file",
-        "uri",
-    };
-
     private const int SettleGraceMs = 3000;
 
     private readonly string _serverId;
@@ -99,6 +88,11 @@ public sealed class McpToolAdapter : IToolHandler
         CancellationToken ct = default
     )
     {
+        if (IsReadOnlyPlan(context.Mode))
+        {
+            return ToolResult.FailCode(McpErrorCodes.ToolDenied, "plan 模式下不允许调用 MCP 工具。");
+        }
+
         var invocationCheck = _preInvokeCheck?.Invoke(_serverId, _remoteName);
         if (invocationCheck.HasValue && !invocationCheck.Value.Ok)
         {
@@ -194,6 +188,14 @@ public sealed class McpToolAdapter : IToolHandler
 
             if (confirm == ConfirmOutcome.Unavailable)
             {
+                if (McpConfirmV2.IsEnabled)
+                {
+                    return ToolResult.FailCode(
+                        McpErrorCodes.ConfirmDenied,
+                        $"MCP 工具 '{_remoteName}' 需要调用前确认，但当前无法挂起确认（缺少会话上下文或已有待确认项），已拒绝执行。"
+                    );
+                }
+
                 // 无会话上下文（子代理/无会话）或已有待确认项：无法挂起确认，放行并告警，避免误伤主链路。
                 HaloLogger.App.Warn($"MCP 工具 '{_remoteName}' 需要确认但无法挂起（缺少会话上下文或已有待确认项），已放行。");
             }
@@ -331,6 +333,15 @@ public sealed class McpToolAdapter : IToolHandler
         }
     }
 
+    /// <summary>只读编排（plan/goal）下拒绝一切 MCP 调用；模式为空表示不限制。</summary>
+    private static bool IsReadOnlyPlan(string? mode)
+    {
+        string m = (mode ?? string.Empty).Trim();
+        return m.Equals("plan", StringComparison.OrdinalIgnoreCase)
+            || m.Equals("goal", StringComparison.OrdinalIgnoreCase)
+            || m.Equals("readonly", StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary>审计形状摘要：键集合 + JSON 长度，绝不含参数值明文。</summary>
     private static string BuildArgShape(JsonElement arguments)
     {
@@ -386,7 +397,7 @@ public sealed class McpToolAdapter : IToolHandler
         foreach (var prop in arguments.EnumerateObject())
         {
             if (
-                PathKeys.Contains(prop.Name, StringComparer.OrdinalIgnoreCase)
+                ConfirmPolicy.PathKeys.Contains(prop.Name, StringComparer.OrdinalIgnoreCase)
                 && prop.Value.ValueKind == JsonValueKind.String
             )
             {
@@ -446,6 +457,7 @@ public static class McpErrorCodes
     public const string ToolNotFound = "MCP_TOOL_NOT_FOUND";
     public const string Unavailable = "MCP_UNAVAILABLE";
     public const string LimitExceeded = "MCP_LIMIT_EXCEEDED";
+    public const string ToolDenied = "TOOL_DENIED";
 }
 
 /// <summary>工具名归一：小写、非 [a-z0-9_-] 转 '_'、截断；对外名带 mcp_ 前缀防撞名。</summary>
