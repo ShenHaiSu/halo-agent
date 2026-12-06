@@ -98,10 +98,12 @@ public static class ToolPreset
     /// <summary>
     /// need17-01：按配置解析本轮激活工具名集合（Orchestrator 轮首计算一次，本轮冻结；主 Agent 联调点见 L375）。
     /// 默认 preset=Coding。overlay 是否叠加由调用方按 SubPolicy 决定（resolve 时不自动加 overlay，除 Full 外）。
+    /// 已发现名单与已注册取交集后并入本轮激活集；为 null 时行为不变。
     /// </summary>
     public static ISet<string> ResolveActiveSet(
         IEnumerable<string> registeredNames,
-        AgentConfigDocument? cfg
+        AgentConfigDocument? cfg,
+        ISet<string>? discoverActivated = null
     )
     {
         var registered = new HashSet<string>(
@@ -124,6 +126,16 @@ public static class ToolPreset
         ApplyList(active, registered, cfg?.ToolsAllowlist, isAllowlist: true);
         ApplyList(active, registered, cfg?.ToolsDenylist, isAllowlist: false);
         active.IntersectWith(registered);
+        if (discoverActivated != null)
+        {
+            foreach (string name in discoverActivated)
+            {
+                if (!string.IsNullOrWhiteSpace(name) && registered.Contains(name))
+                {
+                    active.Add(name);
+                }
+            }
+        }
         return active;
     }
 

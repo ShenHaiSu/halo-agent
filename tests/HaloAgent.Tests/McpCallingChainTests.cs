@@ -10,6 +10,9 @@ using Xunit;
 namespace HaloAgent.Tests;
 
 // MCP 调用链路回归矩阵：声明可见性 × 发现 × 纠错 × 校验 × 执行（coding/full 双预设锁定）。
+// 动态校验注册表与桥事件队列是进程级全局共享：多管理器同名工具键会互相覆盖与清理，
+// 并行会把在测 schema 提前反注册成 UNKNOWN_TOOL 抖动，故与其它管理器用例共用串行集合。
+[Collection("HostBridgeEventQueue")]
 public sealed class McpCallingChainTests
 {
     private sealed class InMemoryStore : IMcpServerConfigStore

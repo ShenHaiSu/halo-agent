@@ -51,9 +51,10 @@ public sealed class McpToolAdapter : IToolHandler
         _serverName = serverName ?? serverId ?? string.Empty;
         _remoteName = remoteName ?? string.Empty;
         _remoteDescription = remoteDescription ?? string.Empty;
-        _inputSchemaJson = string.IsNullOrWhiteSpace(inputSchemaJson)
+        string rawSchema = string.IsNullOrWhiteSpace(inputSchemaJson)
             ? "{\"type\":\"object\",\"properties\":{}}"
             : inputSchemaJson;
+        _inputSchemaJson = McpSchemaNormalizer.Normalize(rawSchema);
         _invoker = invoker ?? throw new ArgumentNullException(nameof(invoker));
         _isHealthy = isHealthy ?? (() => true);
         _exists = exists ?? (path => !string.IsNullOrWhiteSpace(path));
@@ -68,6 +69,9 @@ public sealed class McpToolAdapter : IToolHandler
     public string RemoteName => _remoteName;
 
     public string ServerId => _serverId;
+
+    /// <summary>归一后的输入参数 Schema（供设置页列表与发现摘要直接复用）。</summary>
+    internal string InputSchemaJson => _inputSchemaJson;
 
     public ToolDefinition GetDefinition() =>
         new(Name, Description, _inputSchemaJson)

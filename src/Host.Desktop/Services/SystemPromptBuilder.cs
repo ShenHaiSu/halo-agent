@@ -8,6 +8,7 @@ using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Host.Desktop.Core.Models;
 using Host.Desktop.Infrastructure.Network;
+using Host.Desktop.Mcp;
 using Host.Desktop.Tools.Process;
 
 namespace Host.Desktop.Services;
@@ -255,7 +256,11 @@ public sealed partial class SystemPromptBuilder
         "Use exec_command (dir/findstr) for file listing and searching.";
 
     /// <summary>need17-06 §6.2：工具段（## Available Tools + 逐行 - name: brief；无 brief 省略；空集写 none）。</summary>
-    public static string BuildAvailableToolsSection(ISet<string>? activeToolNames)
+    public static string BuildAvailableToolsSection(
+        ISet<string>? activeToolNames,
+        IReadOnlyList<McpServerListItemDto>? mcpServers = null,
+        Func<string, IReadOnlyList<McpToolViewDto>>? mcpListTools = null
+    )
     {
         var rows = new List<string>();
         foreach (var e in Need17ToolTable)
@@ -269,7 +274,13 @@ public sealed partial class SystemPromptBuilder
             rows.Add("- " + e.Name + ": " + e.Brief.Trim());
         }
         string body = rows.Count == 0 ? "none" : string.Join("\n", rows);
-        return "## Available Tools\n" + body;
+        string section = "## Available Tools\n" + body;
+        string onDemand = BuildMcpOnDemandSection(mcpServers, mcpListTools);
+        if (!string.IsNullOrEmpty(onDemand))
+        {
+            section += "\n" + onDemand;
+        }
+        return section;
     }
 
     /// <summary>need17-06 §6.2：规则段（激活工具 PromptRules 去重拼接；隐藏工具规则同步剔除）。</summary>
@@ -308,9 +319,13 @@ public sealed partial class SystemPromptBuilder
         return "## Tool Rules\n" + string.Join("\n", rules);
     }
 
-    private static string BuildNeed17DynamicSuffix(ISet<string>? activeToolNames)
+    private static string BuildNeed17DynamicSuffix(
+        ISet<string>? activeToolNames,
+        IReadOnlyList<McpServerListItemDto>? mcpServers = null,
+        Func<string, IReadOnlyList<McpToolViewDto>>? mcpListTools = null
+    )
     {
-        string tools = BuildAvailableToolsSection(activeToolNames);
+        string tools = BuildAvailableToolsSection(activeToolNames, mcpServers, mcpListTools);
         string rules = BuildActiveRulesSection(activeToolNames);
         string suffix = "\n" + tools;
         if (!string.IsNullOrEmpty(rules))
@@ -326,4 +341,112 @@ public sealed partial class SystemPromptBuilder
 
     /// <summary>need09-02：索引 summary 上限（字符数，超限截断+…）。</summary>
     public const int SkillSummaryMaxChars = 60;
+    private const int McpOnDemandPerServer = 10;
+    private const int McpOnDemandTotalRows = 30;
+    private const int McpOnDemandBriefChars = 60;
+
+    /// <summary>按需工具名单：已连接服务分组各取前 10、总数上限 30；无连接时返回空串不拼节。</summary>
+    public static string BuildMcpOnDemandSection(
+        IReadOnlyList<McpServerListItemDto>? servers,
+        Func<string, IReadOnlyList<McpToolViewDto>>? listTools
+    )
+    {
+        if (servers == null || servers.Count == 0 || listTools == null)
+        {
+            return string.Empty;
+        }
+
+        var rows = new List<string>();
+        int available = 0;
+        foreach (var server in servers)
+        {
+            if (
+                server == null
+                || !string.Equals(server.Status, "connected", StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                continue;
+            }
+
+            IReadOnlyList<McpToolViewDto> tools;
+            try
+            {
+                tools = listTools(server.Id) ?? Array.Empty<McpToolViewDto>();
+            }
+            catch
+            {
+                continue;
+            }
+
+            available += tools.Count;
+            foreach (var tool in tools.Take(McpOnDemandPerServer))
+            {
+                if (rows.Count >= McpOnDemandTotalRows)
+                {
+                    break;
+                }
+
+                if (tool == null || string.IsNullOrWhiteSpace(tool.ExternalName))
+                {
+                    continue;
+                }
+
+                string brief = NormalizeSkillSummary(
+                    StripMcpServerPrefix(tool.Description),
+                    McpOnDemandBriefChars
+                );
+                rows.Add(
+                    string.IsNullOrEmpty(brief)
+                        ? "- " + tool.ExternalName.Trim() + " (server " + server.Id + ")"
+                        : "- "
+                            + tool.ExternalName.Trim()
+                            + ": "
+                            + brief
+                            + " (server "
+                            + server.Id
+                            + ")"
+                );
+            }
+        }
+
+        if (rows.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        var sb = new StringBuilder();
+        sb.AppendLine("# On-demand tools");
+        sb.AppendLine(
+            "Call mcp_discover with a serverId before using a tool below. Hidden tools accept full arguments once discovered."
+        );
+        foreach (string row in rows)
+        {
+            sb.AppendLine(row);
+        }
+
+        int omitted = available - rows.Count;
+        if (omitted > 0)
+        {
+            sb.AppendLine("- ... " + omitted + " more; call mcp_discover({}) to list servers");
+        }
+
+        return sb.ToString().TrimEnd();
+    }
+
+    private static string StripMcpServerPrefix(string? description)
+    {
+        string text = (description ?? string.Empty).Trim();
+        if (!text.StartsWith("[MCP:", StringComparison.Ordinal))
+        {
+            return text;
+        }
+
+        int end = text.IndexOf("] ", StringComparison.Ordinal);
+        if (end < 0)
+        {
+            return text;
+        }
+
+        return end + 2 < text.Length ? text.Substring(end + 2).TrimStart() : string.Empty;
+    }
 }

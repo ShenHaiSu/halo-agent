@@ -11,6 +11,9 @@ using Xunit;
 namespace HaloAgent.Tests;
 
 // 调度映射验收：UNKNOWN_TOOL 后缀建议（只建议不代调）、歧义给候选、无命中不瞎猜、坏 JSON 判 INVALID_JSON_ARGUMENTS。
+// 动态校验注册表与桥事件队列是进程级全局共享：多管理器同名工具键会互相覆盖与清理，
+// 并行会把在测 schema 提前反注册成 UNKNOWN_TOOL 抖动，故与其它管理器用例共用串行集合。
+[Collection("HostBridgeEventQueue")]
 public sealed class McpDispatchSuggestionTests
 {
     private sealed class InMemoryStore : IMcpServerConfigStore

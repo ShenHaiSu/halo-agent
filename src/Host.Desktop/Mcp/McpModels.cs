@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Host.Desktop.Infrastructure.Storage;
 
 namespace Host.Desktop.Mcp;
@@ -227,7 +228,12 @@ public sealed record McpServerDetailDto(
 );
 
 /// <summary>远端工具视图（供设置页工具列表）。</summary>
-public sealed record McpToolViewDto(string ExternalName, string RemoteName, string Description);
+public sealed record McpToolViewDto(
+    string ExternalName,
+    string RemoteName,
+    string Description,
+    string ParametersJson = ""
+);
 
 /// <summary>生命周期操作结果（桥信封直接透传）。</summary>
 public sealed record McpOpResult(bool Ok, string? Code = null, string? Message = null)
@@ -235,4 +241,115 @@ public sealed record McpOpResult(bool Ok, string? Code = null, string? Message =
     public static McpOpResult Success(string? message = null) => new(true, null, message);
 
     public static McpOpResult Fail(string code, string message) => new(false, code, message);
+}
+
+/// <summary>工具参数 Schema 归一：递归补齐缺失的 required 空数组；坏 JSON 与非对象原样返回。</summary>
+public static class McpSchemaNormalizer
+{
+    private static readonly string[] ListKeys = { "anyOf", "oneOf", "allOf" };
+
+    /// <summary>
+    /// 递归补齐每个对象型 schema 缺失的 required（空数组，不改变可选语义）；幂等。
+    /// 中继侧严格模式要求对象 schema 显式携带 required，缺失会被拒绝。
+    /// </summary>
+    public static string Normalize(string? parametersJson)
+    {
+        if (string.IsNullOrWhiteSpace(parametersJson))
+        {
+            return parametersJson ?? string.Empty;
+        }
+
+        JsonNode? root;
+        try
+        {
+            root = JsonNode.Parse(parametersJson);
+        }
+        catch (JsonException)
+        {
+            return parametersJson;
+        }
+        catch (ArgumentException)
+        {
+            return parametersJson;
+        }
+
+        if (root is not JsonObject rootObject)
+        {
+            return parametersJson;
+        }
+
+        bool changed = false;
+        WalkSchema(rootObject, ref changed);
+        return changed ? rootObject.ToJsonString() : parametersJson;
+    }
+
+    private static void WalkSchema(JsonObject schema, ref bool changed)
+    {
+        if (!schema.ContainsKey("required"))
+        {
+            schema["required"] = new JsonArray();
+            changed = true;
+        }
+
+        if (
+            schema.TryGetPropertyValue("properties", out JsonNode? props)
+            && props is JsonObject propsObject
+        )
+        {
+            foreach (var entry in propsObject)
+            {
+                if (entry.Value is JsonObject child)
+                {
+                    WalkSchema(child, ref changed);
+                }
+            }
+        }
+
+        WalkChild(schema, "items", ref changed);
+        WalkChild(schema, "additionalProperties", ref changed);
+
+        if (
+            schema.TryGetPropertyValue("prefixItems", out JsonNode? prefix)
+            && prefix is JsonArray prefixArray
+        )
+        {
+            WalkItems(prefixArray, ref changed);
+        }
+
+        foreach (string key in ListKeys)
+        {
+            if (schema.TryGetPropertyValue(key, out JsonNode? list) && list is JsonArray array)
+            {
+                WalkItems(array, ref changed);
+            }
+        }
+    }
+
+    private static void WalkChild(JsonObject schema, string key, ref bool changed)
+    {
+        if (!schema.TryGetPropertyValue(key, out JsonNode? node))
+        {
+            return;
+        }
+
+        if (node is JsonObject child)
+        {
+            WalkSchema(child, ref changed);
+        }
+        else if (node is JsonArray array)
+        {
+            WalkItems(array, ref changed);
+        }
+    }
+
+    private static void WalkItems(JsonArray array, ref bool changed)
+    {
+        foreach (JsonNode? item in array)
+        {
+            if (item is JsonObject child)
+            {
+                WalkSchema(child, ref changed);
+            }
+        }
+    }
 }

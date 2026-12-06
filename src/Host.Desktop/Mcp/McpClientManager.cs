@@ -87,7 +87,8 @@ public sealed class McpClientManager : IAsyncDisposable
         // 否则声明放行但 Validate 判 UNKNOWN_TOOL。
         var discover = new McpDiscoverTool(
             () => ListServerDtos().ToList(),
-            id => ListToolDtos(id).ToList()
+            id => ListToolDtos(id).ToList(),
+            names => _tools.ActivateDiscovered(names)
         );
         _tools.Register(discover);
         try
@@ -119,7 +120,11 @@ public sealed class McpClientManager : IAsyncDisposable
         }
 
         target.Register(
-            new McpDiscoverTool(() => ListServerDtos().ToList(), id => ListToolDtos(id).ToList())
+            new McpDiscoverTool(
+                () => ListServerDtos().ToList(),
+                id => ListToolDtos(id).ToList(),
+                names => target.ActivateDiscovered(names)
+            )
         );
         foreach (var connection in _connections.Values)
         {
@@ -471,7 +476,12 @@ public sealed class McpClientManager : IAsyncDisposable
     {
         return _connections.TryGetValue(id, out var connection)
             ? connection
-                .Tools.Select(t => new McpToolViewDto(t.Name, t.RemoteName, t.Description))
+                .Tools.Select(t => new McpToolViewDto(
+                    t.Name,
+                    t.RemoteName,
+                    t.Description,
+                    t.InputSchemaJson
+                ))
                 .OrderBy(d => d.ExternalName, StringComparer.Ordinal)
                 .ToList()
             : Array.Empty<McpToolViewDto>();
@@ -498,6 +508,7 @@ public sealed class McpClientManager : IAsyncDisposable
         }
 
         _connections.Clear();
+        _tools.ClearDiscoverActivated();
 
         try
         {
@@ -541,13 +552,15 @@ public sealed class McpClientManager : IAsyncDisposable
             StringComparer.OrdinalIgnoreCase
         );
 
+        string normalizedSchema = McpSchemaNormalizer.Normalize(tool.InputSchemaJson);
+
         var adapter = new McpToolAdapter(
             externalName,
             config.Id,
             config.Name,
             tool.Name,
             tool.Description,
-            tool.InputSchemaJson,
+            normalizedSchema,
             invoker,
             () => connection.IsHealthy,
             null,
@@ -555,7 +568,7 @@ public sealed class McpClientManager : IAsyncDisposable
         );
 
         // schema 与 handler 成对：schema 先注册（坏 schema 抛异常则不入库），handler 失败回滚 schema。
-        ToolCallValidator.RegisterDynamicSchema(externalName, tool.InputSchemaJson);
+        ToolCallValidator.RegisterDynamicSchema(externalName, normalizedSchema);
         try
         {
             _tools.Register(adapter);
@@ -602,6 +615,7 @@ public sealed class McpClientManager : IAsyncDisposable
         }
 
         ToolCallValidator.UnregisterDynamicSchema(externalName);
+        _tools.DeactivateDiscovered(externalName);
         _externalToRef.TryRemove(externalName, out _);
     }
 
