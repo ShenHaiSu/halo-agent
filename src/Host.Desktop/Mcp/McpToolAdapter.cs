@@ -32,6 +32,12 @@ public sealed class McpToolAdapter : IToolHandler
     private readonly Func<bool> _isHealthy;
     private readonly Func<string?, bool> _exists;
     private readonly bool _requireConfirm;
+    private readonly McpCallRegistry? _callRegistry;
+    private readonly Func<
+        string,
+        string,
+        (bool Ok, string? Code, string? Message)
+    >? _preInvokeCheck;
 
     public McpToolAdapter(
         string externalName,
@@ -43,7 +49,9 @@ public sealed class McpToolAdapter : IToolHandler
         IMcpProtocolInvoker invoker,
         Func<bool>? isHealthy = null,
         Func<string?, bool>? exists = null,
-        bool requireConfirm = false
+        bool requireConfirm = false,
+        McpCallRegistry? callRegistry = null,
+        Func<string, string, (bool Ok, string? Code, string? Message)>? preInvokeCheck = null
     )
     {
         Name = externalName ?? string.Empty;
@@ -59,6 +67,8 @@ public sealed class McpToolAdapter : IToolHandler
         _isHealthy = isHealthy ?? (() => true);
         _exists = exists ?? (path => !string.IsNullOrWhiteSpace(path));
         _requireConfirm = requireConfirm;
+        _callRegistry = callRegistry;
+        _preInvokeCheck = preInvokeCheck;
     }
 
     public string Name { get; }
@@ -87,11 +97,28 @@ public sealed class McpToolAdapter : IToolHandler
         CancellationToken ct = default
     )
     {
+        var invocationCheck = _preInvokeCheck?.Invoke(_serverId, _remoteName);
+        if (invocationCheck.HasValue && !invocationCheck.Value.Ok)
+        {
+            return ToolResult.FailCode(
+                invocationCheck.Value.Code ?? McpErrorCodes.Unavailable,
+                invocationCheck.Value.Message ?? $"MCP 工具 '{_remoteName}' 暂不可用。"
+            );
+        }
+
         if (!_isHealthy())
         {
             return ToolResult.FailCode(
                 McpErrorCodes.Disconnected,
                 $"MCP server '{_serverName}' 连接不可用（工具 '{_remoteName}'）。请检查服务器状态后重试。"
+            );
+        }
+
+        if (!_exists(_remoteName))
+        {
+            return ToolResult.FailCode(
+                McpErrorCodes.ToolNotFound,
+                $"MCP 工具 '{_remoteName}' 不在 server '{_serverName}' 的发现列表中。"
             );
         }
 
@@ -172,14 +199,27 @@ public sealed class McpToolAdapter : IToolHandler
 
         var startUtc = DateTimeOffset.UtcNow;
         var sw = System.Diagnostics.Stopwatch.StartNew();
+        CancellationToken linkedToken = ct;
+        CancellationTokenSource? owned = null;
+        if (_callRegistry != null)
+        {
+            linkedToken = _callRegistry.Link(
+                context.SessionId,
+                ct,
+                context.CancellationToken,
+                out owned
+            );
+        }
+        else
+        {
+            owned = CancellationTokenSource.CreateLinkedTokenSource(ct, context.CancellationToken);
+            linkedToken = owned.Token;
+        }
+
         try
         {
-            using var linked = CancellationTokenSource.CreateLinkedTokenSource(
-                ct,
-                context.CancellationToken
-            );
             var result = await _invoker
-                .CallToolAsync(_remoteName, arguments, linked.Token)
+                .CallToolAsync(_remoteName, arguments, linkedToken)
                 .ConfigureAwait(false);
             var mapped = MapResult(result);
             McpAuditLog.Append(
@@ -196,6 +236,7 @@ public sealed class McpToolAdapter : IToolHandler
         }
         catch (OperationCanceledException)
         {
+            bool cancelled = ct.IsCancellationRequested || linkedToken.IsCancellationRequested;
             McpAuditLog.Append(
                 context.DataRoot,
                 _serverId,
@@ -203,12 +244,12 @@ public sealed class McpToolAdapter : IToolHandler
                 startUtc,
                 sw.ElapsedMilliseconds,
                 false,
-                ct.IsCancellationRequested ? McpErrorCodes.Cancelled : McpErrorCodes.Timeout,
+                cancelled ? McpErrorCodes.Cancelled : McpErrorCodes.Timeout,
                 argShape
             );
             return ToolResult.FailCode(
-                ct.IsCancellationRequested ? McpErrorCodes.Cancelled : McpErrorCodes.Timeout,
-                ct.IsCancellationRequested ? "MCP 工具调用已被取消。" : "MCP 工具调用超时。"
+                cancelled ? McpErrorCodes.Cancelled : McpErrorCodes.Timeout,
+                cancelled ? "MCP 工具调用已被取消。" : "MCP 工具调用超时。"
             );
         }
         catch (McpProtocolException ex)
@@ -271,6 +312,18 @@ public sealed class McpToolAdapter : IToolHandler
                 argShape
             );
             return ToolResult.FailCode(McpErrorCodes.TransportError, $"MCP 工具调用异常：{safe}");
+        }
+        finally
+        {
+            // 调用结束摘除会话登记；整组停止只取消令牌不关共享连接（停止接线见后续远期验收）。
+            if (_callRegistry != null)
+            {
+                _callRegistry.Release(context.SessionId, owned);
+            }
+            else
+            {
+                owned?.Dispose();
+            }
         }
     }
 
@@ -376,6 +429,9 @@ public static class McpErrorCodes
     public const string ConfirmTimeout = "MCP_CONFIRM_TIMEOUT";
     public const string ConfirmUnavailable = "MCP_CONFIRM_UNAVAILABLE";
     public const string InvalidJsonArguments = "INVALID_JSON_ARGUMENTS";
+    public const string ToolNotFound = "MCP_TOOL_NOT_FOUND";
+    public const string Unavailable = "MCP_UNAVAILABLE";
+    public const string LimitExceeded = "MCP_LIMIT_EXCEEDED";
 }
 
 /// <summary>工具名归一：小写、非 [a-z0-9_-] 转 '_'、截断；对外名带 mcp_ 前缀防撞名。</summary>

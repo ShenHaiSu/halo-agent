@@ -187,6 +187,39 @@ public sealed partial class HostBridgeFacade
         }
     }
 
+    /// <summary>探测某个 server 的连通性（可测已禁用的服务，不改写启用状态）。</summary>
+    public async Task<BridgeResponse<Host.Desktop.Mcp.McpOpResult>> TestMcpServerConnection(
+        string id
+    )
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(id))
+            {
+                return BridgeResponse<Host.Desktop.Mcp.McpOpResult>.Fail(
+                    "INVALID_ARGS",
+                    "server id 不能为空。"
+                );
+            }
+
+            var result = await McpManagerInternal.TestConnectionAsync(id).ConfigureAwait(false);
+            return result.Ok
+                ? BridgeResponse<Host.Desktop.Mcp.McpOpResult>.Success(result)
+                : BridgeResponse<Host.Desktop.Mcp.McpOpResult>.Fail(
+                    result.Code ?? Host.Desktop.Mcp.McpErrorCodes.InvokeError,
+                    result.Message ?? "MCP server 连通性探测失败。"
+                );
+        }
+        catch (Exception ex)
+        {
+            HaloLogger.App.Error("TestMcpServerConnection failed", ex);
+            return BridgeResponse<Host.Desktop.Mcp.McpOpResult>.Fail(
+                Host.Desktop.Mcp.McpErrorCodes.InvokeError,
+                HaloLogger.MaskSensitiveText(ex.Message)
+            );
+        }
+    }
+
     /// <summary>删除某个 server（先断开，再移除配置）。</summary>
     public async Task<BridgeResponse<Host.Desktop.Mcp.McpOpResult>> RemoveMcpServer(string id)
     {
