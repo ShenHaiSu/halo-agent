@@ -68,7 +68,7 @@ export function mockProviderTransferMethods(s: MockState): Partial<HostBridgeApi
         const apply = parsed.providers.find((p) => p.tempId === provider.tempId);
         if (!apply) continue;
         const existing = doc.providers.find((p) => p.baseUrl.toLowerCase() === provider.baseUrl.toLowerCase());
-        const models = provider.models
+        const importedModels = provider.models
           .filter((m) => apply.importedModelIds.includes(m.id))
           .map((m) => ({
             id: m.id,
@@ -83,6 +83,13 @@ export function mockProviderTransferMethods(s: MockState): Partial<HostBridgeApi
             visionDetail: 'high',
             includeReasoningInHistory: true,
           }));
+        // 勾选=用导出覆盖；未勾选的 overlap=保留本地原样；未勾选的 new=不引入。
+        const keptLocal = existing
+          ? existing.models.filter(
+              (m) => !apply.importedModelIds.includes(m.id) && provider.models.some((pm) => pm.id === m.id && pm.relation === 'overlap')
+            )
+          : [];
+        const models = [...importedModels, ...keptLocal];
         if (existing) {
           existing.name = provider.name;
           existing.enabled = provider.enabled;

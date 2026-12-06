@@ -162,4 +162,27 @@ describe('providerTransferStore', () => {
     expect(store.manifest).toBeNull();
     expect(store.errorCode).toBe('');
   });
+
+  it('未勾选 overlap 模型计入 uncheckedOverlapCount（保留本地提示）', async () => {
+    const store = useProviderTransferStore();
+    await store.chooseFile();
+    store.setPassword('pwd');
+    await store.decode();
+    // 默认全选 → 未勾选 overlap 为 0
+    expect(store.uncheckedOverlapCount).toBe(0);
+    // 取消勾选 overlap 的 gpt-4o
+    store.toggleModel('t1', 'gpt-4o', false);
+    expect(store.uncheckedOverlapCount).toBe(1);
+  });
+
+  it('应用成功后记录后端完成文案（缺省为空串，UI 回退默认文案）', async () => {
+    const store = useProviderTransferStore();
+    await store.chooseFile();
+    store.setPassword('pwd');
+    await store.decode();
+    const res = await store.apply();
+    expect(res.ok).toBe(true);
+    expect(store.step).toBe(4);
+    expect(store.lastAppliedMessage).toBe('');
+  });
 });

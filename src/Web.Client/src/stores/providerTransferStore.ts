@@ -33,10 +33,19 @@ export const useProviderTransferStore = defineStore('providerTransfer', () => {
   const errorCode = ref('');
   const errorMessage = ref('');
   const lastAppliedCount = ref(0);
+  const lastAppliedMessage = ref('');
 
   const providers = computed<ImportProviderManifest[]>(() => manifest.value?.providers ?? []);
 
   const canApply = computed(() => !!manifest.value && providers.value.length > 0 && !loading.value);
+
+  // 未勾选的本地已有模型数：根治合入后这些模型将保留本地版本，仅作提示用。
+  const uncheckedOverlapCount = computed(() =>
+    providers.value.reduce((sum, p) => {
+      const kept = importedByTempId.value[p.tempId] ?? [];
+      return sum + p.models.filter((m) => m.relation === 'overlap' && !kept.includes(m.id)).length;
+    }, 0)
+  );
 
   function reset(): void {
     step.value = 1;
@@ -49,6 +58,7 @@ export const useProviderTransferStore = defineStore('providerTransfer', () => {
     errorCode.value = '';
     errorMessage.value = '';
     lastAppliedCount.value = 0;
+    lastAppliedMessage.value = '';
   }
 
   function fail(code: string, message: string): void {
@@ -177,6 +187,7 @@ export const useProviderTransferStore = defineStore('providerTransfer', () => {
       const res = await getHostBridge().applyImport(request);
       if (res.ok && res.data) {
         lastAppliedCount.value = request.providers.length;
+        lastAppliedMessage.value = res.message ?? '';
         manifest.value = null;
         apiKeyByTempId.value = {};
         importedByTempId.value = {};
@@ -208,8 +219,10 @@ export const useProviderTransferStore = defineStore('providerTransfer', () => {
     errorCode,
     errorMessage,
     lastAppliedCount,
+    lastAppliedMessage,
     providers,
     canApply,
+    uncheckedOverlapCount,
     reset,
     chooseFile,
     setFilePath,
