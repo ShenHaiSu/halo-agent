@@ -77,6 +77,11 @@ public sealed class ToolContext
     public bool SubAllowMemoryWrite { get; set; } = false;
     public CancellationToken CancellationToken { get; init; } = CancellationToken.None;
 
+    /// <summary>
+    /// 编排传入的执行模式（只读编排由上层填入 plan/goal；为空表示不限制，历史调用零改动）。
+    /// </summary>
+    public string? Mode { get; set; }
+
     /// <summary>need09-07：skill/memory 工具默认写域（模型不填 scope 即写 Project，防污染全局）。</summary>
     public string SkillMemoryScopeDefault { get; init; } = "project";
 

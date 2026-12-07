@@ -8,6 +8,9 @@ using Xunit;
 namespace HaloAgent.Tests;
 
 /// <summary>诊断：McpClientManager 构造后是否把 mcp_discover 注册进同一个 ToolRegistry。</summary>
+// 动态校验注册表与桥事件队列是进程级全局共享：多管理器同名工具键会互相覆盖与清理，
+// 并行会把在测 schema 提前反注册成 UNKNOWN_TOOL 抖动，故与其它管理器用例共用串行集合。
+[Collection("HostBridgeEventQueue")]
 public sealed class McpDiscoverRegistrationTests
 {
     private static IMcpServerConfigStore TempStore()

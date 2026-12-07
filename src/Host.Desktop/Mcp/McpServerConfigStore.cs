@@ -90,8 +90,14 @@ public sealed class McpServerConfigStore : IMcpServerConfigStore
                 throw new McpConfigValidationException(error);
             }
 
-            var env = BuildCredentials(config.Env, secrets, config.Id, "env");
-            var headers = BuildCredentials(config.Headers, secrets, config.Id, "header");
+            // 新增凭据键归属与其传输类型对应的凭据区，避免本地启动被注入请求头。
+            bool stdio = string.Equals(
+                config.Transport,
+                McpTransports.Stdio,
+                StringComparison.OrdinalIgnoreCase
+            );
+            var env = BuildCredentials(config.Env, secrets, config.Id, "env", stdio);
+            var headers = BuildCredentials(config.Headers, secrets, config.Id, "header", !stdio);
             var saved = McpConfigDocumentParser.Normalize(
                 config with
                 {
@@ -220,7 +226,8 @@ public sealed class McpServerConfigStore : IMcpServerConfigStore
         IReadOnlyList<McpCredential>? existing,
         IReadOnlyDictionary<string, string?>? secrets,
         string serverId,
-        string scope
+        string scope,
+        bool includeNewKeys
     )
     {
         var result = new List<McpCredential>();
@@ -268,7 +275,7 @@ public sealed class McpServerConfigStore : IMcpServerConfigStore
             );
         }
 
-        if (secrets == null)
+        if (secrets == null || !includeNewKeys)
         {
             return result;
         }

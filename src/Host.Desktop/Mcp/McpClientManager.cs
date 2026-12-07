@@ -1,4 +1,7 @@
 using System.Collections.Concurrent;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 using Host.Desktop.Infrastructure.Logging;
 using Host.Desktop.Tools;
 using Host.Desktop.Tools.Validation;
@@ -14,6 +17,9 @@ public sealed class McpConnection : IAsyncDisposable
     public McpConnectionStatus Status { get; set; } = McpConnectionStatus.Disconnected;
     public IReadOnlyList<McpToolAdapter> Tools { get; set; } = Array.Empty<McpToolAdapter>();
     public string? LastError { get; set; }
+
+    /// <summary>连接建立时的配置指纹（传输/命令/参数/凭据/地址/超时哈希，名称与开关不计入）。</summary>
+    public string? ConfigurationHash { get; set; }
 
     public int RegisteredToolCount => Tools.Count;
 
@@ -57,6 +63,23 @@ public sealed class McpClientManager : IAsyncDisposable
     private readonly ConcurrentDictionary<string, McpConnection> _connections =
         new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>单工作区装配上限（当前单工作区即全局，超限拒绝新连接）。</summary>
+    public const int MaxActiveServers = 16;
+
+    /// <summary>连接缓存上限（含断开占位，超限按最久未用逐出）。</summary>
+    public const int MaxCachedConnections = 64;
+    private readonly ConcurrentDictionary<string, int> _activeCalls =
+        new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, DateTimeOffset> _lastUsedAt =
+        new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, Task<McpOpResult>> _connecting =
+        new(StringComparer.OrdinalIgnoreCase);
+    private readonly object _connectingLock = new();
+    private readonly McpCallRegistry _calls = new();
+
+    /// <summary>连接审计落盘根目录（与调用审计同一文件；为空则按默认临时目录）。</summary>
+    private readonly string? _auditRoot;
+
     /// <summary>
     /// 只读反查表（external → 远端名/serverId）：仅供 UNKNOWN_TOOL 建议文本读取，不做调度路由。
     /// RegisterAdapter/UnregisterTool/RollbackTool 同步维护。
@@ -71,13 +94,15 @@ public sealed class McpClientManager : IAsyncDisposable
         IMcpServerConfigStore store,
         ToolRegistry tools,
         Func<McpServerConfig, IMcpTransport>? transportFactory = null,
-        Func<System.Net.Http.HttpClient>? httpClientFactory = null
+        Func<System.Net.Http.HttpClient>? httpClientFactory = null,
+        string? auditRoot = null
     )
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _tools = tools ?? throw new ArgumentNullException(nameof(tools));
         _transportFactory = transportFactory;
         _httpClientFactory = httpClientFactory;
+        _auditRoot = auditRoot;
 
         // 注入只读建议委托：UNKNOWN_TOOL 时拼「可能想调用的是 mcp_*」文本（不改名、不代调）。
         _tools.McpNameSuggester = SuggestMcpName;
@@ -87,7 +112,8 @@ public sealed class McpClientManager : IAsyncDisposable
         // 否则声明放行但 Validate 判 UNKNOWN_TOOL。
         var discover = new McpDiscoverTool(
             () => ListServerDtos().ToList(),
-            id => ListToolDtos(id).ToList()
+            id => ListToolDtos(id).ToList(),
+            names => _tools.ActivateDiscovered(names)
         );
         _tools.Register(discover);
         try
@@ -119,7 +145,11 @@ public sealed class McpClientManager : IAsyncDisposable
         }
 
         target.Register(
-            new McpDiscoverTool(() => ListServerDtos().ToList(), id => ListToolDtos(id).ToList())
+            new McpDiscoverTool(
+                () => ListServerDtos().ToList(),
+                id => ListToolDtos(id).ToList(),
+                names => target.ActivateDiscovered(names)
+            )
         );
         foreach (var connection in _connections.Values)
         {
@@ -137,21 +167,74 @@ public sealed class McpClientManager : IAsyncDisposable
         }
     }
 
-    public async Task<McpOpResult> ConnectAsync(string id, CancellationToken ct = default)
+    /// <summary>
+    /// 连接指定 server。pin 供探测与前台操作使用：同乘在途握手、失败指纹下重握；
+    /// 非 pin 的后台恢复遇到失败指纹直接返回，不重复握手。
+    /// </summary>
+    public Task<McpOpResult> ConnectAsync(
+        string id,
+        bool pin = false,
+        CancellationToken ct = default
+    ) => ConnectInternalAsync(id, pin, bypassDisabledCheck: false, ct);
+
+    /// <summary>
+    /// 连通性探测：读存量配置做一次 pin 握手；已禁用的服务临时绕过启用检查但不写回，
+    /// 测完保留连接且不污染配置列表。
+    /// </summary>
+    public Task<McpOpResult> TestConnectionAsync(string id, CancellationToken ct = default) =>
+        ConnectInternalAsync(id, pin: true, bypassDisabledCheck: true, ct);
+
+    /// <summary>会话停止入口：取消该会话的在途远端调用，不关闭共享连接。</summary>
+    public void CancelSessionCalls(string sessionId) => _calls.CancelSessionCalls(sessionId);
+
+    private async Task<McpOpResult> ConnectInternalAsync(
+        string id,
+        bool pin,
+        bool bypassDisabledCheck,
+        CancellationToken ct
+    )
     {
+        var attemptSw = System.Diagnostics.Stopwatch.StartNew();
         if (string.IsNullOrWhiteSpace(id))
         {
+            McpAuditLog.AppendConnect(
+                _auditRoot,
+                id ?? string.Empty,
+                string.Empty,
+                false,
+                0,
+                attemptSw.ElapsedMilliseconds,
+                "INVALID_ARGS"
+            );
             return McpOpResult.Fail("INVALID_ARGS", "server id 不能为空。");
         }
 
         var config = _store.Get(id);
         if (config == null)
         {
+            McpAuditLog.AppendConnect(
+                _auditRoot,
+                id,
+                string.Empty,
+                false,
+                0,
+                attemptSw.ElapsedMilliseconds,
+                McpErrorCodes.ServerNotFound
+            );
             return McpOpResult.Fail(McpErrorCodes.ServerNotFound, $"MCP server '{id}' 不存在。");
         }
 
-        if (!config.Enabled)
+        if (!config.Enabled && !bypassDisabledCheck)
         {
+            McpAuditLog.AppendConnect(
+                _auditRoot,
+                id,
+                config.Transport ?? string.Empty,
+                false,
+                0,
+                attemptSw.ElapsedMilliseconds,
+                McpErrorCodes.ServerNotFound
+            );
             return McpOpResult.Fail(
                 McpErrorCodes.ServerNotFound,
                 $"MCP server '{id}' 已禁用，请先启用后再连接。"
@@ -161,33 +244,200 @@ public sealed class McpClientManager : IAsyncDisposable
         string? validationError = McpConfigDocumentParser.Validate(config);
         if (validationError != null)
         {
+            McpAuditLog.AppendConnect(
+                _auditRoot,
+                id,
+                config.Transport ?? string.Empty,
+                false,
+                0,
+                attemptSw.ElapsedMilliseconds,
+                McpErrorCodes.ConfigError
+            );
             return McpOpResult.Fail(McpErrorCodes.ConfigError, validationError);
         }
 
+        if (pin)
+        {
+            _activeCalls.AddOrUpdate(id, 1, (_, current) => current + 1);
+        }
+
+        try
+        {
+            Task<McpOpResult> handshake;
+            bool created;
+            lock (_connectingLock)
+            {
+                created = !_connecting.TryGetValue(id, out handshake!);
+                if (created)
+                {
+                    handshake = ConnectWithCacheAsync(id, config, pin, ct);
+                    _connecting[id] = handshake;
+                }
+            }
+
+            try
+            {
+                return await handshake.ConfigureAwait(false);
+            }
+            finally
+            {
+                if (created)
+                {
+                    ((ICollection<KeyValuePair<string, Task<McpOpResult>>>)_connecting).Remove(
+                        new KeyValuePair<string, Task<McpOpResult>>(id, handshake)
+                    );
+                }
+            }
+        }
+        finally
+        {
+            if (pin)
+            {
+                _activeCalls.AddOrUpdate(id, 0, (_, current) => current > 0 ? current - 1 : 0);
+            }
+        }
+    }
+
+    private async Task<McpOpResult> ConnectWithCacheAsync(
+        string id,
+        McpServerConfig config,
+        bool pin,
+        CancellationToken ct
+    )
+    {
         var gate = _gates.GetOrAdd(id, _ => new SemaphoreSlim(1, 1));
+        var connectSw = System.Diagnostics.Stopwatch.StartNew();
         await gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            var connection = _connections.GetOrAdd(
-                id,
-                key => new McpConnection { Config = config }
-            );
-            connection.Config = config;
+            var current = _store.Get(id) ?? config;
+            McpConnection? connection = null;
+            if (!_connections.TryGetValue(id, out connection))
+            {
+                // 新占位先逐出再加入，避免“先加入后检查”导致一次多踢。
+                while (_connections.Count >= MaxCachedConnections)
+                {
+                    if (!await TryEvictLeastRecentlyUsedAsync(id).ConfigureAwait(false))
+                    {
+                        McpAuditLog.AppendConnect(
+                            _auditRoot,
+                            id,
+                            current.Transport ?? string.Empty,
+                            false,
+                            0,
+                            connectSw.ElapsedMilliseconds,
+                            McpErrorCodes.LimitExceeded
+                        );
+                        return McpOpResult.Fail(
+                            McpErrorCodes.LimitExceeded,
+                            "连接缓存已满且无可逐出的空闲连接，请先断开不用的服务。"
+                        );
+                    }
+                }
+
+                connection = _connections.GetOrAdd(
+                    id,
+                    key => new McpConnection { Config = current }
+                );
+            }
+
+            if (connection.Status == McpConnectionStatus.Error)
+            {
+                if (!pin)
+                {
+                    McpAuditLog.AppendConnect(
+                        _auditRoot,
+                        id,
+                        current.Transport ?? string.Empty,
+                        false,
+                        0,
+                        connectSw.ElapsedMilliseconds,
+                        McpErrorCodes.ConnectError
+                    );
+                    return McpOpResult.Fail(
+                        McpErrorCodes.ConnectError,
+                        connection.LastError ?? "连接失败，稍后可手动重试。"
+                    );
+                }
+
+                // 计数含本次（入口先加 1），大于 1 说明另有驻留使用者在用旧连接，暂不重握。
+                if (GetActiveCallCount(id) > 1)
+                {
+                    McpAuditLog.AppendConnect(
+                        _auditRoot,
+                        id,
+                        current.Transport ?? string.Empty,
+                        false,
+                        0,
+                        connectSw.ElapsedMilliseconds,
+                        McpErrorCodes.ConnectError
+                    );
+                    return McpOpResult.Fail(
+                        McpErrorCodes.ConnectError,
+                        connection.LastError ?? "连接失败，有探测正在进行，稍后重试。"
+                    );
+                }
+
+                await CloseTransportOnlyAsync(connection).ConfigureAwait(false);
+            }
+
             if (connection.Status == McpConnectionStatus.Connected)
             {
+                connection.Config = current;
+                connection.ConfigurationHash ??= ComputeConfigurationHash(current);
+                _lastUsedAt[id] = DateTimeOffset.UtcNow;
+                McpAuditLog.AppendConnect(
+                    _auditRoot,
+                    id,
+                    current.Transport ?? string.Empty,
+                    true,
+                    connection.RegisteredToolCount,
+                    connectSw.ElapsedMilliseconds,
+                    null
+                );
                 return McpOpResult.Success("已连接。");
             }
 
+            int activeOthers = 0;
+            foreach (var entry in _connections)
+            {
+                if (
+                    !string.Equals(entry.Key, id, StringComparison.OrdinalIgnoreCase)
+                    && entry.Value.Status == McpConnectionStatus.Connected
+                )
+                {
+                    activeOthers++;
+                }
+            }
+
+            if (activeOthers >= MaxActiveServers)
+            {
+                McpAuditLog.AppendConnect(
+                    _auditRoot,
+                    id,
+                    current.Transport ?? string.Empty,
+                    false,
+                    0,
+                    connectSw.ElapsedMilliseconds,
+                    McpErrorCodes.LimitExceeded
+                );
+                return McpOpResult.Fail(
+                    McpErrorCodes.LimitExceeded,
+                    $"已连接服务达到上限 {MaxActiveServers} 个，请先断开不用的服务。"
+                );
+            }
+
+            connection.Config = current;
             connection.Status = McpConnectionStatus.Connecting;
             connection.LastError = null;
 
-            var transport = _transportFactory?.Invoke(config) ?? CreateTransport(config);
+            var transport = _transportFactory?.Invoke(current) ?? CreateTransport(current);
             IMcpProtocolInvoker invoker;
             McpProtocolClient? client = null;
             try
             {
                 await transport.OpenAsync(ct).ConfigureAwait(false);
-                client = new McpProtocolClient(transport, config.Id);
+                client = new McpProtocolClient(transport, current.Id);
                 await client.InitializeAsync(ct).ConfigureAwait(false);
                 invoker = client;
 
@@ -200,7 +450,7 @@ public sealed class McpClientManager : IAsyncDisposable
                     string externalName = string.Empty;
                     try
                     {
-                        externalName = RegisterAdapter(config, tool, invoker, connection);
+                        externalName = RegisterAdapter(current, tool, invoker, connection);
                         adapter = connection.Tools.FirstOrDefault(t =>
                             string.Equals(t.Name, externalName, StringComparison.OrdinalIgnoreCase)
                         );
@@ -210,7 +460,7 @@ public sealed class McpClientManager : IAsyncDisposable
                         // 单个工具注册失败：回滚该工具，不影响其它工具与连接。
                         RollbackTool(externalName);
                         HaloLogger.App.Warn(
-                            $"MCP server '{config.Id}' 的工具 '{tool.Name}' 注册失败，已跳过：{HaloLogger.MaskSensitiveText(ex.Message)}"
+                            $"MCP server '{current.Id}' 的工具 '{tool.Name}' 注册失败，已跳过：{HaloLogger.MaskSensitiveText(ex.Message)}"
                         );
                         continue;
                     }
@@ -225,7 +475,19 @@ public sealed class McpClientManager : IAsyncDisposable
                 connection.Client = client;
                 connection.Tools = adapters;
                 connection.Status = McpConnectionStatus.Connected;
+                connection.ConfigurationHash = ComputeConfigurationHash(current);
+                connection.LastError = null;
+                _lastUsedAt[id] = DateTimeOffset.UtcNow;
                 PublishChanged();
+                McpAuditLog.AppendConnect(
+                    _auditRoot,
+                    id,
+                    current.Transport ?? string.Empty,
+                    true,
+                    adapters.Count,
+                    connectSw.ElapsedMilliseconds,
+                    null
+                );
                 return McpOpResult.Success($"已连接，发现 {adapters.Count} 个工具。");
             }
             catch (OperationCanceledException)
@@ -234,6 +496,15 @@ public sealed class McpClientManager : IAsyncDisposable
                 connection.LastError = "连接被取消。";
                 await RollbackConnectionAsync(connection).ConfigureAwait(false);
                 await transport.DisposeAsync().ConfigureAwait(false);
+                McpAuditLog.AppendConnect(
+                    _auditRoot,
+                    id,
+                    current.Transport ?? string.Empty,
+                    false,
+                    0,
+                    connectSw.ElapsedMilliseconds,
+                    McpErrorCodes.Cancelled
+                );
                 throw;
             }
             catch (Exception ex)
@@ -242,7 +513,16 @@ public sealed class McpClientManager : IAsyncDisposable
                 connection.LastError = HaloLogger.MaskSensitiveText(ex.Message);
                 await RollbackConnectionAsync(connection).ConfigureAwait(false);
                 await transport.DisposeAsync().ConfigureAwait(false);
-                HaloLogger.App.Error($"MCP server '{config.Id}' 连接失败", ex);
+                HaloLogger.App.Error($"MCP server '{current.Id}' 连接失败", ex);
+                McpAuditLog.AppendConnect(
+                    _auditRoot,
+                    id,
+                    current.Transport ?? string.Empty,
+                    false,
+                    0,
+                    connectSw.ElapsedMilliseconds,
+                    McpErrorCodes.ConnectError
+                );
                 return McpOpResult.Fail(McpErrorCodes.ConnectError, connection.LastError);
             }
         }
@@ -250,6 +530,120 @@ public sealed class McpClientManager : IAsyncDisposable
         {
             gate.Release();
         }
+    }
+
+    private int GetActiveCallCount(string id) =>
+        _activeCalls.TryGetValue(id, out int count) ? count : 0;
+
+    private static async Task CloseTransportOnlyAsync(McpConnection connection)
+    {
+        var transport = connection.Transport;
+        connection.Transport = null;
+        connection.Client = null;
+        if (transport != null)
+        {
+            try
+            {
+                await transport.DisposeAsync().ConfigureAwait(false);
+            }
+            catch
+            {
+                // 失败指纹已落盘，旧传输释放尽力而为。
+            }
+        }
+    }
+
+    private async Task<bool> TryEvictLeastRecentlyUsedAsync(string exceptId)
+    {
+        string? victim = null;
+        var oldest = DateTimeOffset.MaxValue;
+        foreach (var entry in _connections)
+        {
+            if (string.Equals(entry.Key, exceptId, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (_connecting.ContainsKey(entry.Key) || GetActiveCallCount(entry.Key) > 0)
+            {
+                continue;
+            }
+
+            var stamp = _lastUsedAt.TryGetValue(entry.Key, out var at)
+                ? at
+                : DateTimeOffset.MinValue;
+            if (stamp < oldest)
+            {
+                oldest = stamp;
+                victim = entry.Key;
+            }
+        }
+
+        if (victim == null)
+        {
+            return false;
+        }
+
+        try
+        {
+            await DisconnectAsync(victim, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch
+        {
+            // 逐出单个连接失败不阻断新连接，尽力而为。
+        }
+
+        _connections.TryRemove(victim, out _);
+        _lastUsedAt.TryRemove(victim, out _);
+        return true;
+    }
+
+    private static string ComputeConfigurationHash(McpServerConfig config)
+    {
+        var builder = new StringBuilder();
+        builder.Append(config.Transport ?? string.Empty).Append('\0');
+        builder.Append(config.Command ?? string.Empty).Append('\0');
+        foreach (var arg in config.Args ?? Array.Empty<string>())
+        {
+            builder.Append(arg).Append('');
+        }
+
+        builder.Append('\0');
+        foreach (
+            var credential in (config.Env ?? Array.Empty<McpCredential>()).OrderBy(
+                c => c.Key,
+                StringComparer.Ordinal
+            )
+        )
+        {
+            builder
+                .Append(credential.Key)
+                .Append('=')
+                .Append(credential.Encrypted ?? string.Empty)
+                .Append('');
+        }
+
+        builder.Append('\0');
+        builder.Append(config.Url ?? string.Empty).Append('\0');
+        foreach (
+            var header in (config.Headers ?? Array.Empty<McpCredential>()).OrderBy(
+                h => h.Key,
+                StringComparer.Ordinal
+            )
+        )
+        {
+            builder
+                .Append(header.Key)
+                .Append('=')
+                .Append(header.Encrypted ?? string.Empty)
+                .Append('');
+        }
+
+        builder.Append('\0');
+        builder.Append(config.TimeoutSeconds);
+        using var sha = SHA256.Create();
+        byte[] digest = sha.ComputeHash(Encoding.UTF8.GetBytes(builder.ToString()));
+        return Convert.ToHexString(digest);
     }
 
     public async Task<McpOpResult> DisconnectAsync(string id, CancellationToken ct = default)
@@ -317,7 +711,7 @@ public sealed class McpClientManager : IAsyncDisposable
     public async Task<McpOpResult> RefreshAsync(string id, CancellationToken ct = default)
     {
         await DisconnectAsync(id, ct).ConfigureAwait(false);
-        return await ConnectAsync(id, ct).ConfigureAwait(false);
+        return await ConnectAsync(id, false, ct).ConfigureAwait(false);
     }
 
     public async Task<McpOpResult> RemoveServerAsync(string id, CancellationToken ct = default)
@@ -349,14 +743,27 @@ public sealed class McpClientManager : IAsyncDisposable
         _store.Upsert(config, secrets);
         PublishChanged();
 
-        // 已存在连接：刷新以应用新配置；新 server 按 enabled 决定是否连接。
-        if (_connections.ContainsKey(config.Id))
+        // 指纹一致只更新配置不断连；指纹变化才刷新；未连接时按开关决定是否连接。
+        if (_connections.TryGetValue(config.Id, out var existing))
         {
+            string freshHash = ComputeConfigurationHash(config);
+            if (string.Equals(freshHash, existing.ConfigurationHash, StringComparison.Ordinal))
+            {
+                existing.Config = config;
+                PublishChanged();
+                if (config.Enabled && existing.Status != McpConnectionStatus.Connected)
+                {
+                    return await ConnectAsync(config.Id, false, ct).ConfigureAwait(false);
+                }
+
+                return McpOpResult.Success("已保存。");
+            }
+
             return await RefreshAsync(config.Id, ct).ConfigureAwait(false);
         }
 
         return config.Enabled
-            ? await ConnectAsync(config.Id, ct).ConfigureAwait(false)
+            ? await ConnectAsync(config.Id, false, ct).ConfigureAwait(false)
             : McpOpResult.Success("已保存（未启用）。");
     }
 
@@ -379,7 +786,7 @@ public sealed class McpClientManager : IAsyncDisposable
 
         _store.SetEnabled(id, enabled);
         return enabled
-            ? await ConnectAsync(id, ct).ConfigureAwait(false)
+            ? await ConnectAsync(id, false, ct).ConfigureAwait(false)
             : await DisconnectAsync(id, ct).ConfigureAwait(false);
     }
 
@@ -400,7 +807,13 @@ public sealed class McpClientManager : IAsyncDisposable
 
             try
             {
-                await ConnectAsync(config.Id, ct).ConfigureAwait(false);
+                var outcome = await ConnectAsync(config.Id, false, ct).ConfigureAwait(false);
+                if (!outcome.Ok)
+                {
+                    HaloLogger.App.Warn(
+                        $"MCP server '{config.Id}' 启动恢复失败：{HaloLogger.MaskSensitiveText(outcome.Message ?? outcome.Code ?? "未知错误")}"
+                    );
+                }
             }
             catch (OperationCanceledException)
             {
@@ -471,11 +884,177 @@ public sealed class McpClientManager : IAsyncDisposable
     {
         return _connections.TryGetValue(id, out var connection)
             ? connection
-                .Tools.Select(t => new McpToolViewDto(t.Name, t.RemoteName, t.Description))
+                .Tools.Select(t => new McpToolViewDto(
+                    t.Name,
+                    t.RemoteName,
+                    t.Description,
+                    t.InputSchemaJson
+                ))
                 .OrderBy(d => d.ExternalName, StringComparer.Ordinal)
                 .ToList()
             : Array.Empty<McpToolViewDto>();
     }
+
+    /// <summary>
+    /// 调用前五检：存量配置/启用开关/配置指纹/连接状态/工具归属，任一项不满足直接返回错误码，
+    /// 不进入传输层。供适配器入口与直调方共用。
+    /// </summary>
+    public bool TryCheckInvoke(
+        string serverId,
+        string remoteName,
+        out string? errorCode,
+        out string? errorMessage
+    )
+    {
+        var config = _store.Get(serverId);
+        if (config == null)
+        {
+            errorCode = McpErrorCodes.ToolNotFound;
+            errorMessage = $"MCP server '{serverId}' 不存在，工具 '{remoteName}' 不可用。";
+            return false;
+        }
+
+        if (!config.Enabled)
+        {
+            errorCode = McpErrorCodes.Unavailable;
+            errorMessage = $"MCP server '{serverId}' 已禁用，工具 '{remoteName}' 暂不可用。";
+            return false;
+        }
+
+        if (!_connections.TryGetValue(serverId, out var connection))
+        {
+            errorCode = McpErrorCodes.Unavailable;
+            errorMessage = $"MCP server '{serverId}' 未连接，工具 '{remoteName}' 暂不可用。";
+            return false;
+        }
+
+        if (
+            connection.ConfigurationHash == null
+            || !string.Equals(
+                connection.ConfigurationHash,
+                ComputeConfigurationHash(config),
+                StringComparison.Ordinal
+            )
+        )
+        {
+            errorCode = McpErrorCodes.Unavailable;
+            errorMessage = $"MCP server '{serverId}' 配置已变更，工具 '{remoteName}' 需重连后可用。";
+            return false;
+        }
+
+        if (connection.Status != McpConnectionStatus.Connected)
+        {
+            errorCode = McpErrorCodes.Unavailable;
+            errorMessage = $"MCP server '{serverId}' 连接不可用，工具 '{remoteName}' 暂不可用。";
+            return false;
+        }
+
+        bool owned = connection.Tools.Any(t =>
+            string.Equals(t.RemoteName, remoteName, StringComparison.Ordinal)
+        );
+        if (!owned)
+        {
+            errorCode = McpErrorCodes.ToolNotFound;
+            errorMessage = $"MCP 工具 '{remoteName}' 不在 server '{serverId}' 的发现列表中。";
+            return false;
+        }
+
+        errorCode = null;
+        errorMessage = null;
+        return true;
+    }
+
+    /// <summary>
+    /// 直调远端工具：先过调用前五检，再进传输；失败返回错误码不抛异常。
+    /// 适配器走各自确认与审计链路，默认不经此方法。
+    /// </summary>
+    public async Task<ToolResult> InvokeAsync(
+        string serverId,
+        string remoteName,
+        JsonElement arguments,
+        CancellationToken ct = default
+    )
+    {
+        if (!TryCheckInvoke(serverId, remoteName, out var errorCode, out var errorMessage))
+        {
+            return ToolResult.FailCode(
+                errorCode ?? McpErrorCodes.Unavailable,
+                errorMessage ?? $"MCP 工具 '{remoteName}' 暂不可用。"
+            );
+        }
+
+        if (!_connections.TryGetValue(serverId, out var connection) || connection.Client == null)
+        {
+            return ToolResult.FailCode(
+                McpErrorCodes.Unavailable,
+                $"MCP server '{serverId}' 连接不可用，工具 '{remoteName}' 暂不可用。"
+            );
+        }
+
+        _lastUsedAt[serverId] = DateTimeOffset.UtcNow;
+        try
+        {
+            var result = await connection
+                .Client.CallToolAsync(remoteName, arguments, ct)
+                .ConfigureAwait(false);
+            if (result?.IsError == true)
+            {
+                return ToolResult.FailCode(
+                    McpErrorCodes.ToolError,
+                    string.IsNullOrEmpty(result.Text) ? "MCP 工具返回错误（无详细信息）。" : result.Text
+                );
+            }
+
+            string text = result?.Text ?? string.Empty;
+            if (result?.StructuredContentJson != null)
+            {
+                text = string.IsNullOrEmpty(text)
+                    ? result.StructuredContentJson
+                    : text + "\n" + result.StructuredContentJson;
+            }
+
+            return ToolResult.Ok(text);
+        }
+        catch (OperationCanceledException)
+        {
+            return ToolResult.FailCode(
+                ct.IsCancellationRequested ? McpErrorCodes.Cancelled : McpErrorCodes.Timeout,
+                ct.IsCancellationRequested ? "MCP 工具调用已被取消。" : "MCP 工具调用超时。"
+            );
+        }
+        catch (McpProtocolException ex)
+        {
+            return ToolResult.FailCode(
+                $"MCP_{ex.Code}",
+                $"MCP 协议错误：{HaloLogger.MaskSensitiveText(ex.Message)}"
+            );
+        }
+        catch (Exception ex) when (ex is McpTransportException || ex is McpServerExitedException)
+        {
+            return ToolResult.FailCode(
+                McpErrorCodes.Disconnected,
+                $"MCP 连接已断开：{HaloLogger.MaskSensitiveText(ex.Message)}"
+            );
+        }
+        catch (Exception ex)
+        {
+            return ToolResult.FailCode(
+                McpErrorCodes.TransportError,
+                $"MCP 工具调用异常：{HaloLogger.MaskSensitiveText(ex.Message)}"
+            );
+        }
+    }
+
+    private bool IsConnectionHealthy(string id) =>
+        _connections.TryGetValue(id, out var connection)
+        && connection.Status == McpConnectionStatus.Connected;
+
+    private bool HasRemoteTool(string serverId, string? remoteName) =>
+        !string.IsNullOrWhiteSpace(remoteName)
+        && _connections.TryGetValue(serverId, out var connection)
+        && connection.Tools.Any(t =>
+            string.Equals(t.RemoteName, remoteName, StringComparison.Ordinal)
+        );
 
     public async ValueTask DisposeAsync()
     {
@@ -497,7 +1076,9 @@ public sealed class McpClientManager : IAsyncDisposable
             }
         }
 
+        _calls.DisposeAll();
         _connections.Clear();
+        _tools.ClearDiscoverActivated();
 
         try
         {
@@ -541,21 +1122,31 @@ public sealed class McpClientManager : IAsyncDisposable
             StringComparer.OrdinalIgnoreCase
         );
 
+        string normalizedSchema = McpSchemaNormalizer.Normalize(tool.InputSchemaJson);
+
+        string serverId = config.Id;
+        string remoteName = tool.Name;
         var adapter = new McpToolAdapter(
             externalName,
-            config.Id,
+            serverId,
             config.Name,
-            tool.Name,
+            remoteName,
             tool.Description,
-            tool.InputSchemaJson,
+            normalizedSchema,
             invoker,
-            () => connection.IsHealthy,
-            null,
-            config.RequireConfirm
+            () => IsConnectionHealthy(serverId),
+            name => HasRemoteTool(serverId, name),
+            config.RequireConfirm,
+            _calls,
+            (sid, remote) =>
+            {
+                bool ok = TryCheckInvoke(sid, remote, out var code, out var message);
+                return (ok, code, message);
+            }
         );
 
         // schema 与 handler 成对：schema 先注册（坏 schema 抛异常则不入库），handler 失败回滚 schema。
-        ToolCallValidator.RegisterDynamicSchema(externalName, tool.InputSchemaJson);
+        ToolCallValidator.RegisterDynamicSchema(externalName, normalizedSchema);
         try
         {
             _tools.Register(adapter);
@@ -602,6 +1193,7 @@ public sealed class McpClientManager : IAsyncDisposable
         }
 
         ToolCallValidator.UnregisterDynamicSchema(externalName);
+        _tools.DeactivateDiscovered(externalName);
         _externalToRef.TryRemove(externalName, out _);
     }
 

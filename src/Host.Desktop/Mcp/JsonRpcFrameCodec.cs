@@ -54,6 +54,23 @@ public static class McpJsonRpcFrameCodec
         return false;
     }
 
+    /// <summary>取反向请求的方法名（无 method 段返回 false）。</summary>
+    public static bool TryGetMethod(JsonElement frame, out string method)
+    {
+        method = string.Empty;
+        if (
+            frame.ValueKind == JsonValueKind.Object
+            && frame.TryGetProperty("method", out var methodEl)
+            && methodEl.ValueKind == JsonValueKind.String
+        )
+        {
+            method = methodEl.GetString() ?? string.Empty;
+            return !string.IsNullOrEmpty(method);
+        }
+
+        return false;
+    }
+
     /// <summary>是否为带 error 段的响应帧。</summary>
     public static bool TryGetError(JsonElement frame, out int code, out string message)
     {

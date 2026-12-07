@@ -1,6 +1,7 @@
 using System.Net.Http.Headers;
 using System.Text.Json;
 using Host.Desktop.Infrastructure.Logging;
+using Host.Desktop.Infrastructure.Network;
 using Host.Desktop.Infrastructure.Storage;
 
 namespace Host.Desktop.Mcp;
@@ -87,6 +88,64 @@ internal static class McpHttpTransportShared
             request.Headers.TryAddWithoutValidation(credential.Key, value);
         }
     }
+
+    /// <summary>取消通知方法名：调用方取消时尽力而为补发，携带请求序号与原因。</summary>
+    internal const string CancelledNotificationMethod = "notifications/cancelled";
+
+    /// <summary>非法响应统一码（JSON-RPC 非法请求段）。</summary>
+    internal const int InvalidResponseCode = -32600;
+
+    private static readonly HaloHttpClientFactory SharedClientFactory = new();
+
+    /// <summary>
+    /// 未注入 HttpClient 时的进程级共享后备：经 HaloHttpClientFactory 取客户端，
+    /// 底层为 SocketsHttpHandler 连接池（系统代理与操作系统 TLS 协商），与传输注释一致。
+    /// </summary>
+    internal static HttpClient CreateSharedClient() => SharedClientFactory.CreateClient();
+
+    /// <summary>单次调用预算（毫秒）：用户配置与默认值取较大者，避免小配置误杀长尾工具调用。</summary>
+    internal static int EffectiveCallTimeoutMs(McpServerConfig config) =>
+        Math.Max(config.TimeoutSeconds * 1000, McpConfigDocumentParser.CallTimeoutMs);
+
+    /// <summary>整服发现预算（毫秒）：用户配置与默认值取较大者。</summary>
+    internal static int EffectiveDiscoveryTimeoutMs(McpServerConfig config) =>
+        Math.Max(config.TimeoutSeconds * 1000, McpConfigDocumentParser.DiscoveryTimeoutMs);
+
+    /// <summary>握手连接预算（毫秒）：用户配置优先，缺省回落 10 秒。</summary>
+    internal static int EffectiveConnectTimeoutMs(McpServerConfig config) =>
+        config.TimeoutSeconds > 0
+            ? config.TimeoutSeconds * 1000
+            : McpConfigDocumentParser.ConnectTimeoutMs;
+
+    /// <summary>按请求方法解析超时预算：握手走连接预算，其余走调用预算；单测可整体覆盖收紧。</summary>
+    internal static int ResolveTimeoutBudgetMs(
+        McpServerConfig config,
+        string? method,
+        int? overrideMs = null
+    ) =>
+        overrideMs
+        ?? (
+            string.Equals(method, McpProtocolClient.Methods.Initialize, StringComparison.Ordinal)
+                ? EffectiveConnectTimeoutMs(config)
+                : EffectiveCallTimeoutMs(config)
+        );
+
+    /// <summary>读取待发送帧的方法名（通知与请求均携带）。</summary>
+    internal static string? TryReadMethod(Dictionary<string, object?> frame) =>
+        frame.TryGetValue("method", out var value) && value is string name ? name : null;
+
+    /// <summary>桌面端无对外服务能力：对 server 反向请求统一回方法不支持。</summary>
+    internal static Dictionary<string, object?> BuildMethodNotSupportedResponse(int id) =>
+        new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["jsonrpc"] = "2.0",
+            ["id"] = id,
+            ["error"] = new Dictionary<string, object?>(StringComparer.Ordinal)
+            {
+                ["code"] = -32601,
+                ["message"] = "method not supported",
+            },
+        };
 
     /// <summary>
     /// 逐行读取 SSE 流，对每个事件回调 (eventName, data)。

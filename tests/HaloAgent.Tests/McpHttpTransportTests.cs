@@ -114,9 +114,29 @@ public sealed class McpHttpTransportTests
     [Fact]
     public async Task StreamableHttp_JsonResponse_MatchesRequestId()
     {
-        var handler = new StubHandler(_ =>
-            JsonResponse("{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"ok\":true}}")
-        );
+        // 回包必须原样回显请求 id，否则会被判非法响应整服拒绝。
+        var handler = new StubHandler(req =>
+        {
+            int id = 1;
+            try
+            {
+                string sent = req.Content?.ReadAsStringAsync().GetAwaiter().GetResult() ?? "{}";
+                using var frame = JsonDocument.Parse(sent);
+                if (
+                    frame.RootElement.TryGetProperty("id", out var idEl)
+                    && idEl.ValueKind == JsonValueKind.Number
+                )
+                {
+                    id = idEl.GetInt32();
+                }
+            }
+            catch
+            {
+                // 解析失败则回默认 id。
+            }
+
+            return JsonResponse($"{{\"jsonrpc\":\"2.0\",\"id\":{id},\"result\":{{\"ok\":true}}}}");
+        });
         var client = new HttpClient(handler);
         var config = HttpConfig(McpTransports.StreamableHttp);
 

@@ -12,16 +12,7 @@ namespace Host.Desktop.Mcp;
 /// </summary>
 public sealed class McpToolAdapter : IToolHandler
 {
-    private static readonly string[] PathKeys =
-    {
-        "file_path",
-        "path",
-        "dir",
-        "directory",
-        "target_path",
-        "file",
-        "uri",
-    };
+    private const int SettleGraceMs = 3000;
 
     private readonly string _serverId;
     private readonly string _serverName;
@@ -32,6 +23,12 @@ public sealed class McpToolAdapter : IToolHandler
     private readonly Func<bool> _isHealthy;
     private readonly Func<string?, bool> _exists;
     private readonly bool _requireConfirm;
+    private readonly McpCallRegistry? _callRegistry;
+    private readonly Func<
+        string,
+        string,
+        (bool Ok, string? Code, string? Message)
+    >? _preInvokeCheck;
 
     public McpToolAdapter(
         string externalName,
@@ -43,7 +40,9 @@ public sealed class McpToolAdapter : IToolHandler
         IMcpProtocolInvoker invoker,
         Func<bool>? isHealthy = null,
         Func<string?, bool>? exists = null,
-        bool requireConfirm = false
+        bool requireConfirm = false,
+        McpCallRegistry? callRegistry = null,
+        Func<string, string, (bool Ok, string? Code, string? Message)>? preInvokeCheck = null
     )
     {
         Name = externalName ?? string.Empty;
@@ -51,13 +50,16 @@ public sealed class McpToolAdapter : IToolHandler
         _serverName = serverName ?? serverId ?? string.Empty;
         _remoteName = remoteName ?? string.Empty;
         _remoteDescription = remoteDescription ?? string.Empty;
-        _inputSchemaJson = string.IsNullOrWhiteSpace(inputSchemaJson)
+        string rawSchema = string.IsNullOrWhiteSpace(inputSchemaJson)
             ? "{\"type\":\"object\",\"properties\":{}}"
             : inputSchemaJson;
+        _inputSchemaJson = McpSchemaNormalizer.Normalize(rawSchema);
         _invoker = invoker ?? throw new ArgumentNullException(nameof(invoker));
         _isHealthy = isHealthy ?? (() => true);
         _exists = exists ?? (path => !string.IsNullOrWhiteSpace(path));
         _requireConfirm = requireConfirm;
+        _callRegistry = callRegistry;
+        _preInvokeCheck = preInvokeCheck;
     }
 
     public string Name { get; }
@@ -68,6 +70,9 @@ public sealed class McpToolAdapter : IToolHandler
     public string RemoteName => _remoteName;
 
     public string ServerId => _serverId;
+
+    /// <summary>归一后的输入参数 Schema（供设置页列表与发现摘要直接复用）。</summary>
+    internal string InputSchemaJson => _inputSchemaJson;
 
     public ToolDefinition GetDefinition() =>
         new(Name, Description, _inputSchemaJson)
@@ -83,11 +88,33 @@ public sealed class McpToolAdapter : IToolHandler
         CancellationToken ct = default
     )
     {
+        if (IsReadOnlyPlan(context.Mode))
+        {
+            return ToolResult.FailCode(McpErrorCodes.ToolDenied, "plan 模式下不允许调用 MCP 工具。");
+        }
+
+        var invocationCheck = _preInvokeCheck?.Invoke(_serverId, _remoteName);
+        if (invocationCheck.HasValue && !invocationCheck.Value.Ok)
+        {
+            return ToolResult.FailCode(
+                invocationCheck.Value.Code ?? McpErrorCodes.Unavailable,
+                invocationCheck.Value.Message ?? $"MCP 工具 '{_remoteName}' 暂不可用。"
+            );
+        }
+
         if (!_isHealthy())
         {
             return ToolResult.FailCode(
                 McpErrorCodes.Disconnected,
                 $"MCP server '{_serverName}' 连接不可用（工具 '{_remoteName}'）。请检查服务器状态后重试。"
+            );
+        }
+
+        if (!_exists(_remoteName))
+        {
+            return ToolResult.FailCode(
+                McpErrorCodes.ToolNotFound,
+                $"MCP 工具 '{_remoteName}' 不在 server '{_serverName}' 的发现列表中。"
             );
         }
 
@@ -123,8 +150,12 @@ public sealed class McpToolAdapter : IToolHandler
         // 审计形状摘要（键集合 + 长度，绝不含参数值），确认门短路/异常同样落盘。
         string argShape = BuildArgShape(arguments);
 
-        // 调用前确认门：requireConfirm 的 server 或命中写操作语义的工具，真正 CallToolAsync 之前阻塞确认。
-        if (_requireConfirm || ConfirmPolicy.Matches(_remoteName, arguments))
+        // 调用前确认门：RequireConfirm 为总开关，关闭则全不弹；开启后仅风险关键词（破坏性动词）命中才弹。
+        // 开关显式关闭（MCP_CONFIRM_V2=0/false/off/no）时回退历史宽口径（或逻辑），仅作紧急退路。
+        bool needConfirm = McpConfirmV2.IsEnabled
+            ? _requireConfirm && ConfirmPolicy.MatchesRiskKeywords(_remoteName)
+            : _requireConfirm || ConfirmPolicy.Matches(_remoteName, arguments);
+        if (needConfirm)
         {
             var confirm = await ConfirmGateFlow
                 .AwaitAsync(
@@ -161,6 +192,14 @@ public sealed class McpToolAdapter : IToolHandler
 
             if (confirm == ConfirmOutcome.Unavailable)
             {
+                if (McpConfirmV2.IsEnabled)
+                {
+                    return ToolResult.FailCode(
+                        McpErrorCodes.ConfirmDenied,
+                        $"MCP 工具 '{_remoteName}' 需要调用前确认，但当前无法挂起确认（缺少会话上下文或已有待确认项），已拒绝执行。"
+                    );
+                }
+
                 // 无会话上下文（子代理/无会话）或已有待确认项：无法挂起确认，放行并告警，避免误伤主链路。
                 HaloLogger.App.Warn($"MCP 工具 '{_remoteName}' 需要确认但无法挂起（缺少会话上下文或已有待确认项），已放行。");
             }
@@ -168,14 +207,27 @@ public sealed class McpToolAdapter : IToolHandler
 
         var startUtc = DateTimeOffset.UtcNow;
         var sw = System.Diagnostics.Stopwatch.StartNew();
+        CancellationToken linkedToken = ct;
+        CancellationTokenSource? owned = null;
+        if (_callRegistry != null)
+        {
+            linkedToken = _callRegistry.Link(
+                context.SessionId,
+                ct,
+                context.CancellationToken,
+                out owned
+            );
+        }
+        else
+        {
+            owned = CancellationTokenSource.CreateLinkedTokenSource(ct, context.CancellationToken);
+            linkedToken = owned.Token;
+        }
+
         try
         {
-            using var linked = CancellationTokenSource.CreateLinkedTokenSource(
-                ct,
-                context.CancellationToken
-            );
             var result = await _invoker
-                .CallToolAsync(_remoteName, arguments, linked.Token)
+                .CallToolAsync(_remoteName, arguments, linkedToken)
                 .ConfigureAwait(false);
             var mapped = MapResult(result);
             McpAuditLog.Append(
@@ -192,6 +244,9 @@ public sealed class McpToolAdapter : IToolHandler
         }
         catch (OperationCanceledException)
         {
+            bool cancelled = ct.IsCancellationRequested || linkedToken.IsCancellationRequested;
+            // 写操作必须等远端停止确认后再结算：传输侧已唤醒全部等待方，此处留出收尾时间让审计落盘后再返回。
+            await Task.Delay(SettleGraceMs).ConfigureAwait(false);
             McpAuditLog.Append(
                 context.DataRoot,
                 _serverId,
@@ -199,12 +254,12 @@ public sealed class McpToolAdapter : IToolHandler
                 startUtc,
                 sw.ElapsedMilliseconds,
                 false,
-                ct.IsCancellationRequested ? McpErrorCodes.Cancelled : McpErrorCodes.Timeout,
+                cancelled ? McpErrorCodes.Cancelled : McpErrorCodes.Timeout,
                 argShape
             );
             return ToolResult.FailCode(
-                ct.IsCancellationRequested ? McpErrorCodes.Cancelled : McpErrorCodes.Timeout,
-                ct.IsCancellationRequested ? "MCP 工具调用已被取消。" : "MCP 工具调用超时。"
+                cancelled ? McpErrorCodes.Cancelled : McpErrorCodes.Timeout,
+                cancelled ? "MCP 工具调用已被取消。" : "MCP 工具调用超时。"
             );
         }
         catch (McpProtocolException ex)
@@ -268,6 +323,27 @@ public sealed class McpToolAdapter : IToolHandler
             );
             return ToolResult.FailCode(McpErrorCodes.TransportError, $"MCP 工具调用异常：{safe}");
         }
+        finally
+        {
+            // 调用结束摘除会话登记；整组停止只取消令牌不关共享连接（停止接线见后续远期验收）。
+            if (_callRegistry != null)
+            {
+                _callRegistry.Release(context.SessionId, owned);
+            }
+            else
+            {
+                owned?.Dispose();
+            }
+        }
+    }
+
+    /// <summary>只读编排（plan/goal）下拒绝一切 MCP 调用；模式为空表示不限制。</summary>
+    private static bool IsReadOnlyPlan(string? mode)
+    {
+        string m = (mode ?? string.Empty).Trim();
+        return m.Equals("plan", StringComparison.OrdinalIgnoreCase)
+            || m.Equals("goal", StringComparison.OrdinalIgnoreCase)
+            || m.Equals("readonly", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>审计形状摘要：键集合 + JSON 长度，绝不含参数值明文。</summary>
@@ -300,6 +376,16 @@ public sealed class McpToolAdapter : IToolHandler
             );
         }
 
+        // TODO: 图片直通前端图片通道（附件引用需落盘，适配器暂无图片持久化路径），当前先拼占位透出，不阻塞调用。
+        if (result?.Images != null && result.Images.Count > 0)
+        {
+            string marks = string.Join(
+                "\n",
+                result.Images.Select(i => $"[image: {i.MimeType}, {i.Data?.Length ?? 0}]")
+            );
+            text = string.IsNullOrEmpty(text) ? marks : text + "\n" + marks;
+        }
+
         return ToolResult.Ok(text);
     }
 
@@ -315,7 +401,7 @@ public sealed class McpToolAdapter : IToolHandler
         foreach (var prop in arguments.EnumerateObject())
         {
             if (
-                PathKeys.Contains(prop.Name, StringComparer.OrdinalIgnoreCase)
+                ConfirmPolicy.PathKeys.Contains(prop.Name, StringComparer.OrdinalIgnoreCase)
                 && prop.Value.ValueKind == JsonValueKind.String
             )
             {
@@ -372,6 +458,10 @@ public static class McpErrorCodes
     public const string ConfirmTimeout = "MCP_CONFIRM_TIMEOUT";
     public const string ConfirmUnavailable = "MCP_CONFIRM_UNAVAILABLE";
     public const string InvalidJsonArguments = "INVALID_JSON_ARGUMENTS";
+    public const string ToolNotFound = "MCP_TOOL_NOT_FOUND";
+    public const string Unavailable = "MCP_UNAVAILABLE";
+    public const string LimitExceeded = "MCP_LIMIT_EXCEEDED";
+    public const string ToolDenied = "TOOL_DENIED";
 }
 
 /// <summary>工具名归一：小写、非 [a-z0-9_-] 转 '_'、截断；对外名带 mcp_ 前缀防撞名。</summary>

@@ -111,7 +111,7 @@
         <div class="mcp-field-inline">
           <label class="mcp-label">启用</label>
           <n-switch v-model:value="form.enabled" size="small" data-testid="mcp-form-enabled" />
-          <label class="mcp-label ml-4">调用前确认</label>
+          <label class="mcp-label ml-4">风险关键词二次确认</label>
           <n-switch v-model:value="form.requireConfirm" size="small" data-testid="mcp-form-confirm" />
         </div>
       </div>

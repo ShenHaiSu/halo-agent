@@ -26,6 +26,13 @@ public sealed class SseTransport : IMcpTransport
     private bool _opened;
     private bool _disposed;
 
+    /// <summary>单次调用预算覆盖（毫秒）：缺省跟随配置解析；单测可收紧以快速验证超时路径。</summary>
+    internal int? CallTimeoutBudgetMsOverride { get; set; }
+
+    /// <summary>按请求方法解析本次超时预算：握手走连接预算，其余走调用预算。</summary>
+    internal int ResolveTimeoutBudgetMs(string? method) =>
+        McpHttpTransportShared.ResolveTimeoutBudgetMs(_config, method, CallTimeoutBudgetMsOverride);
+
     public SseTransport(
         McpServerConfig config,
         string? serverId = null,
@@ -35,7 +42,7 @@ public sealed class SseTransport : IMcpTransport
         _config = config ?? throw new ArgumentNullException(nameof(config));
         _serverId = string.IsNullOrWhiteSpace(serverId) ? config.Id : serverId!;
         _pending = new PendingRequestSet(_serverId);
-        _clientFactory = clientFactory ?? (() => new HttpClient());
+        _clientFactory = clientFactory ?? McpHttpTransportShared.CreateSharedClient;
     }
 
     public IObservable<JsonElement> Notifications => _notifications;
@@ -64,17 +71,93 @@ public sealed class SseTransport : IMcpTransport
         EnsureOpen();
         int id = Interlocked.Increment(ref _nextRequestId);
         var tcs = _pending.Add(id);
-        using var registration = ct.Register(
-            () =>
-                _pending.TryFail(
-                    id,
-                    new McpTransportException($"MCP server '{_serverId}' 的请求 '{method}' 已被取消。")
-                )
-        );
+        using var registration = ct.Register(() =>
+        {
+            _pending.TryFail(
+                id,
+                new McpTransportException($"MCP server '{_serverId}' 的请求 '{method}' 已被取消。")
+            );
+            SendCancellationNotice(method, id);
+        });
 
         var frame = McpHttpTransportShared.BuildRequest(method, parameters, id);
         await PostAsync(frame, ct).ConfigureAwait(false);
+
+        // 无体回应经长连接回推，此处按调用预算等待，避免不回推时永久悬挂。
+        using var timeoutCts = new CancellationTokenSource();
+        Task timeoutTask = Task.Delay(
+            Math.Max(1, ResolveTimeoutBudgetMs(method)),
+            timeoutCts.Token
+        );
+        Task settled = await Task.WhenAny(tcs.Task, timeoutTask).ConfigureAwait(false);
+        try
+        {
+            timeoutCts.Cancel();
+        }
+        catch
+        {
+            // 延时任务清理失败不影响已 settled 的请求结果。
+        }
+
+        if (settled == timeoutTask)
+        {
+            _pending.TryFail(
+                id,
+                new McpTransportException($"MCP server '{_serverId}' 的请求 '{method}' 超时（TIMEOUT）。")
+            );
+        }
+
         return await tcs.Task.ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// 调用方取消时尽力而为补发取消通知；握手请求取消则直接关闭通道，避免半握手连接残留。
+    /// </summary>
+    private void SendCancellationNotice(string method, int requestId)
+    {
+        if (string.Equals(method, McpProtocolClient.Methods.Initialize, StringComparison.Ordinal))
+        {
+            try
+            {
+                _ = CloseAsync(CancellationToken.None);
+            }
+            catch
+            {
+                // 关闭通道失败不掩盖原始取消。
+            }
+
+            return;
+        }
+
+        JsonElement snapshot;
+        try
+        {
+            using var notice = JsonDocument.Parse(
+                $"{{\"requestId\":{requestId},\"reason\":\"cancelled\"}}"
+            );
+            snapshot = notice.RootElement.Clone();
+        }
+        catch
+        {
+            return;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await SendNotificationAsync(
+                        McpHttpTransportShared.CancelledNotificationMethod,
+                        snapshot,
+                        CancellationToken.None
+                    )
+                    .ConfigureAwait(false);
+            }
+            catch
+            {
+                // 取消通知尽力而为，发送失败不掩盖原始取消。
+            }
+        });
     }
 
     public async Task SendNotificationAsync(
@@ -200,7 +283,11 @@ public sealed class SseTransport : IMcpTransport
 
         if (McpJsonRpcFrameCodec.TryGetId(frame.Value, out int id))
         {
-            if (McpJsonRpcFrameCodec.TryGetError(frame.Value, out int code, out string msg))
+            if (McpJsonRpcFrameCodec.TryGetMethod(frame.Value, out _))
+            {
+                ReplyMethodNotSupported(id);
+            }
+            else if (McpJsonRpcFrameCodec.TryGetError(frame.Value, out int code, out string msg))
             {
                 _pending.TryFail(id, new McpProtocolException(code, msg));
             }
@@ -208,10 +295,44 @@ public sealed class SseTransport : IMcpTransport
             {
                 _pending.TryComplete(id, result);
             }
+            else
+            {
+                _pending.TryFail(
+                    id,
+                    new McpProtocolException(
+                        McpHttpTransportShared.InvalidResponseCode,
+                        $"MCP server '{_serverId}' 的响应缺少可用片段，已判非法响应（INVALID_RESPONSE）。"
+                    )
+                );
+            }
         }
         else
         {
             _notifications.Publish(frame.Value);
+        }
+    }
+
+    /// <summary>桌面端无对外服务能力，对 server 反向请求统一回方法不支持，不挂起在途请求。</summary>
+    private void ReplyMethodNotSupported(int id)
+    {
+        try
+        {
+            var frame = McpHttpTransportShared.BuildMethodNotSupportedResponse(id);
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await PostAsync(frame, CancellationToken.None).ConfigureAwait(false);
+                }
+                catch
+                {
+                    // 反向请求的拒绝回复尽力而为。
+                }
+            });
+        }
+        catch
+        {
+            // 反向请求的拒绝回复尽力而为。
         }
     }
 
@@ -230,8 +351,9 @@ public sealed class SseTransport : IMcpTransport
         };
         McpHttpTransportShared.ApplyHeaders(request, _config, _serverId);
 
+        int postBudgetMs = ResolveTimeoutBudgetMs(McpHttpTransportShared.TryReadMethod(frame));
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeoutCts.CancelAfter(TimeSpan.FromSeconds(_config.TimeoutSeconds));
+        timeoutCts.CancelAfter(postBudgetMs);
         try
         {
             using var response = await client
@@ -275,6 +397,11 @@ public sealed class SseTransport : IMcpTransport
         catch (Exception ex)
         {
             _pending.Break();
+            if (timeoutCts.IsCancellationRequested && !ct.IsCancellationRequested)
+            {
+                throw new McpTransportException($"MCP server '{_serverId}' 的请求超时（TIMEOUT）。", ex);
+            }
+
             throw new McpTransportException($"MCP server '{_serverId}' 的请求失败：{ex.Message}", ex);
         }
     }

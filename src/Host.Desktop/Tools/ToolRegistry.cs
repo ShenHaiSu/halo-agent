@@ -17,6 +17,7 @@ public sealed partial class ToolRegistry
 {
     private readonly Dictionary<string, IToolHandler> _handlers =
         new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _discoverActivated = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _registerLock = new();
     private readonly ToolPipeline _pipeline;
 
@@ -64,7 +65,73 @@ public sealed partial class ToolRegistry
         }
         lock (_registerLock)
         {
+            _discoverActivated.Remove(name.Trim());
             return _handlers.Remove(name);
+        }
+    }
+
+    /// <summary>发现列出后激活：次轮声明放行完整参数（幂等，空名忽略）。</summary>
+    public void ActivateDiscovered(IEnumerable<string> externalNames)
+    {
+        if (externalNames == null)
+        {
+            return;
+        }
+
+        lock (_registerLock)
+        {
+            foreach (string name in externalNames)
+            {
+                if (string.IsNullOrWhiteSpace(name))
+                {
+                    continue;
+                }
+
+                _discoverActivated.Add(name.Trim());
+            }
+        }
+    }
+
+    /// <summary>断开或反注册时同步失活：恢复隐藏不可见。</summary>
+    public void DeactivateDiscovered(string? externalName)
+    {
+        if (string.IsNullOrWhiteSpace(externalName))
+        {
+            return;
+        }
+
+        lock (_registerLock)
+        {
+            _discoverActivated.Remove(externalName.Trim());
+        }
+    }
+
+    /// <summary>已发现名单快照（供轮首激活集对账）。</summary>
+    public IReadOnlyCollection<string> DiscoverActivatedNames
+    {
+        get
+        {
+            lock (_registerLock)
+            {
+                return _discoverActivated.ToList();
+            }
+        }
+    }
+
+    /// <summary>清空已发现名单（退出释放时调用）。</summary>
+    public void ClearDiscoverActivated()
+    {
+        lock (_registerLock)
+        {
+            _discoverActivated.Clear();
+        }
+    }
+
+    private bool IsDiscoverActivated(string name)
+    {
+        lock (_registerLock)
+        {
+            return _discoverActivated.Contains(name);
         }
     }
 
@@ -136,8 +203,8 @@ public sealed partial class ToolRegistry
         }
     }
 
-    /// need17-01/联调：导出激活工具定义。Hidden/Disabled 永不声明（01 冻结：edit 可执行、可转调，但不声明）；
-    /// active==null 视为全部 Direct。Orchestrator 在轮首计算 activeSet、本轮冻结后传入。
+    /// 导出激活工具定义：Direct 按激活集声明；Hidden 须经发现激活才放行（次轮起可见完整声明）；
+    /// Disabled 永不声明。active==null 视为无名单过滤。Orchestrator 在轮首计算 activeSet、本轮冻结后传入。
     /// </summary>
     public IReadOnlyList<ToolDefinition> GetActiveDefinitions(ISet<string>? active)
     {
@@ -151,15 +218,19 @@ public sealed partial class ToolRegistry
                 : null;
         return all.Where(d =>
             {
-                if (d == null || d.Exposure != ToolExposure.Direct)
+                if (d == null)
                 {
                     return false;
                 }
-                if (activeSet != null)
+                if (d.Exposure == ToolExposure.Direct)
                 {
-                    return activeSet.Contains(d.Name);
+                    return activeSet == null || activeSet.Contains(d.Name);
                 }
-                return true;
+                if (d.Exposure == ToolExposure.Hidden && IsDiscoverActivated(d.Name))
+                {
+                    return true;
+                }
+                return false;
             })
             .OrderBy(d => d.Name, StringComparer.Ordinal)
             .ToList();
