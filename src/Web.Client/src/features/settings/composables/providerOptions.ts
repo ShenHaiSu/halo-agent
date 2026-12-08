@@ -34,6 +34,8 @@ export const CONTEXT_PRESETS = [
   { label: '256k', value: 256000 },
   { label: '512k', value: 512000 },
   { label: '1M', value: 1000000 },
+  { label: '2M', value: 2000000 },
+  { label: '4M', value: 4000000 },
 ];
 export const OUTPUT_PRESETS = [
   { label: '4k', value: 4096 },

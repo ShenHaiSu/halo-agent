@@ -111,7 +111,6 @@
                 <n-input-number
                   :value="mdl.maxContextTokens"
                   :min="1024"
-                  :max="2000000"
                   :step="4096"
                   size="small"
                   class="font-mono text-xs w-full max-w-full"
