@@ -33,6 +33,13 @@
         </div>
         <n-button size="tiny" secondary @click="selectAllFiltered">全选本页</n-button>
         <n-button size="tiny" secondary @click="clear">清空</n-button>
+        <n-button size="tiny" secondary disabled title="P4 点亮：清缓存并重拉 models.dev 全量" data-testid="catalog-refresh-modelsdev">
+          刷新 models.dev 缓存
+        </n-button>
+      </div>
+      <div v-if="store.snapshot && (store.snapshot.enrichedCount ?? 0) > 0" class="text-[11px] text-secondary">
+        富化建议 {{ store.snapshot.enrichedCount }} 条 · models.dev 无协议信息，协议需手动确认
+        <span v-if="store.snapshot.modelsDevStale" class="text-amber-400">（缓存过期，已用旧值）</span>
       </div>
       <div v-if="store.loading" class="text-xs text-secondary">正在拉取供应商模型…</div>
       <div v-else-if="store.lastError" class="text-xs">
@@ -61,11 +68,31 @@
           <n-checkbox :checked="store.selection.has(m.id)" :disabled="m.state !== 'new'" @update:checked="toggle(m.id)" />
           <span class="min-w-0 flex-1 truncate font-mono text-xs">{{ m.id }}</span>
           <span v-if="m.ownedBy" class="max-w-[140px] truncate text-[11px] text-secondary">{{ m.ownedBy }}</span>
+          <n-tag
+            v-if="showEnrichBadge(m)"
+            :type="enrichBadgeType(m)"
+            size="small"
+            :bordered="false"
+            :title="enrichTitle(m)"
+            :data-testid="`catalog-enrich-badge-${m.id}`"
+          >
+            {{ enrichBadgeText(m) }}
+          </n-tag>
           <n-tag v-if="m.state === 'new'" type="info" size="small" :bordered="false">新增</n-tag>
           <n-tag v-else-if="m.state === 'existing'" type="success" size="small" :bordered="false">
             已存在{{ m.existsEnabled ? '·已启用' : '·已停用' }}
           </n-tag>
           <n-tag v-else type="default" size="small" :bordered="false">已忽视</n-tag>
+          <n-button
+            v-if="canAdopt(m)"
+            size="tiny"
+            secondary
+            :data-testid="`catalog-adopt-${m.id}`"
+            :title="isReferenceOnly(m) ? '疑似同系列，仅供参考；点击后二次确认' : '将建议值写入对应模型草稿（协议不变）'"
+            @click="adopt(m)"
+          >
+            采用推荐值
+          </n-button>
           <n-button
             v-if="m.state === 'new' || m.state === 'ignored'"
             size="tiny"
@@ -76,6 +103,9 @@
             {{ m.state === 'ignored' ? '取消忽视' : '忽视' }}
           </n-button>
           <n-button v-if="m.state === 'existing'" size="tiny" quaternary @click="emit('set-default', m.id)"> 设为默认 </n-button>
+        </div>
+        <div v-if="store.filtered.some((x) => showEnrichBadge(x))" class="text-[11px] text-secondary">
+          models.dev 无协议信息，协议需手动确认
         </div>
       </div>
       <div class="flex items-center justify-end gap-2 pt-1">
@@ -97,8 +127,10 @@
 </template>
 <script setup lang="ts">
 import { Copy, Search } from 'lucide-vue-next';
-import { useMessage } from 'naive-ui';
+import { useDialog, useMessage } from 'naive-ui';
 import { useModelCatalogStore } from '@/stores/modelCatalogStore';
+import type { DiscoveredProviderModel } from '@shared/bridge/hostBridge';
+import { canAdopt, enrichBadgeText, enrichBadgeType, enrichTitle, isReferenceOnly, showEnrichBadge } from '../composables/modelsDevEnrich';
 
 defineProps<{
   show: boolean;
@@ -110,10 +142,12 @@ const emit = defineEmits<{
   'goto-headers': [];
   'goto-baseurl': [];
   'set-default': [modelId: string];
+  adopted: [payload: { modelId: string; discovered: DiscoveredProviderModel }];
 }>();
 
 const store = useModelCatalogStore();
 const message = useMessage();
+const dialog = useDialog();
 
 function toggle(id: string): void {
   store.toggle(id);
@@ -126,6 +160,23 @@ function clear(): void {
 }
 function setShowIgnored(v: boolean): void {
   store.setShowIgnored(v);
+}
+/** P2 一键采用：exact/suffix 直接广播；family/canonical 二次确认后广播；protocol 永不动（由父容器写草稿时保证）。 */
+function adopt(m: DiscoveredProviderModel): void {
+  if (!canAdopt(m)) return;
+  if (isReferenceOnly(m)) {
+    dialog.warning({
+      title: '疑似同系列，仅供参考',
+      content: `“${m.id}”为 family/canonical 档匹配，可能不是同一模型，确认要把建议值写入对应模型草稿吗？（协议不会改动）`,
+      positiveText: '确认采用',
+      negativeText: '取消',
+      onPositiveClick: () => {
+        emit('adopted', { modelId: m.id, discovered: m });
+      },
+    });
+    return;
+  }
+  emit('adopted', { modelId: m.id, discovered: m });
 }
 async function retry(): Promise<void> {
   if (store.providerId) await store.fetch(store.providerId, store.draftModels);

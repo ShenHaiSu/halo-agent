@@ -69,6 +69,7 @@
       @goto-headers="onGotoHeaders"
       @goto-baseurl="onGotoBaseUrl"
       @set-default="onCatalogSetDefault"
+      @adopted="onCatalogAdopted"
     />
     <ProviderTransferDialog :show="transferOpen" @close="closeTransfer" />
     <n-modal
@@ -111,9 +112,10 @@ import CapsLockHint from './CapsLockHint.vue';
 import { useCapsLock } from '../composables/useCapsLock';
 import { useProviders } from '../composables/useProviders';
 import { useModelCatalog } from '../composables/useModelCatalog';
+import { applyEnrichSuggestion } from '../composables/modelsDevEnrich';
 import { useConfigStore } from '@/stores/configStore';
 import { useProviderTransferStore } from '@/stores/providerTransferStore';
-import { getHostBridge } from '@shared/bridge/hostBridge';
+import { getHostBridge, type DiscoveredProviderModel } from '@shared/bridge/hostBridge';
 import { setVisionField, type VisionField } from '../composables/providerOptions';
 
 const p = reactive(useProviders());
@@ -210,6 +212,54 @@ async function onCatalogSetDefault(modelId: string): Promise<void> {
   catalogOpen.value = false;
   catalog.close();
   await p.handleSetActiveModel(providerId, modelId);
+}
+/** P2 一键采用：把 Discovered 建议值写入 editingProvider 草稿（protocol 永不动），不落盘；用户点保存才落盘。 */
+function onCatalogAdopted(payload: { modelId: string; discovered: DiscoveredProviderModel }): void {
+  const provider = p.editingProvider;
+  if (!provider) {
+    message.warning('请先选择服务商');
+    return;
+  }
+  const key = String(payload?.modelId ?? '')
+    .trim()
+    .toLowerCase();
+  if (!key) return;
+  const disc = payload.discovered;
+  const target = provider.models.find(
+    (m) =>
+      String(m?.id ?? '')
+        .trim()
+        .toLowerCase() === key
+  );
+  if (target) {
+    const before = target.protocol;
+    const changed = applyEnrichSuggestion(target, disc);
+    // 硬兜底：protocol 永远手动，helpers 再怎么改也不许动协议。
+    target.protocol = before;
+    if (!changed.length) message.warning('该行暂无可采用的建议值');
+    else message.success(`已采用推荐值：${changed.join('、')}（协议未改动，记得点保存）`);
+    return;
+  }
+  // 草稿里还没有这一行：先建一行再采用（沿用新建行魔法数，P3 Import 接管前保持同源）。
+  const fresh = {
+    id: disc.id,
+    displayName: disc.id,
+    protocol: 'chat' as const,
+    maxContextTokens: 128000,
+    maxOutputTokens: 4096,
+    temperature: 0.2,
+    enabled: true,
+    supportsVision: false,
+    maxImagesPerTurn: 4,
+    visionDetail: 'high',
+    includeReasoningInHistory: true,
+  };
+  const changed = applyEnrichSuggestion(fresh as never, disc);
+  void changed;
+  fresh.protocol = 'chat';
+  provider.models.push(fresh as never);
+  p.expandedModelIndex = provider.models.length - 1;
+  message.success(`已新建草稿行并采用推荐值：${disc.id}（协议为 chat，需手动确认，记得点保存）`);
 }
 function flashHeadersCard(): void {
   const card = document.querySelector('[data-testid="provider-headers-card"]');

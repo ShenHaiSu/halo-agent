@@ -3,6 +3,7 @@
  *  防止 PascalCase 方法名回归（此前的盲区：store 单测直接 mock getHostBridge 绕过了 transport）。 */
 import { describe, expect, it, vi } from 'vitest';
 import { createHostBridgeApi } from './index';
+import type { BridgeResponse, FetchProviderModelsResult } from '../protocol/types';
 import type { BridgeTransport } from '../transport/transport';
 
 function recordingTransport(reply: unknown): BridgeTransport {
@@ -46,5 +47,34 @@ describe('modelCatalog 桥方法名（camelCase 契约）', () => {
     await createHostBridgeApi(t).setDiscoveredModelsIgnored('p', ['m'], true);
     const calledMethod = (t.call as ReturnType<typeof vi.fn>).mock.calls[0][0];
     expect(calledMethod).toBe('setDiscoveredModelsIgnored');
+  });
+
+  it('P2 未知富化字段透传不丢失（旧后端缺字段回退 none）', async () => {
+    const t = recordingTransport({
+      ok: true,
+      data: {
+        providerId: 'p',
+        modelsUrl: 'https://api.openai.com/v1/models',
+        effectiveProxySummary: 'DIRECT',
+        elapsedMs: 1,
+        models: [
+          {
+            id: 'gpt-4o',
+            state: 'new',
+            suggestedContextTokens: 128000,
+            suggestedVision: true,
+            matchConfidence: 'exact',
+            matchSource: 'openai',
+          },
+        ],
+      },
+    });
+    const res = (await createHostBridgeApi(t).fetchProviderModels('p')) as BridgeResponse<FetchProviderModelsResult>;
+    expect(res.ok).toBe(true);
+    const m = res.data!.models.find((x) => x.id === 'gpt-4o')!;
+    expect(m.suggestedContextTokens).toBe(128000);
+    expect(m.suggestedVision).toBe(true);
+    expect(m.matchConfidence).toBe('exact');
+    expect(m.matchSource).toBe('openai');
   });
 });

@@ -240,6 +240,7 @@ export type {
   BridgeResponse,
   ChatImageRef,
   CatalogModelState,
+  ModelsDevMatchConfidence,
   CompactionResultDto,
   ContextBudgetStatusDto,
   CustomHeaderEntry,

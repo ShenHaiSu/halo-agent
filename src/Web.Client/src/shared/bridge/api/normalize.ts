@@ -70,7 +70,10 @@ export function normalizeProvidersDocDto(res: BridgeResponse<ProvidersConfigDocu
   return res;
 }
 
-/** 目录快照归一：id 修整去空、非法状态回退新增、按 id 排序。 */
+/** 目录快照归一：id 修整去空、非法状态回退新增、按 id 排序。
+ * P2 富化透传：白名单重建会丢新字段，故 7 个建议字段逐个类型守卫后透传；
+ * 脏值/缺字段回退（数字 Number.isFinite、布尔 ===true、字符串 trim 非空、置信度白名单四值回退 none），
+ * 旧后端（无富化字段）归一后无 badge 且不白屏。 */
 export function normalizeCatalogDto(res: BridgeResponse<FetchProviderModelsResult>): BridgeResponse<FetchProviderModelsResult> {
   if (res.data && Array.isArray(res.data.models)) {
     const cleaned = [];
@@ -84,12 +87,53 @@ export function normalizeCatalogDto(res: BridgeResponse<FetchProviderModelsResul
         created: typeof raw?.created === 'number' && raw.created > 0 ? raw.created : null,
         state,
         existsEnabled: raw?.existsEnabled === true,
+        displayNameHint: trimmedOrUndefined(raw?.displayNameHint),
+        suggestedContextTokens: finiteIntOrUndefined(raw?.suggestedContextTokens),
+        suggestedOutputTokens: finiteIntOrUndefined(raw?.suggestedOutputTokens),
+        suggestedVision: trueOrUndefined(raw?.suggestedVision),
+        suggestedTemperatureNull: trueOrUndefined(raw?.suggestedTemperatureNull),
+        matchConfidence: normalizeEnrichConfidence(raw?.matchConfidence),
+        matchSource: trimmedOrUndefined(raw?.matchSource),
       });
     }
     cleaned.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     res.data.models = cleaned;
+    res.data.enrichedCount = finiteIntOrDefault(res.data.enrichedCount, 0);
+    res.data.enrichElapsedMs = finiteIntOrDefault(res.data.enrichElapsedMs, 0);
+    res.data.modelsDevStale = res.data.modelsDevStale === true;
   }
   return res;
+}
+
+/** P2 富化守卫：仅有限数字透传（取整），其余回退 undefined（无建议）。 */
+function finiteIntOrUndefined(raw: unknown): number | undefined {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return undefined;
+  return Math.trunc(raw);
+}
+
+/** P2 富化守卫：有限数字取整，缺字段/脏值回退 fallback（顶层指标旧后端兼容）。 */
+function finiteIntOrDefault(raw: unknown, fallback: number): number {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return fallback;
+  return Math.trunc(raw);
+}
+
+/** P2 富化守卫：布尔只认 ===true（后端只下发 true；false/缺失一律无建议）。 */
+function trueOrUndefined(raw: unknown): true | undefined {
+  return raw === true ? true : undefined;
+}
+
+/** P2 富化守卫：字符串 trim 非空才透传。 */
+function trimmedOrUndefined(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const t = raw.trim();
+  return t ? t : undefined;
+}
+
+/** P2 富化守卫：置信度白名单 exact/suffix/canonical/family，其余（含缺字段）回退 none。 */
+function normalizeEnrichConfidence(raw: unknown): 'exact' | 'suffix' | 'canonical' | 'family' | 'none' {
+  const s = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+  if (s === 'exact' || s === 'suffix' || s === 'canonical' || s === 'family') return s;
+  return 'none';
 }
 
 function normalizeApiKeySlots(raw: unknown): ProviderApiKeySlot[] {
