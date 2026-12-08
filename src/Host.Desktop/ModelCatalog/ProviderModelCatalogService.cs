@@ -7,12 +7,14 @@ using Host.Desktop.Infrastructure.Config;
 using Host.Desktop.Infrastructure.Logging;
 using Host.Desktop.Infrastructure.Network;
 using Host.Desktop.Infrastructure.Storage;
+using Host.Desktop.ModelCatalog.ModelsDev;
 
 namespace Host.Desktop.ModelCatalog;
 
 /// <summary>
-/// 供应商模型拉取编排：取服务商 → 解密密钥 → 组 GET /models 请求 → 经代理中枢发送 → 解析 → 差分。
+/// 供应商模型拉取编排：取服务商 → 解密密钥 → 组 GET /models 请求 → 经代理中枢发送 → 解析 → 差分 → 辅路富化。
 /// 只读快照，不落盘；密钥与秘密头永不记日志。
+/// 辅路（models.dev）为 best-effort：失败只记 Warn 且 EnrichedCount=0，主路失败语义、错误码、三态差分全部不变。
 /// </summary>
 public sealed class ProviderModelCatalogService
 {
@@ -21,11 +23,13 @@ public sealed class ProviderModelCatalogService
     private readonly ProviderConfigService _providerConfigService;
     private readonly HaloHttpClientFactory _httpClientFactory;
     private readonly ModelCatalogIgnoreStore _ignoreStore;
+    private readonly ModelsDevCache? _modelsDevCache;
 
     public ProviderModelCatalogService(
         ProviderConfigService providerConfigService,
         HaloHttpClientFactory httpClientFactory,
-        ModelCatalogIgnoreStore ignoreStore
+        ModelCatalogIgnoreStore ignoreStore,
+        ModelsDevCache? modelsDevCache = null
     )
     {
         _providerConfigService =
@@ -33,6 +37,7 @@ public sealed class ProviderModelCatalogService
         _httpClientFactory =
             httpClientFactory ?? throw new ArgumentNullException(nameof(httpClientFactory));
         _ignoreStore = ignoreStore ?? throw new ArgumentNullException(nameof(ignoreStore));
+        _modelsDevCache = modelsDevCache;
     }
 
     public async Task<FetchProviderModelsResult> FetchAsync(
@@ -115,7 +120,7 @@ public sealed class ProviderModelCatalogService
             $"[ModelCatalog] provider={provider.Name} count={discovered.Count} elapsed={sw.ElapsedMilliseconds}ms proxy={proxySummary}"
         );
 
-        return new FetchProviderModelsResult
+        var result = new FetchProviderModelsResult
         {
             ProviderId = provider.Id,
             ModelsUrl = modelsUrl,
@@ -123,6 +128,10 @@ public sealed class ProviderModelCatalogService
             ElapsedMs = sw.ElapsedMilliseconds,
             Models = discovered
         };
+
+        await EnrichBestEffortAsync(discovered, provider, result, ct).ConfigureAwait(false);
+
+        return result;
     }
 
     private async Task<string> DownloadModelsAsync(
@@ -202,6 +211,58 @@ public sealed class ProviderModelCatalogService
         }
 
         return builder.ToString();
+    }
+
+    /// <summary>
+    /// 辅路富化（best-effort）：ApplyDiff 之后执行；开关关闭/缓存缺失/任何异常一律降级为无富化，
+    /// 主路结果原样返回且 EnrichedCount=0。
+    /// </summary>
+    private async Task EnrichBestEffortAsync(
+        List<DiscoveredProviderModel> discovered,
+        ProviderConfig provider,
+        FetchProviderModelsResult result,
+        CancellationToken ct
+    )
+    {
+        var sw2 = Stopwatch.StartNew();
+        try
+        {
+            if (!ModelsDevCache.IsEnabled())
+            {
+                return;
+            }
+
+            ModelsDevCache? cache = _modelsDevCache;
+            if (cache == null)
+            {
+                return;
+            }
+
+            ModelsDevCache.SnapshotResult snap = await cache
+                .GetSnapshotAsync(provider, ct)
+                .ConfigureAwait(false);
+            ModelsDevMapper.Enrich(discovered, provider, snap.Snapshot);
+            result.ModelsDevStale = snap.Stale;
+        }
+        catch (Exception ex)
+        {
+            HaloLogger.App.Warn("[ModelCatalog][models.dev] enrich skipped: " + ex.Message);
+        }
+        finally
+        {
+            sw2.Stop();
+            result.EnrichElapsedMs = sw2.ElapsedMilliseconds;
+            try
+            {
+                result.EnrichedCount = discovered.Count(m =>
+                    ModelsDevMapper.IsAutoApplicable(m.MatchConfidence)
+                );
+            }
+            catch
+            {
+                result.EnrichedCount = 0;
+            }
+        }
     }
 
     private static bool IsUnparsable(string body)

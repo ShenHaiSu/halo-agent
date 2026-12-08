@@ -69,6 +69,8 @@ public sealed class CatalogModelStateJsonConverter : JsonConverter<CatalogModelS
 
 /// <summary>
 /// 单条发现模型：唯一可信键为 Id（上游 data[].id 修整后），其余仅透传展示，不参与任何业务判断。
+/// P1 富化建议字段（全部 additive 可空）：DisplayNameHint/Suggested* 由 models.dev 辅路 best-effort 填充，
+/// 失败时保持 null，MatchConfidence 回退 "none"，永不影响主路差分与 Import 默认值。
 /// </summary>
 public sealed class DiscoveredProviderModel
 {
@@ -81,10 +83,26 @@ public sealed class DiscoveredProviderModel
     public CatalogModelState State { get; set; } = CatalogModelState.New;
 
     public bool ExistsEnabled { get; set; }
+
+    public string? DisplayNameHint { get; set; }
+
+    public int? SuggestedContextTokens { get; set; }
+
+    public int? SuggestedOutputTokens { get; set; }
+
+    public bool? SuggestedVision { get; set; }
+
+    public bool? SuggestedTemperatureNull { get; set; }
+
+    public string MatchConfidence { get; set; } = "none";
+
+    public string? MatchSource { get; set; }
 }
 
 /// <summary>
 /// 单次拉取结果快照：不落盘，仅驻留内存供用户批量决策。
+/// P1 富化指标（additive）：EnrichedCount 统计 MatchConfidence 为 exact/suffix 的条数；
+/// EnrichElapsedMs 为辅路耗时；ModelsDevStale 为缓存过期仍返回旧值时 true。
 /// </summary>
 public sealed class FetchProviderModelsResult
 {
@@ -97,6 +115,12 @@ public sealed class FetchProviderModelsResult
     public long ElapsedMs { get; set; }
 
     public List<DiscoveredProviderModel> Models { get; set; } = new();
+
+    public int EnrichedCount { get; set; }
+
+    public long EnrichElapsedMs { get; set; }
+
+    public bool ModelsDevStale { get; set; }
 }
 
 /// <summary>

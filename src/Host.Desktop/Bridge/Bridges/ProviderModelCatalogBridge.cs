@@ -25,10 +25,24 @@ public sealed partial class HostBridgeFacade
         }
 
         _modelCatalogIgnoreStore ??= new ModelCatalogIgnoreStore(_storageManager);
+        ModelCatalog.ModelsDev.ModelsDevCache? modelsDevCache = null;
+        try
+        {
+            modelsDevCache = new ModelCatalog.ModelsDev.ModelsDevCache(
+                _storageManager,
+                _httpClientFactory
+            );
+        }
+        catch
+        {
+            modelsDevCache = null;
+        }
+
         _modelCatalogService ??= new ProviderModelCatalogService(
             _providerConfigService,
             _httpClientFactory,
-            _modelCatalogIgnoreStore
+            _modelCatalogIgnoreStore,
+            modelsDevCache
         );
         return _modelCatalogService;
     }
