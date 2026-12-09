@@ -92,6 +92,50 @@ public sealed class SessionTitleLifecycleTests : IDisposable
         _providers.SaveProvidersConfig(doc);
     }
 
+    private void SeedSlotsOnly(string activeKeyId = "slot-b")
+    {
+        // 多 Key 回归：清空旧单字段，仅保留 ApiKeySlots（明文 Key 由 Save 时 DPAPI 加密）
+        var doc = _providers.GetProvidersConfigInternal();
+        var p = doc.Providers.First(x =>
+            string.Equals(x.Id, "provider-openai", StringComparison.OrdinalIgnoreCase)
+        );
+        p.ApiKey = null;
+        p.ApiKeyEncrypted = string.Empty;
+        p.ApiKeySlots = new List<ProviderApiKeySlot>
+        {
+            new()
+            {
+                Id = "slot-a",
+                Alias = "a",
+                Key = "sk-slot-a-001"
+            },
+            new()
+            {
+                Id = "slot-b",
+                Alias = "b",
+                Key = "sk-slot-b-002"
+            },
+        };
+        p.ActiveKeyId = activeKeyId;
+        _providers.SaveProvidersConfig(doc);
+    }
+
+    private async Task<(string WorkspaceId, string SessionId)> NewSessionWithFirstRoundAsync()
+    {
+        var (ws, sid) = await NewSessionAsync();
+        Assert.True(
+            await _service.AppendSessionMessageAsync(ws, sid, UnifiedChatMessage.User("帮我写一个排序算法"))
+        );
+        Assert.True(
+            await _service.AppendSessionMessageAsync(
+                ws,
+                sid,
+                UnifiedChatMessage.Assistant("好的，这是快速排序的实现")
+            )
+        );
+        return (ws, sid);
+    }
+
     [Fact(DisplayName = "AppendSessionMessageAsync：首条 user 生成 T1 后 TitleLocked 仍为 false")]
     public async Task Append_FirstUser_GeneratesT1_WithoutLocking()
     {
@@ -185,6 +229,80 @@ public sealed class SessionTitleLifecycleTests : IDisposable
             Thread.Sleep(30);
         }
         Assert.True(titleCount > 0, "应有一条 source=title 的用量记录，证明 LLM 小请求真的发出");
+    }
+
+    [Fact(DisplayName = "GenerateSessionTitle：仅多槽无旧 Key 时仍能发出 LLM 小请求")]
+    public async Task GenerateTitle_SlotsOnly_NoLegacyKey_Succeeds()
+    {
+        var (ws, sid) = await NewSessionWithFirstRoundAsync();
+
+        SeedSlotsOnly("slot-b");
+        var stored = _providers.GetProviderById("provider-openai");
+        Assert.NotNull(stored);
+        Assert.True(string.IsNullOrWhiteSpace(stored!.ApiKey));
+        Assert.True(string.IsNullOrWhiteSpace(stored.ApiKeyEncrypted));
+        Assert.Equal("sk-slot-b-002", stored.ResolveActivePlaintext());
+
+        var gateway = new SpyGateway("多槽标题");
+        var facade = NewFacade(gateway);
+        var resp = await facade.GenerateSessionTitle(ws, sid, "provider-openai", "gpt-4o");
+
+        Assert.True(resp.Ok);
+        Assert.Equal("多槽标题", resp.Data);
+        Assert.True(gateway.CallCount >= 1);
+    }
+
+    [Fact(DisplayName = "GenerateSessionTitle：激活槽非法时回退首槽仍能发请求")]
+    public async Task GenerateTitle_SlotsOnly_BadActiveId_FallsBackToFirstSlot()
+    {
+        var (ws, sid) = await NewSessionWithFirstRoundAsync();
+
+        SeedSlotsOnly("missing-slot");
+        var stored = _providers.GetProviderById("provider-openai");
+        Assert.NotNull(stored);
+        // 非法激活指针落盘时被归一到首槽
+        Assert.Equal("slot-a", stored!.ActiveKeyId);
+        Assert.Equal("sk-slot-a-001", stored.ResolveActivePlaintext());
+
+        var gateway = new SpyGateway("回退标题");
+        var facade = NewFacade(gateway);
+        var resp = await facade.GenerateSessionTitle(ws, sid, "provider-openai", "gpt-4o");
+
+        Assert.True(resp.Ok);
+        Assert.Equal("回退标题", resp.Data);
+        Assert.True(gateway.CallCount >= 1);
+    }
+
+    [Fact(DisplayName = "GenerateSessionTitle：槽全空且无旧 Key 时返回 NO_API_KEY 且不调 LLM")]
+    public async Task GenerateTitle_SlotsAllBroken_NoLegacy_FailsNoApiKey()
+    {
+        var (ws, sid) = await NewSessionWithFirstRoundAsync();
+
+        var doc = _providers.GetProvidersConfigInternal();
+        var p = doc.Providers.First(x =>
+            string.Equals(x.Id, "provider-openai", StringComparison.OrdinalIgnoreCase)
+        );
+        p.ApiKey = null;
+        p.ApiKeyEncrypted = string.Empty;
+        p.ApiKeySlots = new List<ProviderApiKeySlot>
+        {
+            new() { Id = "empty-a", Alias = "a" },
+            new() { Id = "empty-b", Alias = "b" },
+        };
+        p.ActiveKeyId = "empty-a";
+        _providers.SaveProvidersConfig(doc);
+
+        var stored = _providers.GetProviderById("provider-openai");
+        Assert.NotNull(stored);
+        Assert.True(string.IsNullOrWhiteSpace(stored!.ResolveActivePlaintext()));
+
+        var gateway = new SpyGateway("不该被调用的标题");
+        var facade = NewFacade(gateway);
+        var resp = await facade.GenerateSessionTitle(ws, sid, "provider-openai", "gpt-4o");
+
+        Assert.False(resp.Ok);
+        Assert.Equal("NO_API_KEY", resp.Code);
+        Assert.Equal(0, gateway.CallCount);
     }
 
     [Fact(DisplayName = "ParseSessionTitle：去噪、钳 15 字、surrogate 安全，行为不变")]

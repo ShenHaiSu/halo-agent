@@ -149,7 +149,7 @@ public sealed partial class HostBridgeFacade
                     MaxContextTokens = 128000,
                     MaxOutputTokens = 4096
                 };
-            if (string.IsNullOrWhiteSpace(provider.GetEffectiveApiKey()))
+            if (string.IsNullOrWhiteSpace(provider.ResolveActivePlaintext()))
             {
                 return BridgeResponse<string>.Fail("NO_API_KEY", "服务商未配置 API Key");
             }
