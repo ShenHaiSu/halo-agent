@@ -35,4 +35,17 @@ export interface FetchProviderModelsResult {
 export interface ImportDiscoveredModelsRequest {
   providerId: string;
   modelIds: string[];
+  /** P3 建议快照：P2 看到的建议原样回传；旧后端缺此字段不白屏（后端缺失按无建议处理）。 */
+  suggestions?: Record<string, ModelsDevSuggestion> | null;
+}
+
+/** P3 建议快照条目：与 Discovered 建议 5 件套同源 + 置信度；仅活在快照与请求中。 */
+export interface ModelsDevSuggestion {
+  displayNameHint?: string | null;
+  suggestedContextTokens?: number | null;
+  suggestedOutputTokens?: number | null;
+  suggestedVision?: boolean | null;
+  suggestedTemperatureNull?: boolean | null;
+  matchConfidence?: ModelsDevMatchConfidence | string | null;
+  matchSource?: string | null;
 }

@@ -264,6 +264,7 @@ export type {
   HostBridgeApi,
   HostEventEnvelope,
   ImportDiscoveredModelsRequest,
+  ModelsDevSuggestion,
   ImportManifest,
   ImportModelManifest,
   ImportProviderManifest,

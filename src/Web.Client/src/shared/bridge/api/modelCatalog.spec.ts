@@ -42,6 +42,27 @@ describe('modelCatalog 桥方法名（camelCase 契约）', () => {
     expect(calledMethod).toBe('importDiscoveredModels');
   });
 
+  it('P3 引入请求把 Suggestions 序列化进 payload（小驼峰字段名）', async () => {
+    const t = recordingTransport({ ok: true, data: { providers: [] } });
+    await createHostBridgeApi(t).importDiscoveredModels({
+      providerId: 'p',
+      modelIds: ['gpt-4o'],
+      suggestions: {
+        'gpt-4o': {
+          displayNameHint: 'GPT-4o',
+          suggestedContextTokens: 200000,
+          suggestedVision: true,
+          matchConfidence: 'exact',
+        },
+      },
+    });
+    const payload = (t.call as ReturnType<typeof vi.fn>).mock.calls[0][1] as string;
+    const parsed = JSON.parse(payload);
+    expect(parsed.suggestions['gpt-4o'].suggestedContextTokens).toBe(200000);
+    expect(parsed.suggestions['gpt-4o'].matchConfidence).toBe('exact');
+    expect(payload).toContain('"suggestedContextTokens"');
+  });
+
   it('setDiscoveredModelsIgnored 调用 camelCase 方法名', async () => {
     const t = recordingTransport({ ok: true, data: true });
     await createHostBridgeApi(t).setDiscoveredModelsIgnored('p', ['m'], true);

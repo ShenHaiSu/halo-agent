@@ -6,6 +6,7 @@ import type {
   DiscoveredProviderModel,
   FetchProviderModelsResult,
   ModelConfig,
+  ModelsDevSuggestion,
   ProvidersConfigDocument,
 } from '@shared/bridge/hostBridge';
 
@@ -166,9 +167,26 @@ export const useModelCatalogStore = defineStore('modelCatalog', () => {
     }
     importing.value = true;
     try {
+      // P3：把 P2 快照中的建议原样组装为字典回传；旧后端（无此字段）不白屏（后端缺失按无建议处理）。
+      const suggestions: Record<string, ModelsDevSuggestion> = {};
+      const byId = new Map((snapshot.value?.models ?? []).map((m) => [m.id, m]));
+      for (const id of ids) {
+        const m = byId.get(id);
+        if (!m) continue;
+        suggestions[id] = {
+          displayNameHint: m.displayNameHint ?? null,
+          suggestedContextTokens: m.suggestedContextTokens ?? null,
+          suggestedOutputTokens: m.suggestedOutputTokens ?? null,
+          suggestedVision: m.suggestedVision ?? null,
+          suggestedTemperatureNull: m.suggestedTemperatureNull ?? null,
+          matchConfidence: m.matchConfidence ?? 'none',
+          matchSource: m.matchSource ?? null,
+        };
+      }
       const res = await getHostBridge().importDiscoveredModels({
         providerId: providerId.value,
         modelIds: ids,
+        suggestions,
       });
       if (res.ok) {
         markLocalState(ids, 'existing');

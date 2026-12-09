@@ -125,12 +125,37 @@ public sealed class FetchProviderModelsResult
 
 /// <summary>
 /// 批量引入请求：只带 providerId 与模型 Id 清单，密钥永不经前端。
+/// P3 建议快照（可选）：前端把 P2 看到的建议原样回传，后端按需取用；
+/// 缺失→按无建议处理（旧请求兼容，防止拉取与引入之间缓存漂移）。
 /// </summary>
 public sealed class ImportDiscoveredModelsRequest
 {
     public string ProviderId { get; set; } = string.Empty;
 
     public List<string> ModelIds { get; set; } = new();
+
+    public Dictionary<string, ModelsDevSuggestion>? Suggestions { get; set; }
+}
+
+/// <summary>
+/// P3 Import 建议快照条目：与 DiscoveredProviderModel 建议 5 件套同源 + 置信度。
+/// 仅活在快照与请求中，永不写入 providers.json。
+/// </summary>
+public sealed class ModelsDevSuggestion
+{
+    public string? DisplayNameHint { get; set; }
+
+    public int? SuggestedContextTokens { get; set; }
+
+    public int? SuggestedOutputTokens { get; set; }
+
+    public bool? SuggestedVision { get; set; }
+
+    public bool? SuggestedTemperatureNull { get; set; }
+
+    public string MatchConfidence { get; set; } = "none";
+
+    public string? MatchSource { get; set; }
 }
 
 /// <summary>

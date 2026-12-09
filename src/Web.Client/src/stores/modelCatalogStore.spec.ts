@@ -1,7 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import { useModelCatalogStore } from '@/stores/modelCatalogStore';
-import type { FetchProviderModelsResult, ModelConfig } from '@shared/bridge/hostBridge';
+import type { FetchProviderModelsResult, ImportDiscoveredModelsRequest, ModelConfig } from '@shared/bridge/hostBridge';
+
+let capturedImport: ImportDiscoveredModelsRequest | null = null;
+
+/** 读取 mock 捕获的引入请求：经函数返回，避免 TS 在测试内被 `= null` 收窄成 never。 */
+function lastImport(): ImportDiscoveredModelsRequest | null {
+  return capturedImport;
+}
 
 const snapshot: FetchProviderModelsResult = {
   providerId: 'provider-openai',
@@ -29,10 +36,13 @@ vi.mock('@shared/bridge/hostBridge', async (importOriginal) => {
         }
         return { ok: true, data: fresh };
       },
-      importDiscoveredModels: async () => ({
-        ok: true,
-        data: { activeProviderId: 'provider-openai', activeModelId: 'gpt-4o', providers: [] },
-      }),
+      importDiscoveredModels: async (req: ImportDiscoveredModelsRequest | string) => {
+        capturedImport = typeof req === 'string' ? JSON.parse(req) : req;
+        return {
+          ok: true,
+          data: { activeProviderId: 'provider-openai', activeModelId: 'gpt-4o', providers: [] },
+        };
+      },
       setDiscoveredModelsIgnored: async () => ({ ok: true, data: true }),
     }),
   };
@@ -145,5 +155,64 @@ describe('modelCatalogStore', () => {
     expect(hit?.state).toBe('existing');
     expect(hit?.existsEnabled).toBe(false);
     expect(store.counts.new).toBe(1);
+  });
+
+  it('P3 引入回传 Suggestions：只带选中模型，建议原样透传', async () => {
+    const store = useModelCatalogStore();
+    await store.fetch('provider-openai');
+    store.snapshot!.models = [
+      {
+        id: 'glm-5.3',
+        state: 'new',
+        displayNameHint: 'GLM 5.3',
+        suggestedContextTokens: 200000,
+        suggestedOutputTokens: 8192,
+        suggestedVision: true,
+        suggestedTemperatureNull: true,
+        matchConfidence: 'exact',
+        matchSource: 'zhipu',
+      },
+      { id: 'kimi-k3', state: 'new' },
+    ];
+    store.toggle('glm-5.3');
+    capturedImport = null;
+
+    const res = await store.importSelected();
+
+    expect(res.ok).toBe(true);
+    expect(lastImport()?.providerId).toBe('provider-openai');
+    expect(lastImport()?.modelIds).toEqual(['glm-5.3']);
+    expect(lastImport()?.suggestions).toEqual({
+      'glm-5.3': {
+        displayNameHint: 'GLM 5.3',
+        suggestedContextTokens: 200000,
+        suggestedOutputTokens: 8192,
+        suggestedVision: true,
+        suggestedTemperatureNull: true,
+        matchConfidence: 'exact',
+        matchSource: 'zhipu',
+      },
+    });
+    // 未选中模型不进字典
+    expect(Object.keys(lastImport()?.suggestions ?? {})).toEqual(['glm-5.3']);
+  });
+
+  it('P3 无建议字段时回传 none/null（旧后端不白屏）', async () => {
+    const store = useModelCatalogStore();
+    await store.fetch('provider-openai');
+    store.toggle('glm-5.3');
+    capturedImport = null;
+
+    await store.importSelected();
+
+    expect(lastImport()?.suggestions?.['glm-5.3']).toEqual({
+      displayNameHint: null,
+      suggestedContextTokens: null,
+      suggestedOutputTokens: null,
+      suggestedVision: null,
+      suggestedTemperatureNull: null,
+      matchConfidence: 'none',
+      matchSource: null,
+    });
   });
 });

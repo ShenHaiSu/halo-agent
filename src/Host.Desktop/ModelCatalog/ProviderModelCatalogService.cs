@@ -331,24 +331,41 @@ public sealed class ProviderModelCatalogService
                 continue;
             }
 
-            // 新模型默认值与新建模型行同源，避免两套魔法数分叉。
-            provider.Models.Add(
-                new ModelConfig
+            // P3：新模型默认值与新建模型行同源（旧魔法数），仅当字段仍等于旧魔法数时才填入建议值；
+            // 用户改过的值（与魔法数不同）一律保留。Protocol/MaxImagesPerTurn/VisionDetail 永远不动。
+            var created = new ModelConfig
+            {
+                Id = id,
+                DisplayName = id,
+                Protocol = LlmProtocolType.Chat,
+                MaxContextTokens = 128000,
+                MaxOutputTokens = 4096,
+                Temperature = 0.2,
+                Enabled = true,
+                SupportsVision = false,
+                MaxImagesPerTurn = 4,
+                VisionDetail = "high",
+                IncludeReasoningInHistory = true,
+                ThinkTagMode = ThinkTagMode.Auto
+            };
+            ModelsDevSuggestion? suggestion = null;
+            if (request.Suggestions != null)
+            {
+                if (!request.Suggestions.TryGetValue(id, out suggestion))
                 {
-                    Id = id,
-                    DisplayName = id,
-                    Protocol = LlmProtocolType.Chat,
-                    MaxContextTokens = 128000,
-                    MaxOutputTokens = 4096,
-                    Temperature = 0.2,
-                    Enabled = true,
-                    SupportsVision = false,
-                    MaxImagesPerTurn = 4,
-                    VisionDetail = "high",
-                    IncludeReasoningInHistory = true,
-                    ThinkTagMode = ThinkTagMode.Auto
+                    foreach (var kv in request.Suggestions)
+                    {
+                        if (string.Equals(kv.Key?.Trim(), id, StringComparison.OrdinalIgnoreCase))
+                        {
+                            suggestion = kv.Value;
+                            break;
+                        }
+                    }
                 }
-            );
+            }
+
+            ApplySuggestionOrDefault(created, suggestion);
+            provider.Models.Add(created);
         }
 
         HashSet<string> ignored = _ignoreStore.Load(provider.Id);
@@ -359,6 +376,70 @@ public sealed class ProviderModelCatalogService
 
         _ignoreStore.Save(provider.Id, ignored);
         return _providerConfigService.UpsertProvider(provider);
+    }
+
+    /// <summary>
+    /// P3 建议值填入（手动值神圣不可侵犯）：仅当字段仍等于旧魔法数时才填入；
+    /// 置信度仅 exact/suffix 自动填；脏清洗与 Mapper 同源；Protocol/MaxImagesPerTurn/VisionDetail 永不动。
+    /// </summary>
+    internal static void ApplySuggestionOrDefault(
+        ModelConfig created,
+        ModelsDevSuggestion? suggestion
+    )
+    {
+        if (created == null)
+        {
+            return;
+        }
+
+        if (suggestion == null || !ModelsDevMapper.IsAutoApplicable(suggestion.MatchConfidence))
+        {
+            return;
+        }
+
+        if (
+            created.MaxContextTokens == 128000
+            && suggestion.SuggestedContextTokens is int ctx
+            && ctx > 0
+        )
+        {
+            created.MaxContextTokens =
+                ctx > ModelsDevMapper.ContextClampMax ? ModelsDevMapper.ContextClampMax : ctx;
+        }
+
+        if (
+            created.MaxOutputTokens == 4096
+            && suggestion.SuggestedOutputTokens is int output
+            && output > 0
+        )
+        {
+            created.MaxOutputTokens =
+                output > ModelsDevMapper.OutputClampMax ? ModelsDevMapper.OutputClampMax : output;
+        }
+
+        if (!created.SupportsVision && suggestion.SuggestedVision == true)
+        {
+            created.SupportsVision = true;
+        }
+
+        if (created.Temperature == 0.2 && suggestion.SuggestedTemperatureNull == true)
+        {
+            created.Temperature = null;
+        }
+
+        string hint = (suggestion.DisplayNameHint ?? string.Empty).Trim();
+        string curName = (created.DisplayName ?? string.Empty).Trim();
+        string curId = (created.Id ?? string.Empty).Trim();
+        if (
+            !string.IsNullOrEmpty(hint)
+            && (
+                string.IsNullOrEmpty(curName)
+                || string.Equals(curName, curId, StringComparison.Ordinal)
+            )
+        )
+        {
+            created.DisplayName = hint;
+        }
     }
 
     public HashSet<string> SetIgnored(
