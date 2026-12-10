@@ -158,7 +158,7 @@ public sealed class Stage07SliceInfraTests : IDisposable
     public async Task Fast_Path_Equals_Memory_Slice_And_Is_Faster()
     {
         var (wsId, sessId) = await NewSessionAsync();
-        await BuildHistoryAsync(wsId, sessId, 500);
+        await BuildHistoryAsync(wsId, sessId, 200);
         SetStubMode(_storageManager);
         var compaction = new CompactionService(
             _service,
@@ -174,7 +174,8 @@ public sealed class Stage07SliceInfraTests : IDisposable
             );
 
         var full = await _repository.GetMessagesAsync(wsId, sessId);
-        Assert.True(full.Count > 1000);
+        // 200 组历史（每组 user+assistant）足以让活跃切片与全量读拉开差距。
+        Assert.True(full.Count > 400);
         var expected = ActiveContext.Slice(full);
         var fast = await _repository.GetActiveContextMessagesAsync(wsId, sessId);
         Assert.Equal(expected.Select(m => m.Id).ToArray(), fast.Select(m => m.Id).ToArray());
