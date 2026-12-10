@@ -1,3 +1,4 @@
+// @vitest-environment node
 /** 插件面板路径校验与 URL 解析（纯函数）。 */
 import { describe, expect, it } from 'vitest';
 import { findPanelEntry, isSafePluginEntry, resolvePluginPanelUrl } from './pluginPanel';

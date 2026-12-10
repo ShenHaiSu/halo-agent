@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * S7-E1 §5 验收 E1-1/E1-2：入口三段式预算（个数 → 单体 → 总量）+ 占位符同步清理。
  * 纯函数单测（validateAttachments），不碰 DOM / Store / Bridge。

@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * 乐观 user 纯函数单测（摘要源对账）。
  * 覆盖：key 稳定 / 摘要精确命中 / 超时 / 多 pending / 切会话隔离。

@@ -1,3 +1,4 @@
+// @vitest-environment node
 /** need22-F01：候选池注册表单测（frontend/01 §2.4 R1~R10）。 */
 import { describe, expect, it } from 'vitest';
 import {

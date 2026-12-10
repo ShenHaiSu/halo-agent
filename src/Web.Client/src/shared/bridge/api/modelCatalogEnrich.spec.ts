@@ -1,3 +1,4 @@
+// @vitest-environment node
 /** P2 富化归一单测：透传/脏值回退/旧后端缺字段不白屏。 */
 import { describe, expect, it } from 'vitest';
 import { normalizeBridgePayload, normalizeCatalogDto } from './normalize';

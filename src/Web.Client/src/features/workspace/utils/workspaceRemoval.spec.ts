@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import type { WorkspaceInfo, WorkspaceRemovalCommandResult } from '@shared/bridge/hostBridge';
 import { isRemovalConfirmed, removalConfirmName, removalFeedback } from './workspaceRemoval';

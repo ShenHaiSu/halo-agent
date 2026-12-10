@@ -1,3 +1,4 @@
+// @vitest-environment node
 /** MCP 域 API 契约：camelCase 方法名 + supports 降级 + normalizeBridgePayload 归一 + 错误码透传。 */
 import { describe, expect, it, vi } from 'vitest';
 import { createMcpApi } from './mcp';

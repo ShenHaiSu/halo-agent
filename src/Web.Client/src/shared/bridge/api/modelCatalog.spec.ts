@@ -1,3 +1,4 @@
+// @vitest-environment node
 /** 目录桥方法名契约：CefSharp DefaultBinder 以 camelCase 暴露方法，
  *  这里用真实 createHostBridgeApi + 假 transport 断言 t.call 收到的方法名，
  *  防止 PascalCase 方法名回归（此前的盲区：store 单测直接 mock getHostBridge 绕过了 transport）。 */

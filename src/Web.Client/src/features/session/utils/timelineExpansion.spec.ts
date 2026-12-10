@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { quotaLimit, setTurnExpanded, expandedBoxCount, clearExpansion } from './timelineExpansion';
 

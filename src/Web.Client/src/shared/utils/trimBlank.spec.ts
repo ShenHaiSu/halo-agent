@@ -1,3 +1,4 @@
+// @vitest-environment node
 /** 首尾空白裁剪单测：头部清空 / 尾部折叠为 1 个换行 / 中间与特殊空格保留。 */
 import { describe, expect, it } from 'vitest';
 import { trimBlankEdges } from '@shared/utils/trimBlank';
