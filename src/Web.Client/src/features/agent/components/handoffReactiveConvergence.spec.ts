@@ -12,6 +12,7 @@ import type { TurnSummary } from '@shared/bridge/hostBridge';
 
 const TURN_ID = 'turn-reactive';
 const SEED = '污染种子 LIVE_MARK';
+const SINGLE_RENDER_SEED = '这段回答全程只渲染一份';
 const CLEAN = '落盘正文 CLEAN_MARKER_OK';
 
 const segs: TimelineLiveSeg[] = [
@@ -82,13 +83,19 @@ describe('响应式交接收敛', () => {
     const { wrapper } = mountTimeline(SEED);
     await flush();
     expect(wrapper.find('[data-testid="turn-handoff"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="live-row"]').exists()).toBe(false);
     expect(wrapper.findAll('[data-testid^="timeline-final-"]').length).toBe(0);
     expect(wrapper.findAll('.stream-block').length).toBe(1);
     expect(wrapper.find('[data-testid="handoff-final"] .stream-block').exists()).toBe(true);
+    // 全仓 DOM 中 stream-block 只来自交接容器这一份正文。
+    expect(wrapper.findAll('.stream-block').length).toBe(wrapper.findAll('[data-testid="handoff-final"] .stream-block').length);
   });
 
-  it('handoff-done 后同帧撤 Live、显稳态，无正文真空', async () => {
-    const { wrapper } = mountTimeline(SEED);
+  it.each([
+    { seed: SEED, marker: 'LIVE_MARK' },
+    { seed: SINGLE_RENDER_SEED, marker: SINGLE_RENDER_SEED },
+  ])('handoff-done 后同帧撤 Live、显稳态，无正文真空（种子 $marker）', async ({ seed, marker }) => {
+    const { wrapper } = mountTimeline(seed);
     await flush();
     wrapper.findComponent(TurnHandoff).vm.$emit('handoff-done');
     await nextTick();
@@ -96,7 +103,7 @@ describe('响应式交接收敛', () => {
     const steady = wrapper.find(`[data-testid="timeline-final-${TURN_ID}"]`);
     expect(steady.exists()).toBe(true);
     expect(steady.find('.stream-block').exists()).toBe(true);
-    expect(steady.text()).toContain('LIVE_MARK');
+    expect(steady.text()).toContain(marker);
     expect(wrapper.findAll('.stream-block').length).toBe(1);
   });
 
