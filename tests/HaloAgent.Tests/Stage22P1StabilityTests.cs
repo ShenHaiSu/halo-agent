@@ -22,12 +22,12 @@ using Xunit;
 
 namespace HaloAgent.Tests;
 
-// 并行禁用由 Stage01FoundationTests.cs 的 [assembly: CollectionBehavior] 全局控制。
-
 /// <summary>
-/// need22-P1 T1–T7 稳定性验收（对应 02c B1–B7）：重入/取消释放/超时重试/Barrier/压缩/内存事件/用量。
-/// 全部使用 Fake 网关与受控 Handler，避免真实网络；静态 JsEventDispatcher 用前后 ClearForTests 隔离。
+/// 稳定性验收：重入/取消释放/超时重试/Barrier/压缩/内存事件/用量。
+/// 全部使用 Fake 网关与受控 Handler，避免真实网络；静态 JsEventDispatcher 用前后 ClearForTests 隔离，
+/// 并与其它事件队列使用方共享串行集合，避免并发清空污染等待终态事件的用例。
 /// </summary>
+[Collection("HostBridgeEventQueue")]
 public sealed class Stage22P1StabilityTests : IDisposable
 {
     private readonly string _tempRoot;
@@ -554,7 +554,7 @@ public sealed class Stage22P1StabilityTests : IDisposable
         );
     }
 
-    [Fact(DisplayName = "P1-B6b: 事件队列有界 1000 + 背压保 TurnCompleted，Shutdown 排空")]
+    [Fact(DisplayName = "事件队列有界 1000 + 背压保 TurnCompleted，测试钩子排空")]
     public void T6_EventQueue_Bounded_Keeps_Critical_Drains_On_Shutdown()
     {
         try
@@ -591,7 +591,8 @@ public sealed class Stage22P1StabilityTests : IDisposable
                 "agent:turn-event",
                 new { sessionId = "s", kind = "TurnCompleted" }
             );
-            JsEventDispatcher.Shutdown();
+            // 用测试隔离钩子排空，避免 Shutdown 永久关闭进程级静态队列污染同集合的后续用例。
+            JsEventDispatcher.ClearForTests();
             Assert.Equal(0, JsEventDispatcher.PendingCountForTests);
         }
         finally

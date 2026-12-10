@@ -22,6 +22,8 @@ using Xunit;
 
 namespace HaloAgent.Tests;
 
+// 本类直接读写 JsEventDispatcher 的进程级静态队列，必须与其它事件队列使用方共享串行集合。
+[Collection("HostBridgeEventQueue")]
 public sealed class Stage03GatewayAndStreamTests : IDisposable
 {
     private readonly string _tempRoot;

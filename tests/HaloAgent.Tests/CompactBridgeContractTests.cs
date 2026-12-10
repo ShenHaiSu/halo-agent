@@ -126,7 +126,8 @@ public sealed class CompactBridgeContractTests
     )
     {
         var events = new List<JsonElement>();
-        for (int attempt = 0; attempt < 200; attempt++)
+        var seenKinds = new List<string>();
+        for (int attempt = 0; attempt < 500; attempt++)
         {
             string? batch = JsEventDispatcher.DequeueBatchJson(128);
             if (!string.IsNullOrWhiteSpace(batch))
@@ -136,6 +137,9 @@ public sealed class CompactBridgeContractTests
                 {
                     if (!IsSessionEvent(item, sessionId))
                         continue;
+                    var kind = EventKind(item);
+                    if (!seenKinds.Contains(kind))
+                        seenKinds.Add(kind);
                     events.Add(item.Clone());
                 }
                 if (events.Any(item => EventKind(item) == terminalKind))
@@ -143,7 +147,9 @@ public sealed class CompactBridgeContractTests
             }
             await Task.Delay(10).ConfigureAwait(false);
         }
-        throw new InvalidOperationException("compact terminal event was not published");
+        throw new InvalidOperationException(
+            $"compact terminal event was not published; 期望 {terminalKind}，已收到: {string.Join(", ", seenKinds)}"
+        );
     }
 
     private static bool IsSessionEvent(JsonElement envelope, string sessionId)

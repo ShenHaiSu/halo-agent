@@ -35,3 +35,8 @@ public sealed class SerialPythonSnapshotCollection { }
 // 故票据两套件共享本串行集合（集合内串行、不与其它集合并行）。
 [CollectionDefinition("Serial-Ticket", DisableParallelization = true)]
 public sealed class SerialTicketCollection { }
+
+// 桥事件队列是进程级静态单例；所有读写 JsEventDispatcher 的测试类必须共享本集合，
+// 否则并发 Clear/Dequeue/Shutdown 会让等待终态事件的用例超时。
+[CollectionDefinition("HostBridgeEventQueue", DisableParallelization = true)]
+public sealed class HostBridgeEventQueueCollection { }
