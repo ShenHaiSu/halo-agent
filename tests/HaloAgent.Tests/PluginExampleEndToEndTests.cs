@@ -10,18 +10,18 @@ using Xunit;
 namespace HaloAgent.Tests;
 
 /// <summary>
-/// 示例插件端到端（分册 10 DoD）：发现 → 启用（工具+动态 schema 注册）→ 工具调用 → 停用撤销。
-/// 用仓库 plugins/hello-world/plugin.json 真值驱动，验证清单文件本身合法且链路贯通。
+/// 示例插件端到端：发现 → 启用（工具+动态 schema 注册）→ 工具调用 → 停用撤销。
+/// 用仓库 plugins/demo-toolbox/plugin.json 真值驱动，验证清单文件本身合法且链路贯通。
 /// </summary>
 public sealed class PluginExampleEndToEndTests
 {
     private static string ExampleManifestPath()
     {
-        // 从测试程序集目录向上找到仓库根的 plugins/hello-world/plugin.json。
+        // 从测试程序集目录向上找到仓库根的 plugins/demo-toolbox/plugin.json。
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir != null)
         {
-            var candidate = Path.Combine(dir.FullName, "plugins", "hello-world", "plugin.json");
+            var candidate = Path.Combine(dir.FullName, "plugins", "demo-toolbox", "plugin.json");
             if (File.Exists(candidate))
             {
                 return candidate;
@@ -32,7 +32,7 @@ public sealed class PluginExampleEndToEndTests
     }
 
     [Fact]
-    public async Task HelloWorld_DiscoverEnableCallDisable_FullChain()
+    public async Task ExamplePlugin_DiscoverEnableCallDisable_FullChain()
     {
         var manifestPath = ExampleManifestPath();
         Assert.False(string.IsNullOrWhiteSpace(manifestPath), "示例插件 plugin.json 未找到");
@@ -43,8 +43,10 @@ public sealed class PluginExampleEndToEndTests
             PluginManifestParser.TryParse(json, out var manifest, out var error, "0.6.10"),
             $"示例清单解析失败：{error}"
         );
-        Assert.Equal("hello-world", manifest!.Id);
-        Assert.Single(manifest.Capabilities.Tools);
+        Assert.Equal("demo-toolbox", manifest!.Id);
+        Assert.Equal(2, manifest.Capabilities.Tools.Count);
+        Assert.Contains(manifest.Capabilities.Tools, t => t.Name == "echo");
+        Assert.Contains(manifest.Capabilities.Tools, t => t.Name == "word-count");
 
         // 2) 发现 → 默认停用 → 启用 → 工具+schema 成对注册。
         var root = Path.Combine(Path.GetTempPath(), "plugin-e2e-" + Guid.NewGuid().ToString("N"));
@@ -67,18 +69,18 @@ public sealed class PluginExampleEndToEndTests
             pluginsDir
         );
 
-        var pluginDir = Path.Combine(pluginsDir, "hello-world");
+        var pluginDir = Path.Combine(pluginsDir, "demo-toolbox");
         fs.EnsureDirectory(pluginDir);
         fs.Files[Path.Combine(pluginDir, "plugin.json")] = json;
 
         var discovered = await loader.DiscoverAndRestoreAsync();
         Assert.Single(discovered);
         Assert.Equal(PluginStatus.Disabled, discovered[0].Status);
-        Assert.DoesNotContain("plugin_hello-world_echo", tools.ToolNames);
+        Assert.DoesNotContain("plugin_demo-toolbox_echo", tools.ToolNames);
 
-        var enabled = await loader.EnableAsync("hello-world");
+        var enabled = await loader.EnableAsync("demo-toolbox");
         Assert.True(enabled.Ok);
-        const string externalName = "plugin_hello-world_echo";
+        const string externalName = "plugin_demo-toolbox_echo";
         Assert.Contains(externalName, tools.ToolNames);
 
         // 3) 工具经完整管线调用（动态 schema 命中 + 前端工具卡所需的 ToolResult 字段齐全）。
@@ -101,7 +103,7 @@ public sealed class PluginExampleEndToEndTests
         Assert.Equal("MISSING_REQUIRED_PARAM", badResult.ErrorCode);
 
         // 4) 停用：工具 + 动态 schema 成对撤销。
-        var disabled = await loader.DisableAsync("hello-world");
+        var disabled = await loader.DisableAsync("demo-toolbox");
         Assert.True(disabled.Ok);
         Assert.DoesNotContain(externalName, tools.ToolNames);
         var afterDisable = ToolCallValidator.Validate(externalName, "{\"text\":\"x\"}", true);
