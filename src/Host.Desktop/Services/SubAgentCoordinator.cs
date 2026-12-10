@@ -119,6 +119,8 @@ public sealed partial class SubAgentCoordinator
 
     /// <summary>
     /// 建子：take 前 N 个（N=policy.SubMaxParallel），余下记 quotaRejected（不建会话，直接 Fail 回包）。
+    /// mainProviderId/mainModelId 是调用方传入的本轮有效模型，作为子会话默认继承值；
+    /// 不保证等于会话元数据中的历史模型。
     /// </summary>
     public async Task<(
         List<SubHandle> Handles,

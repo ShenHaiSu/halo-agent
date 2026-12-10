@@ -443,13 +443,15 @@ public sealed partial class AgentOrchestrator
                         ?? throw new InvalidOperationException(
                             "need21-B02: SubAgentCoordinator unregistered"
                         );
+                    // 子代理默认继承本轮实际解析并使用的模型（前端本轮传入的 active
+                    // provider/model 经 TurnSetup 解析），而不是会话元数据里的历史值。
                     var (handles, rejected) = await coord
                         .CreateSubsAsync(
                             workspaceId,
                             sessionId,
                             specs,
-                            ctx.Session!.ProviderId ?? string.Empty,
-                            ctx.Session!.ModelId ?? string.Empty,
+                            ctx.Provider.Id,
+                            ctx.Model.Id,
                             SubPolicy,
                             tokens.User
                         )
