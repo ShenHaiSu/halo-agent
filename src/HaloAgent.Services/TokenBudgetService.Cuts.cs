@@ -7,9 +7,8 @@ using System.Threading.Tasks;
 using HaloAgent.Core.Models;
 using HaloAgent.LlmGateway.Models;
 using HaloAgent.Services.Agent;
-using Host.Desktop.Infrastructure.Config;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services;
 
 public sealed partial class TokenBudgetService : ITokenBudgetService
 {

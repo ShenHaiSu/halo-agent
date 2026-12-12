@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 using HaloAgent.Core.Models;
 using HaloAgent.LlmGateway;
 using HaloAgent.LlmGateway.Models;
+using HaloAgent.Services;
 using Host.Desktop.Infrastructure.Storage;
 using Host.Desktop.Services;
 using Host.Desktop.Services.Context;

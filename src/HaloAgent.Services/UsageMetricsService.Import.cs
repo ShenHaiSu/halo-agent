@@ -3,7 +3,7 @@ using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Logging;
 using Microsoft.Data.Sqlite;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services;
 
 public sealed partial class UsageMetricsService
 {

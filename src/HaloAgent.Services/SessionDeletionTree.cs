@@ -3,9 +3,9 @@ using System.Collections.Generic;
 using System.Linq;
 using HaloAgent.Core.Models;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services;
 
-internal sealed class SessionDeletionTreeResult
+public sealed class SessionDeletionTreeResult
 {
     public bool RootMissing { get; init; }
     public string? ErrorCode { get; init; }
@@ -13,7 +13,7 @@ internal sealed class SessionDeletionTreeResult
         Array.Empty<SessionDeletionNode>();
 }
 
-internal static class SessionDeletionTree
+public static class SessionDeletionTree
 {
     public static SessionDeletionTreeResult Collect(
         string rootSessionId,

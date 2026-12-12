@@ -105,7 +105,7 @@ public static class ServiceRegistration
             sp.GetRequiredService<ISessionRepository>()
         ));
         p.AddSingleton<ITokenBudgetService>(sp => new TokenBudgetService(
-            sp.GetRequiredService<ProviderConfigService>(),
+            sp.GetRequiredService<IProviderConfigService>(),
             sp.GetRequiredService<IWorkspaceSessionService>()
         ));
     }

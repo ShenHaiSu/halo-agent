@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using HaloAgent.Core.Models;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services;
 
 /// <summary>
 /// 摘要消息锚点投影：把展示用 turnId 映射为持久化消息主键。

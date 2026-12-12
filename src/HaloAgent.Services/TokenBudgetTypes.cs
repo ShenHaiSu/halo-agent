@@ -6,9 +6,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using HaloAgent.Core.Models;
 using HaloAgent.LlmGateway.Models;
-using Host.Desktop.Infrastructure.Config;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services;
 
 /// <summary>
 /// 原子消息轮次事务组（确保带 tool_calls 的 assistant 消息与随后的 tool 结果消息不可分割）

@@ -4,6 +4,7 @@ using HaloAgent.Infrastructure.Logging;
 using HaloAgent.Infrastructure.Network;
 using HaloAgent.LlmGateway;
 using HaloAgent.LlmGateway.Models;
+using HaloAgent.Services;
 using HaloAgent.Tools;
 using Host.Desktop.Infrastructure.Config;
 using Host.Desktop.Infrastructure.Storage;
@@ -126,7 +127,14 @@ public sealed partial class HostBridgeFacade : IHostBridgeFacade
             );
         _tokenBudgetService =
             tokenBudgetService
-            ?? new TokenBudgetService(_providerConfigService, _workspaceSessionService);
+            ?? new TokenBudgetService(
+                providerConfigService is null
+                    ? null
+                    : new Host.Desktop.Infrastructure.Adapters.HostProviderConfigServiceAdapter(
+                        providerConfigService
+                    ),
+                _workspaceSessionService
+            );
         _agentOrchestrator = agentOrchestrator;
         _compactionService = compactionService;
         _subCoordinator = subCoordinator;

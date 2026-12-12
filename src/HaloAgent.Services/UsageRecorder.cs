@@ -5,7 +5,7 @@ using HaloAgent.Core.Models;
 using HaloAgent.LlmGateway;
 using HaloAgent.LlmGateway.Models;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services;
 
 /// <summary>
 /// 用量补记小帮手（need12-P1/P2）：所有调用方统一经此落袋，保证永不抛、幂等可丢。

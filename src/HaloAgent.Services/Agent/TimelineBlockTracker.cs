@@ -1,7 +1,7 @@
 using HaloAgent.Core.Models;
 using HaloAgent.LlmGateway.Models;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services.Agent;
 
 /// <summary>
 /// Streaming block tracker: one contiguous run of the same kind forms one draft.

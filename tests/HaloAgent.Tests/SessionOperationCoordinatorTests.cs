@@ -1,5 +1,6 @@
 using System;
 using System.Threading;
+using HaloAgent.Services;
 using Host.Desktop.Services;
 using Xunit;
 

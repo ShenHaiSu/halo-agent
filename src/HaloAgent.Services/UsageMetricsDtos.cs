@@ -1,8 +1,8 @@
 using HaloAgent.Infrastructure.Logging;
-using Host.Desktop.Infrastructure.Storage;
+using HaloAgent.Infrastructure.Storage;
 using Microsoft.Data.Sqlite;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services;
 
 /// <summary>need12：轮内待落库用量行（纯内存，轮末统一 EnqueueFlush）。时间三列由 Service 按本地时钟统一生成。</summary>
 public sealed class PendingUsageRow

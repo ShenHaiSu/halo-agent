@@ -1,7 +1,7 @@
 using System;
 using HaloAgent.Core.Models;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services;
 
 /// <summary>
 /// bigChange P1-2：上下文预算公式（全部从 window 推导，无魔法阈值；父子同公式）。

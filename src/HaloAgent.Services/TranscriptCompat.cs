@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services;
 
 /// <summary>
 /// bigChange P1-1：能力门 TranscriptCompat（简化版：只有 Chat/Resp）。

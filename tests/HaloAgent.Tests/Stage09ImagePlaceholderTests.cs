@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using HaloAgent.Core.Models;
+using HaloAgent.Services;
 using Xunit;
 
 namespace HaloAgent.Tests;
@@ -199,7 +200,7 @@ public sealed class Stage09ImagePlaceholderTests
     public void Omitted_MatchS1Constant()
     {
         Assert.Equal(
-            Host.Desktop.Services.TokenBudgetService.ImageOmittedPlaceholder,
+            HaloAgent.Services.TokenBudgetService.ImageOmittedPlaceholder,
             ImagePlaceholder.OmittedPlaceholder
         );
     }

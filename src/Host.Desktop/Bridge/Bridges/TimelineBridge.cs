@@ -1,5 +1,6 @@
 using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Logging;
+using HaloAgent.Services;
 using Host.Desktop.Infrastructure.Storage;
 using Host.Desktop.Services;
 

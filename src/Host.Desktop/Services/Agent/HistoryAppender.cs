@@ -8,6 +8,7 @@ using HaloAgent.Core.Results;
 using HaloAgent.Infrastructure.Network;
 using HaloAgent.LlmGateway;
 using HaloAgent.LlmGateway.Models;
+using HaloAgent.Services;
 using HaloAgent.Services.Agent;
 using HaloAgent.Tools;
 using Host.Desktop.Core.Models;

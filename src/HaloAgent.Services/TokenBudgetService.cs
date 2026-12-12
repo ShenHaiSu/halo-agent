@@ -6,9 +6,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using HaloAgent.Core.Models;
 using HaloAgent.LlmGateway.Models;
-using Host.Desktop.Infrastructure.Config;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services;
 
 /// <summary>
 /// 基于模型配额与滑动窗口的 Token 预算与成对裁剪服务
@@ -22,12 +21,12 @@ public sealed partial class TokenBudgetService : ITokenBudgetService
 
     /// <summary>bigChange P1-2：单张存活图片按 4800 字符计费。</summary>
     public const int ImageCharsPerImage = 4800;
-    private readonly ProviderConfigService? _providerConfigService;
-    private readonly IWorkspaceSessionService? _workspaceSessionService;
+    private readonly IProviderConfigService? _providerConfigService;
+    private readonly ITokenBudgetSessionSource? _workspaceSessionService;
 
     public TokenBudgetService(
-        ProviderConfigService? providerConfigService = null,
-        IWorkspaceSessionService? workspaceSessionService = null
+        IProviderConfigService? providerConfigService = null,
+        ITokenBudgetSessionSource? workspaceSessionService = null
     )
     {
         _providerConfigService = providerConfigService;

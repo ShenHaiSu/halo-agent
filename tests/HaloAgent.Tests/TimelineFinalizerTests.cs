@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using HaloAgent.Core.Models;
+using HaloAgent.Services.Agent;
 using Host.Desktop.Services;
 using Xunit;
 

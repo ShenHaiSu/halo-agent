@@ -1,14 +1,15 @@
 using System;
 using System.Collections.Generic;
 using HaloAgent.Core.Models;
+using HaloAgent.Services.Agent;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services;
 
 /// <summary>
 /// 历史孤儿只读投影：为 messages 中存在、turns 无摘要的非 compact user 合成取消轮。
 /// 只改内存 DTO，不写库、不改真实 turn_seq；桥方法签名与 DTO 形状保持不变。
 /// </summary>
-internal static class HistoryTurnProjector
+public static class HistoryTurnProjector
 {
     private const string UserTurnPrefix = "uturn-";
     private const string CompactStubKind = "compact_stub";

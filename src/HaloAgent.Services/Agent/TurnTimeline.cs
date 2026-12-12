@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services.Agent;
 
 /// <summary>
 /// Single display unit under construction during streaming.

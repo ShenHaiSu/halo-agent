@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Network;
+using HaloAgent.Services;
 using Host.Desktop.Services;
 using Xunit;
 

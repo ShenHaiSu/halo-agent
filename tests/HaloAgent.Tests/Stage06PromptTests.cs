@@ -9,6 +9,7 @@ using HaloAgent.Core.Models;
 using HaloAgent.LlmGateway;
 using HaloAgent.LlmGateway.Adapters;
 using HaloAgent.LlmGateway.Models;
+using HaloAgent.Services;
 using HaloAgent.Tools;
 using Host.Desktop.Core.Models;
 using Host.Desktop.Infrastructure.Config;

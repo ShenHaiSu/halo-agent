@@ -11,6 +11,7 @@ using HaloAgent.Core.Models;
 using HaloAgent.Core.Results;
 using HaloAgent.LlmGateway;
 using HaloAgent.LlmGateway.Models;
+using HaloAgent.Services;
 using HaloAgent.Tools;
 using Host.Desktop.Infrastructure.Storage;
 using Host.Desktop.Services;

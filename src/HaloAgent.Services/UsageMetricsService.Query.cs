@@ -1,8 +1,8 @@
 using HaloAgent.Infrastructure.Logging;
-using Host.Desktop.Infrastructure.Storage;
+using HaloAgent.Infrastructure.Storage;
 using Microsoft.Data.Sqlite;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services;
 
 public sealed partial class UsageMetricsService : IDisposable
 {

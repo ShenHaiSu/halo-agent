@@ -8,6 +8,7 @@ using HaloAgent.Core.Results;
 using HaloAgent.Infrastructure.Network;
 using HaloAgent.LlmGateway;
 using HaloAgent.LlmGateway.Models;
+using HaloAgent.Services;
 using HaloAgent.Services.Agent;
 using HaloAgent.Tools;
 using Host.Desktop.Infrastructure.Config;
@@ -228,10 +229,7 @@ public sealed partial class AgentOrchestrator
                         FunctionName = call.FunctionName,
                         Success = toolResult.Success,
                         CharCount = toolText != null ? toolText.Length : 0,
-                        Preview = Services.TimelineBlockTracker.BuildPreview(
-                            toolText ?? string.Empty,
-                            4096
-                        ),
+                        Preview = TimelineBlockTracker.BuildPreview(toolText ?? string.Empty, 4096),
                         Content = toolText ?? string.Empty,
                         ContentRef = null,
                         Truncated = false,

@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using HaloAgent.Core.Models;
 using HaloAgent.LlmGateway;
 using HaloAgent.LlmGateway.Models;
+using HaloAgent.Services;
 using Host.Desktop.Infrastructure.Storage;
 using Host.Desktop.Services;
 using Microsoft.Data.Sqlite;

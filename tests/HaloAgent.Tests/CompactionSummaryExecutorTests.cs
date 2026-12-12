@@ -3,6 +3,7 @@ using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Network;
 using HaloAgent.LlmGateway;
 using HaloAgent.LlmGateway.Models;
+using HaloAgent.Services;
 using Host.Desktop.Core.Models;
 using Host.Desktop.Services;
 using Xunit;

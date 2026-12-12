@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using HaloAgent.Core.Models;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services;
 
 /// <summary>统一轮次切面：按用户消息边界计算重放与分支共享的整轮范围。</summary>
 public readonly record struct HistoryTurnSlice(int UserIndex, int EndExclusive)

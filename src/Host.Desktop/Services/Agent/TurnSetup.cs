@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using HaloAgent.Core.Models;
 using HaloAgent.Core.Results;
 using HaloAgent.Infrastructure.Logging;
+using HaloAgent.Services;
 using HaloAgent.Tools;
 using HaloAgent.Tools.BuiltIn;
 using Host.Desktop.Core.Models;

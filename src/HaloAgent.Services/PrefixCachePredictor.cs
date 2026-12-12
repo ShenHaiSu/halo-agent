@@ -5,8 +5,9 @@ using System.Linq;
 using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Network;
 using HaloAgent.LlmGateway.Models;
+using HaloAgent.Services;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services;
 
 /// <summary>
 /// need05-06：本地 Prompt Cache 命中预测 + 分块拼接对比。

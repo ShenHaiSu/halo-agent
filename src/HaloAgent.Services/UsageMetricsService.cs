@@ -1,8 +1,8 @@
 using HaloAgent.Infrastructure.Logging;
-using Host.Desktop.Infrastructure.Storage;
+using HaloAgent.Infrastructure.Storage;
 using Microsoft.Data.Sqlite;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services;
 
 /// <summary>
 /// need12 R2：SQLite 用量库（单例、单写者队列、轮末批量写）。
@@ -10,7 +10,7 @@ namespace Host.Desktop.Services;
 /// </summary>
 public sealed partial class UsageMetricsService : IDisposable
 {
-    private readonly StoragePathManager _storage;
+    private readonly IStoragePathProvider _storage;
     private readonly System.Collections.Concurrent.ConcurrentQueue<List<PendingUsageRow>> _queue =
         new();
     private readonly Thread _writer;
@@ -23,7 +23,7 @@ public sealed partial class UsageMetricsService : IDisposable
     /// <summary>测试可注入本地时钟（默认 DateTime.Now）。</summary>
     public Func<DateTime> NowLocal { get; set; } = () => DateTime.Now;
 
-    public UsageMetricsService(StoragePathManager storage)
+    public UsageMetricsService(IStoragePathProvider storage)
     {
         _storage = storage ?? throw new ArgumentNullException(nameof(storage));
         _writer = new Thread(WriterLoop) { IsBackground = true, Name = "UsageMetricsWriter" };

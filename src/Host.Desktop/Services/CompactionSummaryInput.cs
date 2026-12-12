@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using HaloAgent.Core.Models;
+using HaloAgent.Services;
 
 namespace Host.Desktop.Services;
 

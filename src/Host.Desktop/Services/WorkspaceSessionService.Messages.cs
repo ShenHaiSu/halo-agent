@@ -9,6 +9,7 @@ using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Logging;
 using HaloAgent.Infrastructure.Network;
 using HaloAgent.LlmGateway.Models;
+using HaloAgent.Services;
 using Host.Desktop.Infrastructure.Storage;
 
 namespace Host.Desktop.Services;

@@ -5,7 +5,7 @@ using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services;
 
 /// <summary>会话操作类型：同一会话同一时刻只允许一种操作持有领域锁。</summary>
 public enum SessionOperationKind

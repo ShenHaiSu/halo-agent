@@ -9,11 +9,13 @@ using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Logging;
 using HaloAgent.Infrastructure.Network;
 using HaloAgent.LlmGateway.Models;
+using HaloAgent.Services;
 using Host.Desktop.Infrastructure.Storage;
 
 namespace Host.Desktop.Services;
 
-public interface IWorkspaceSessionService
+// Stage 6 Step 1：继承消费端窄接口（TokenBudgetService 已迁入 HaloAgent.Services），3 个只读方法签名逐项对齐。
+public interface IWorkspaceSessionService : ITokenBudgetSessionSource
 {
     /// <summary>工作区共享生命周期租约；删除树持独占租约时返回 null。</summary>
     IDisposable? TryAcquireWorkspaceSharedLease(string workspaceId);
@@ -60,7 +62,7 @@ public interface IWorkspaceSessionService
     );
     Task<bool> TouchWorkspaceAsync(string workspaceId, CancellationToken ct = default);
 
-    Task<List<SessionMetadata>> GetSessionsByWorkspaceAsync(
+    new Task<List<SessionMetadata>> GetSessionsByWorkspaceAsync(
         string workspaceId,
         CancellationToken ct = default
     );
@@ -118,14 +120,14 @@ public interface IWorkspaceSessionService
     );
 
     /// <summary>P007：活跃切片（真正进模型上下文的那段）。无桩会话等价于全量。</summary>
-    Task<List<UnifiedChatMessage>> GetActiveContextMessagesAsync(
+    new Task<List<UnifiedChatMessage>> GetActiveContextMessagesAsync(
         string workspaceId,
         string sessionId,
         CancellationToken ct = default
     );
 
     /// <summary>P007：最后一个压缩桩（无桩返回 null）。预算暂存态/诊断用。</summary>
-    Task<CompactStubInfo?> GetLastCompactStubAsync(
+    new Task<CompactStubInfo?> GetLastCompactStubAsync(
         string workspaceId,
         string sessionId,
         CancellationToken ct = default

@@ -1,4 +1,5 @@
 using HaloAgent.Core.Models;
+using HaloAgent.Services.Agent;
 
 namespace Host.Desktop.Services;
 

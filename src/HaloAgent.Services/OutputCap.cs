@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using HaloAgent.Core.Models;
 using HaloAgent.LlmGateway.Models;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services;
 
 /// <summary>
 /// bigChange P1-2：输出上限 OutputCap。
