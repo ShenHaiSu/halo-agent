@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using HaloAgent.Core.Models;
+using HaloAgent.Infrastructure.Storage;
 
 namespace Host.Desktop.Core.Models;
 
@@ -209,7 +210,7 @@ public sealed class ProviderConfig
 
         if (!string.IsNullOrWhiteSpace(ApiKeyEncrypted))
         {
-            return Infrastructure.Storage.SecretProtector.Unprotect(ApiKeyEncrypted);
+            return SecretProtector.Unprotect(ApiKeyEncrypted);
         }
 
         return string.Empty;
@@ -251,7 +252,7 @@ public sealed class ProviderConfig
                 }
                 else if (!string.IsNullOrWhiteSpace(slot.KeyEncrypted))
                 {
-                    plain = Infrastructure.Storage.SecretProtector.Unprotect(slot.KeyEncrypted);
+                    plain = SecretProtector.Unprotect(slot.KeyEncrypted);
                 }
 
                 if (!string.IsNullOrWhiteSpace(plain))

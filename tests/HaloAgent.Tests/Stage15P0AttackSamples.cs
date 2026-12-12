@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
+using HaloAgent.Infrastructure.Storage;
 using Host.Desktop.Core.Models;
 using Host.Desktop.Infrastructure.Storage;
 using Host.Desktop.Services;
@@ -370,9 +371,7 @@ public sealed class Stage15P0AttackSamples : IDisposable
     [Fact(DisplayName = "A6-3: MaskSecret 全掩码不泄露首尾")]
     public void A6_Mask_Full()
     {
-        string m = Host.Desktop.Infrastructure.Storage.SecretProtector.MaskSecret(
-            "sk-proj-abcdef-9876543210"
-        );
+        string m = SecretProtector.MaskSecret("sk-proj-abcdef-9876543210");
         Assert.DoesNotContain("9876543210", m);
         Assert.DoesNotContain("abcdef", m);
         Assert.Contains("****", m);

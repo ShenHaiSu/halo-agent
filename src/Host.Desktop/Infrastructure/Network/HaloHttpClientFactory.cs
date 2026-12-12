@@ -9,6 +9,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Logging;
+using HaloAgent.Infrastructure.Storage;
 using Host.Desktop.Core.Models;
 using Host.Desktop.Infrastructure.Storage;
 
