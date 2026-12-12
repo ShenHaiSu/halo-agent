@@ -1,10 +1,10 @@
 using HaloAgent.Infrastructure.Network;
 using HaloAgent.LlmGateway;
+using HaloAgent.Tools;
 using Host.Desktop.Bridge;
 using Host.Desktop.Infrastructure.Config;
 using Host.Desktop.Infrastructure.Storage;
 using Host.Desktop.Services;
-using Host.Desktop.Tools;
 
 namespace Host.Desktop.Startup;
 

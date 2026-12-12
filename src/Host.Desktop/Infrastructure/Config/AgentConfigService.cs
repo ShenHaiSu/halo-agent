@@ -435,7 +435,7 @@ public sealed class AgentConfigService
             doc.StrictToolsMode = HaloAgent.Core.Models.StrictToolsMode.Prefer;
         }
         // need17-01：preset/allowlist/denylist 互斥校验（非法抛错；读时由 LoadInternal 回默认，存时阻断）。
-        Host.Desktop.Tools.ToolPreset.ValidateOrThrow(
+        HaloAgent.Tools.ToolPreset.ValidateOrThrow(
             doc.ToolsPreset,
             doc.ToolsAllowlist,
             doc.ToolsDenylist

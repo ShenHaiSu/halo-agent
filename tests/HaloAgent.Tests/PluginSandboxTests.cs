@@ -2,8 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
+using HaloAgent.Tools;
 using Host.Desktop.Plugins;
-using Host.Desktop.Tools;
 using Xunit;
 
 namespace HaloAgent.Tests

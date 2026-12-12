@@ -9,11 +9,11 @@ using HaloAgent.Infrastructure.Logging;
 using HaloAgent.Infrastructure.Network;
 using HaloAgent.LlmGateway;
 using HaloAgent.LlmGateway.Models;
+using HaloAgent.Tools;
 using Host.Desktop.Core.Models;
 using Host.Desktop.Infrastructure.Config;
 using Host.Desktop.Infrastructure.Storage;
 using Host.Desktop.Services;
-using Host.Desktop.Tools;
 
 namespace Host.Desktop.Bridge;
 
@@ -136,7 +136,7 @@ public sealed partial class HostBridgeFacade
             string fullPath;
             try
             {
-                fullPath = Host.Desktop.Tools.Safety.PathSafetyValidator.ResolveWorkspacePath(
+                fullPath = HaloAgent.Tools.Safety.PathSafetyValidator.ResolveWorkspacePath(
                     workspaceRoot ?? string.Empty,
                     candidate
                 );

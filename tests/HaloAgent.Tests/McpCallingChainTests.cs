@@ -3,8 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
+using HaloAgent.Tools;
 using Host.Desktop.Mcp;
-using Host.Desktop.Tools;
 using Xunit;
 
 namespace HaloAgent.Tests;

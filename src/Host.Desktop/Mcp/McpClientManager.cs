@@ -3,8 +3,8 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using HaloAgent.Infrastructure.Logging;
-using Host.Desktop.Tools;
-using Host.Desktop.Tools.Validation;
+using HaloAgent.Tools;
+using HaloAgent.Tools.Validation;
 
 namespace Host.Desktop.Mcp;
 

@@ -423,7 +423,7 @@ public sealed partial class HostBridgeFacade
     {
         try
         {
-            var (ok, code, message) = Host.Desktop.Tools.BuiltIn.AskUserGate.TryResolve(
+            var (ok, code, message) = HaloAgent.Tools.BuiltIn.AskUserGate.TryResolve(
                 sessionId,
                 ticketId,
                 answersJson

@@ -244,7 +244,7 @@ public static class ProgramBoot
         {
             try
             {
-                Host.Desktop.Tools.Process.PythonAvailabilitySnapshot.Refresh();
+                HaloAgent.Tools.Process.PythonAvailabilitySnapshot.Refresh();
             }
             catch (Exception ex)
             {

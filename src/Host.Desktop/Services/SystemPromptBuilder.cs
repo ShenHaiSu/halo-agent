@@ -7,9 +7,9 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using HaloAgent.Infrastructure.Network;
+using HaloAgent.Tools.Process;
 using Host.Desktop.Core.Models;
 using Host.Desktop.Mcp;
-using Host.Desktop.Tools.Process;
 
 namespace Host.Desktop.Services;
 
@@ -31,7 +31,7 @@ public sealed partial class SystemPromptBuilder
     // need17-07：收敛读快照（覆盖注入时读到注入值；60s 缓存逻辑删除，对外行为不变）
     public static string GetPythonStatus()
     {
-        var snap = Host.Desktop.Tools.Process.PythonAvailabilitySnapshot.Current;
+        var snap = HaloAgent.Tools.Process.PythonAvailabilitySnapshot.Current;
         if (snap == null || !snap.Found || string.IsNullOrWhiteSpace(snap.ExePath))
             return "(Python not detected - fall back to cmd.exe)";
         string version = TryGetPythonVersion(snap.ExePath, string.Empty);
@@ -206,28 +206,28 @@ public sealed partial class SystemPromptBuilder
         // NEED17-05 §5.3 overlay 行（与各工具 PromptBrief/PromptRules 常量同文）：
         new(
             "ask_user",
-            Host.Desktop.Tools.BuiltIn.AskUserTool.PromptBrief,
-            Host.Desktop.Tools.BuiltIn.AskUserTool.PromptRules
+            HaloAgent.Tools.BuiltIn.AskUserTool.PromptBrief,
+            HaloAgent.Tools.BuiltIn.AskUserTool.PromptRules
         ),
         new(
             "skill_tool",
-            Host.Desktop.Tools.BuiltIn.SkillTool.PromptBrief,
-            Host.Desktop.Tools.BuiltIn.SkillTool.PromptRules
+            HaloAgent.Tools.BuiltIn.SkillTool.PromptBrief,
+            HaloAgent.Tools.BuiltIn.SkillTool.PromptRules
         ),
         new(
             "memory_tool",
-            Host.Desktop.Tools.BuiltIn.MemoryTool.PromptBrief,
-            Host.Desktop.Tools.BuiltIn.MemoryTool.PromptRules
+            HaloAgent.Tools.BuiltIn.MemoryTool.PromptBrief,
+            HaloAgent.Tools.BuiltIn.MemoryTool.PromptRules
         ),
         new(
             "spawn_subagent",
-            Host.Desktop.Tools.BuiltIn.SpawnSubAgentTool.PromptBrief,
-            Host.Desktop.Tools.BuiltIn.SpawnSubAgentTool.PromptRules
+            HaloAgent.Tools.BuiltIn.SpawnSubAgentTool.PromptBrief,
+            HaloAgent.Tools.BuiltIn.SpawnSubAgentTool.PromptRules
         ),
         new(
             "goal_tool",
-            Host.Desktop.Tools.BuiltIn.GoalTool.PromptBrief,
-            Host.Desktop.Tools.BuiltIn.GoalTool.PromptRules
+            HaloAgent.Tools.BuiltIn.GoalTool.PromptBrief,
+            HaloAgent.Tools.BuiltIn.GoalTool.PromptRules
         ),
     };
 

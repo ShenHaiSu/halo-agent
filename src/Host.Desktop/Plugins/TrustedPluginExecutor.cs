@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using HaloAgent.Infrastructure.Logging;
-using Host.Desktop.Tools;
-using Host.Desktop.Tools.Process;
+using HaloAgent.Tools;
+using HaloAgent.Tools.Process;
 
 namespace Host.Desktop.Plugins;
 

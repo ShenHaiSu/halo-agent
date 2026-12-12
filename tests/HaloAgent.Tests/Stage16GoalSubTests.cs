@@ -4,11 +4,11 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
 using HaloAgent.Core.Models;
+using HaloAgent.Tools;
+using HaloAgent.Tools.BuiltIn;
 using Host.Desktop.Core.Models;
 using Host.Desktop.Infrastructure.Storage;
 using Host.Desktop.Services;
-using Host.Desktop.Tools;
-using Host.Desktop.Tools.BuiltIn;
 using Xunit;
 
 namespace HaloAgent.Tests;
@@ -55,10 +55,12 @@ public sealed class Stage16GoalTests
         Assert.Same(cur, got);
         var cleared = svc.ApplyAction(cur, "clear", Args("{}"));
         Assert.False(cleared.HasContent);
-        Assert.Throws<GoalValidationException>(
+        Assert.Throws<Host.Desktop.Services.GoalValidationException>(
             () => svc.ApplyAction(cur, "complete_milestone", Args("{\"milestone\":\"missing\"}"))
         );
-        Assert.Throws<GoalValidationException>(() => svc.ApplyAction(cur, "bogus", Args("{}")));
+        Assert.Throws<Host.Desktop.Services.GoalValidationException>(
+            () => svc.ApplyAction(cur, "bogus", Args("{}"))
+        );
     }
 
     [Fact]

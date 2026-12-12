@@ -7,8 +7,8 @@ using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Network;
 using HaloAgent.LlmGateway.Adapters;
 using HaloAgent.LlmGateway.Models;
+using HaloAgent.Tools;
 using Host.Desktop.Core.Models;
-using Host.Desktop.Tools;
 using Xunit;
 
 namespace HaloAgent.Tests;

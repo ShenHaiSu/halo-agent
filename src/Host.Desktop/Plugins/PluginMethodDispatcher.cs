@@ -1,6 +1,6 @@
 using System.Text.Json;
 using HaloAgent.Infrastructure.Logging;
-using Host.Desktop.Tools;
+using HaloAgent.Tools;
 
 namespace Host.Desktop.Plugins;
 

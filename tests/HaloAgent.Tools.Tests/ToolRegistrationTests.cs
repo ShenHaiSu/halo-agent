@@ -1,5 +1,4 @@
 using HaloAgent.Tools;
-using Host.Desktop.Tools;
 using Xunit;
 
 namespace HaloAgent.Tools.Tests;

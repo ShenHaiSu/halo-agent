@@ -3,9 +3,9 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
-using Host.Desktop.Tools;
-using Host.Desktop.Tools.Process;
-using Host.Desktop.Tools.Safety;
+using HaloAgent.Tools;
+using HaloAgent.Tools.Process;
+using HaloAgent.Tools.Safety;
 using Xunit;
 
 namespace HaloAgent.Tests;

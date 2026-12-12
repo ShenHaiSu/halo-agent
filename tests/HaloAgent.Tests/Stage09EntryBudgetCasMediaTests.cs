@@ -6,9 +6,9 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using HaloAgent.Core.Models;
+using HaloAgent.Tools;
+using HaloAgent.Tools.BuiltIn;
 using Host.Desktop.Infrastructure.Storage;
-using Host.Desktop.Tools;
-using Host.Desktop.Tools.BuiltIn;
 using Xunit;
 
 namespace HaloAgent.Tests;

@@ -7,13 +7,13 @@ using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
 using HaloAgent.Infrastructure.Storage;
+using HaloAgent.Tools;
+using HaloAgent.Tools.BuiltIn;
+using HaloAgent.Tools.Safety;
+using HaloAgent.Tools.Validation;
 using Host.Desktop.Core.Models;
 using Host.Desktop.Infrastructure.Storage;
 using Host.Desktop.Services;
-using Host.Desktop.Tools;
-using Host.Desktop.Tools.BuiltIn;
-using Host.Desktop.Tools.Safety;
-using Host.Desktop.Tools.Validation;
 using Xunit;
 
 namespace HaloAgent.Tests;

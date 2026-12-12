@@ -7,8 +7,8 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using HaloAgent.Infrastructure.Network;
+using HaloAgent.Tools.Process;
 using Host.Desktop.Core.Models;
-using Host.Desktop.Tools.Process;
 
 namespace Host.Desktop.Services;
 
@@ -255,7 +255,7 @@ public sealed partial class SystemPromptBuilder
         {
             // need17-07：快照缺失时追加冻结英文注记（stable=true 不变，prefix-cache 稳定）
             string cmdPy = (cfg.CmdPythonText ?? string.Empty).TrimEnd();
-            if (!Host.Desktop.Tools.Process.PythonAvailabilitySnapshot.Current.Found)
+            if (!HaloAgent.Tools.Process.PythonAvailabilitySnapshot.Current.Found)
                 cmdPy +=
                     "\nNOTE: Python was NOT detected on this machine. Do NOT use runner:'python'; use 'cmd'. If the user needs Python, guide them to install it from python.org and restart HaloAgent.";
             ordered.Add(("cmdPython", cmdPy, true, true));

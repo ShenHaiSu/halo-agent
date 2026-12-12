@@ -6,11 +6,11 @@ using System.Threading.Tasks;
 using HaloAgent.Core.Models;
 using HaloAgent.Core.Results;
 using HaloAgent.Infrastructure.Logging;
+using HaloAgent.Tools;
+using HaloAgent.Tools.BuiltIn;
 using Host.Desktop.Core.Models;
 using Host.Desktop.Infrastructure.Config;
 using Host.Desktop.Infrastructure.Storage;
-using Host.Desktop.Tools;
-using Host.Desktop.Tools.BuiltIn;
 
 namespace Host.Desktop.Services;
 

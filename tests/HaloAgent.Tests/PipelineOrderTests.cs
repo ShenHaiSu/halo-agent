@@ -7,7 +7,6 @@ using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using HaloAgent.Tools;
-using Host.Desktop.Tools;
 using Xunit;
 
 namespace HaloAgent.Tests;

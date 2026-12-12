@@ -1,5 +1,5 @@
 #nullable enable
-using Host.Desktop.Tools.Validation;
+using HaloAgent.Tools.Validation;
 using Xunit;
 
 namespace HaloAgent.Tests;

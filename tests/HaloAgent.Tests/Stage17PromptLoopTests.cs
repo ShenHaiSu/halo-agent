@@ -5,10 +5,10 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using HaloAgent.LlmGateway.Models;
+using HaloAgent.Tools;
+using HaloAgent.Tools.Hooks;
 using Host.Desktop.Core.Models;
 using Host.Desktop.Services;
-using Host.Desktop.Tools;
-using Host.Desktop.Tools.Hooks;
 using Xunit;
 
 namespace HaloAgent.Tests;
