@@ -1,4 +1,5 @@
 using HaloAgent.Infrastructure.Network;
+using HaloAgent.LlmGateway;
 using Host.Desktop.Bridge;
 using Host.Desktop.Infrastructure.Config;
 using Host.Desktop.Infrastructure.Storage;

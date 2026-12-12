@@ -14,12 +14,10 @@ using System.Threading.Channels;
 using System.Threading.Tasks;
 using HaloAgent.Infrastructure.Logging;
 using HaloAgent.Infrastructure.Network;
-using Host.Desktop.Core.Models;
-using Host.Desktop.Infrastructure.Storage;
-using Host.Desktop.LlmGateway.Adapters;
-using Host.Desktop.LlmGateway.Models;
+using HaloAgent.LlmGateway.Adapters;
+using HaloAgent.LlmGateway.Models;
 
-namespace Host.Desktop.LlmGateway;
+namespace HaloAgent.LlmGateway;
 
 public interface ILlmGatewayClient
 {

@@ -2,8 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using HaloAgent.Core.Models;
+using HaloAgent.LlmGateway;
+using HaloAgent.LlmGateway.Models;
 using Host.Desktop.Core.Models;
-using Host.Desktop.LlmGateway.Models;
 
 namespace Host.Desktop.Services;
 
@@ -34,7 +35,7 @@ public static class UsageRecorder
     /// <summary>实测值落袋（Estimated 恒 0）。</summary>
     public static void Collect(
         List<PendingUsageRow> rows,
-        ProviderConfig? provider,
+        IProviderConfig? provider,
         ModelConfig? model,
         UnifiedTokenUsage? usage,
         string status,
@@ -83,7 +84,7 @@ public static class UsageRecorder
     /// </summary>
     public static void CollectEstimated(
         List<PendingUsageRow> rows,
-        ProviderConfig? provider,
+        IProviderConfig? provider,
         ModelConfig? model,
         int estimatedInput,
         int estimatedOutput,
@@ -130,7 +131,7 @@ public static class UsageRecorder
     /// <summary>智能落袋：有实测用实测，无实测用估算。</summary>
     public static void CollectAuto(
         List<PendingUsageRow> rows,
-        ProviderConfig? provider,
+        IProviderConfig? provider,
         ModelConfig? model,
         UnifiedTokenUsage? usage,
         int estimatedInput,

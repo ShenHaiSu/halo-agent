@@ -3,19 +3,37 @@ using System.Diagnostics;
 using System.Net;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using CefSharp;
 using HaloAgent.Bridge.Contracts;
 using HaloAgent.Infrastructure.Logging;
 using HaloAgent.Infrastructure.Network;
+using HaloAgent.LlmGateway;
+using HaloAgent.LlmGateway.Models;
 using Host.Desktop.Core.Models;
 using Host.Desktop.Infrastructure.Config;
 using Host.Desktop.Infrastructure.Storage;
-using Host.Desktop.LlmGateway;
 using Host.Desktop.LlmGateway.Models;
 using Host.Desktop.Services;
 using Host.Desktop.Tools;
 
 namespace Host.Desktop.Bridge;
+
+/// <summary>D5 配套：网关侧 UnifiedLlmRequest.Provider 为 IProviderConfig 接口，宿主反序列化时具体化为 ProviderConfig。</summary>
+internal sealed class ProviderConfigInterfaceConverter : JsonConverter<IProviderConfig>
+{
+    public override IProviderConfig? Read(
+        ref Utf8JsonReader reader,
+        Type typeToConvert,
+        JsonSerializerOptions options
+    ) => JsonSerializer.Deserialize<ProviderConfig>(ref reader, options);
+
+    public override void Write(
+        Utf8JsonWriter writer,
+        IProviderConfig value,
+        JsonSerializerOptions options
+    ) => JsonSerializer.Serialize(writer, value, value.GetType(), options);
+}
 
 /// <summary>need21-B02: 会话跑轮。</summary>
 public sealed partial class HostBridgeFacade
@@ -28,9 +46,12 @@ public sealed partial class HostBridgeFacade
         bool workspaceLeaseHandedOff = false;
         try
         {
+            // Provider 已接口化（D5）：反序列化时在宿主侧具体化为 ProviderConfig，网关侧仍只认 IProviderConfig。
+            var deserializeOptions = new JsonSerializerOptions(HaloJsonOptions.IndentedCamelCase);
+            deserializeOptions.Converters.Add(new ProviderConfigInterfaceConverter());
             var req = JsonSerializer.Deserialize<UnifiedLlmRequest>(
                 requestJson,
-                HaloJsonOptions.IndentedCamelCase
+                deserializeOptions
             );
             if (req == null)
             {

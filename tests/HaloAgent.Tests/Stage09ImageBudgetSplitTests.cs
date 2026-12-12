@@ -4,9 +4,9 @@ using System.Collections.Generic;
 using System.Linq;
 using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Network;
+using HaloAgent.LlmGateway.Adapters;
+using HaloAgent.LlmGateway.Models;
 using Host.Desktop.Core.Models;
-using Host.Desktop.LlmGateway.Adapters;
-using Host.Desktop.LlmGateway.Models;
 using Xunit;
 
 namespace HaloAgent.Tests;

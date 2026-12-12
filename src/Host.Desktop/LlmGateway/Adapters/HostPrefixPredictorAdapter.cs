@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using HaloAgent.Core.Models;
 using HaloAgent.LlmGateway;
-using Host.Desktop.LlmGateway.Models;
+using HaloAgent.LlmGateway.Models;
 using Host.Desktop.Services;
 
 namespace Host.Desktop.LlmGateway.Adapters;

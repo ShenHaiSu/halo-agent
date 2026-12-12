@@ -15,10 +15,11 @@ using System.Threading.Tasks;
 using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Logging;
 using HaloAgent.Infrastructure.Network;
+using HaloAgent.LlmGateway;
+using HaloAgent.LlmGateway.Adapters;
+using HaloAgent.LlmGateway.Models;
 using Host.Desktop.Core.Models;
 using Host.Desktop.Infrastructure.Storage;
-using Host.Desktop.LlmGateway.Adapters;
-using Host.Desktop.LlmGateway.Models;
 
 namespace Host.Desktop.LlmGateway;
 
@@ -128,7 +129,7 @@ public sealed partial class LlmGatewayClient : ILlmGatewayClient
             adapter = _adapters[LlmProtocolType.Chat];
         }
 
-        string endpointUrl = adapter.ResolveEndpointUrl(request.Provider.BaseUrl);
+        string endpointUrl = adapter.ResolveEndpointUrl(request.Provider.BaseUrl!);
         bool providerRejectsUsage = RejectUsageFeatureProviders.ContainsKey(request.Provider.Id);
         bool includeUsageInStream = !providerRejectsUsage;
 

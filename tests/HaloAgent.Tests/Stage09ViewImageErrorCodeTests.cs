@@ -2,9 +2,9 @@
 using System;
 using System.IO;
 using System.Threading.Tasks;
+using HaloAgent.LlmGateway.Models;
 using Host.Desktop.Core.Models;
 using Host.Desktop.Infrastructure.Storage;
-using Host.Desktop.LlmGateway.Models;
 using Host.Desktop.Tools;
 using Host.Desktop.Tools.BuiltIn;
 using Xunit;

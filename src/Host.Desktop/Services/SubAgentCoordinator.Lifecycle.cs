@@ -2,10 +2,10 @@ using System.Collections.Concurrent;
 using System.Text.Json;
 using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Logging;
+using HaloAgent.LlmGateway;
 using Host.Desktop.Core.Models;
 using Host.Desktop.Infrastructure.Config;
 using Host.Desktop.Infrastructure.Storage;
-using Host.Desktop.LlmGateway;
 using Host.Desktop.Tools;
 
 namespace Host.Desktop.Services;

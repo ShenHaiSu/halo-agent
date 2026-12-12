@@ -183,9 +183,10 @@ public static class JsEventDispatcher
                     StringComparison.Ordinal
                 )
                 && (
-                    currDto.Kind == nameof(LlmGateway.Models.UnifiedStreamEventKind.TextDelta)
+                    currDto.Kind
+                        == nameof(HaloAgent.LlmGateway.Models.UnifiedStreamEventKind.TextDelta)
                     || currDto.Kind
-                        == nameof(LlmGateway.Models.UnifiedStreamEventKind.ReasoningDelta)
+                        == nameof(HaloAgent.LlmGateway.Models.UnifiedStreamEventKind.ReasoningDelta)
                 )
                 && lastDto.TextDelta != null
                 && currDto.TextDelta != null

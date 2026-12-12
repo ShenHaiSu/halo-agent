@@ -2,10 +2,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using HaloAgent.Core.Models;
-using Host.Desktop.Core.Models;
-using Host.Desktop.LlmGateway.Models;
+using HaloAgent.LlmGateway.Models;
 
-namespace Host.Desktop.LlmGateway.Adapters;
+namespace HaloAgent.LlmGateway.Adapters;
 
 /// <summary>
 /// 大模型底层通信协议适配器契约（Chat Completions 与 Responses API）

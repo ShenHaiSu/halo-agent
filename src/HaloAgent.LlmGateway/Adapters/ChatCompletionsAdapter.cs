@@ -9,10 +9,9 @@ using System.Threading;
 using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Network;
 using HaloAgent.LlmGateway.Sse;
-using Host.Desktop.Core.Models;
-using Host.Desktop.LlmGateway.Models;
+using HaloAgent.LlmGateway.Models;
 
-namespace Host.Desktop.LlmGateway.Adapters;
+namespace HaloAgent.LlmGateway.Adapters;
 
 /// <summary>
 /// OpenAI Chat Completions 协议适配器 (/v1/chat/completions)

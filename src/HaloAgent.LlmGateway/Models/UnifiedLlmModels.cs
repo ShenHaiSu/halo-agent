@@ -4,9 +4,10 @@ using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using HaloAgent.Core.Models;
+using HaloAgent.LlmGateway;
 using HaloAgent.Infrastructure.Network;
 
-namespace Host.Desktop.LlmGateway.Models;
+namespace HaloAgent.LlmGateway.Models;
 
 /// <summary>
 /// 统一大模型请求上下文（完全解耦底层 Chat 与 Responses 协议）
@@ -14,7 +15,7 @@ namespace Host.Desktop.LlmGateway.Models;
 public sealed class UnifiedLlmRequest
 {
     public string RequestId { get; init; } = string.Empty;
-    public Host.Desktop.Core.Models.ProviderConfig Provider { get; init; } = new();
+    public IProviderConfig Provider { get; init; } = null!;
     public ModelConfig Model { get; init; } = new();
     public HeaderResolutionContext HeaderContext { get; init; } =
         new(
@@ -845,38 +846,4 @@ public sealed record UnifiedTokenUsage(
 {
     public double CacheHitRate =>
         InputTokens > 0 ? Math.Clamp((double)CachedInputTokens / InputTokens, 0.0, 1.0) : 0.0;
-}
-
-public sealed class SessionStreamEventDto
-{
-    public string SessionId { get; set; } = string.Empty;
-    public string Kind { get; set; } = string.Empty;
-    public string? TextDelta { get; set; }
-    public UnifiedToolCall? ToolCall { get; set; }
-    public UnifiedTokenUsage? Usage { get; set; }
-    public string? ErrorCode { get; set; }
-    public string? ErrorMessage { get; set; }
-    public int? HttpStatus { get; set; }
-    public string? BlockId { get; set; }
-    public long Seq { get; set; }
-    public string? Tag { get; set; }
-
-    public static SessionStreamEventDto FromUnifiedEvent(
-        string sessionId,
-        UnifiedStreamEvent evt
-    ) =>
-        new()
-        {
-            SessionId = sessionId,
-            Kind = evt.Kind.ToString(),
-            TextDelta = evt.TextDelta,
-            ToolCall = evt.ToolCall,
-            Usage = evt.Usage,
-            ErrorCode = evt.ErrorCode,
-            ErrorMessage = evt.ErrorMessage,
-            HttpStatus = evt.HttpStatus,
-            BlockId = evt.BlockId,
-            Seq = evt.Sequence,
-            Tag = evt.Tag
-        };
 }

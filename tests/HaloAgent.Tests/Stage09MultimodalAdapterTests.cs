@@ -5,9 +5,9 @@ using System.Linq;
 using System.Text.Json;
 using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Network;
+using HaloAgent.LlmGateway.Adapters;
+using HaloAgent.LlmGateway.Models;
 using Host.Desktop.Core.Models;
-using Host.Desktop.LlmGateway.Adapters;
-using Host.Desktop.LlmGateway.Models;
 using Host.Desktop.Tools;
 using Xunit;
 
@@ -341,7 +341,7 @@ public sealed class Stage09MultimodalAdapterTests
             sess = "sess";
         try
         {
-            Host.Desktop.LlmGateway.Models.ImageDataRegistry.Clear();
+            HaloAgent.LlmGateway.Models.ImageDataRegistry.Clear();
             var (r, _) = Host.Desktop.Infrastructure.Storage.ImageAttachmentStore.SaveImage(
                 root,
                 ws,

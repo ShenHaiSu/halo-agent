@@ -1,11 +1,12 @@
 using HaloAgent.Bridge.Contracts;
 using HaloAgent.Infrastructure.Logging;
 using HaloAgent.Infrastructure.Network;
+using HaloAgent.LlmGateway;
+using HaloAgent.LlmGateway.Models;
 using Host.Desktop.Core.Models;
 using Host.Desktop.Infrastructure.Config;
 using Host.Desktop.Infrastructure.Storage;
 using Host.Desktop.LlmGateway;
-using Host.Desktop.LlmGateway.Models;
 using Host.Desktop.ModelCatalog;
 using Host.Desktop.Plugins;
 using Host.Desktop.Services;

@@ -5,10 +5,10 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using HaloAgent.Core.Models;
+using HaloAgent.LlmGateway.Models;
 using HaloAgent.Services.Agent;
 using Host.Desktop.Core.Models;
 using Host.Desktop.Infrastructure.Config;
-using Host.Desktop.LlmGateway.Models;
 
 namespace Host.Desktop.Services;
 

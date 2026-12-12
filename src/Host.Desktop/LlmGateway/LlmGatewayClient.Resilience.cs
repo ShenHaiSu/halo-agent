@@ -16,10 +16,10 @@ using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Logging;
 using HaloAgent.Infrastructure.Network;
 using HaloAgent.LlmGateway;
+using HaloAgent.LlmGateway.Adapters;
+using HaloAgent.LlmGateway.Models;
 using Host.Desktop.Core.Models;
 using Host.Desktop.Infrastructure.Storage;
-using Host.Desktop.LlmGateway.Adapters;
-using Host.Desktop.LlmGateway.Models;
 
 namespace Host.Desktop.LlmGateway;
 
@@ -254,7 +254,7 @@ public sealed partial class LlmGatewayClient : ILlmGatewayClient
         // SocketsHttpHandler 重建等价：通过工厂按 origin 指纹重建（先装新后关旧语义由工厂池保证）。
         // 此处仅记录 trace，具体重建挂点在 HaloHttpClientFactory.Recreate（如下无则跳过）。
         HaloLogger.App.Warn(
-            $"[LlmGateway] 传输健康触发重建 origin={ProviderTransportHealth.OriginOf(request.Provider.BaseUrl)}"
+            $"[LlmGateway] 传输健康触发重建 origin={ProviderTransportHealth.OriginOf(request.Provider.BaseUrl!)}"
         );
     }
 
@@ -464,7 +464,7 @@ public sealed partial class LlmGatewayClient : ILlmGatewayClient
         }
     }
 
-    private static string GetProxySummary(ProviderConfig provider)
+    private static string GetProxySummary(IProviderConfig provider)
     {
         return provider.ProxyMode switch
         {
@@ -476,7 +476,7 @@ public sealed partial class LlmGatewayClient : ILlmGatewayClient
     }
 
     private static string GetCustomHeadersSummary(
-        ProviderConfig provider,
+        IProviderConfig provider,
         HeaderResolutionContext context
     )
     {
