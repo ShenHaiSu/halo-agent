@@ -16,9 +16,4 @@ public static class BudgetGuard
 
     public static bool ShouldStopOnRepeatedError(int consecutiveSameError, int threshold = 3) =>
         consecutiveSameError >= threshold;
-
-    public static bool IsInfinite(int effectiveMax) => effectiveMax <= 0;
-
-    public static bool ReachedMaxIterations(int iteration, int effectiveMax) =>
-        !IsInfinite(effectiveMax) && iteration > effectiveMax;
 }

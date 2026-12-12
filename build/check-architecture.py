@@ -30,9 +30,9 @@ EXTERNAL_PROJECTS = [
 HOST_PROJECT = "Host.Desktop"
 ALL_PROJECTS = EXTERNAL_PROJECTS + [HOST_PROJECT]
 
-# 豁免台账（脚本内注释字典，增删须改 02 分册留痕）：
+# 豁免台账（脚本内注释字典维护，增删须在 docs/p009/07 分册留痕）：
 #   BridgeVersion：测试锚点型，BridgeVersionTests 断言 ProtocolVersion=2 与前端 version.ts 对齐，生产可零引用。
-#   Stage 3~6 期间新迁入工程的接口类型，在接线完成前可豁免并注明预期接线 Stage。
+#   解耦完成后豁免台账仅保留测试锚点型条目；新增豁免须经评审登记并注明理由。
 EXEMPT_ORPHANS = {
     "BridgeVersion": "测试锚点型：BridgeVersionTests 断言 ProtocolVersion=2 与前端 version.ts 对齐（预期：永久豁免）",
 }

@@ -192,13 +192,6 @@ public sealed class BudgetGuardTests
         Assert.False(BudgetGuard.ShouldStopOnRepeatedError(4, 5));
     }
 
-    [Theory]
-    [InlineData(0, true)]
-    [InlineData(-1, true)]
-    [InlineData(1, false)]
-    public void IsInfinite(int max, bool expected) =>
-        Assert.Equal(expected, BudgetGuard.IsInfinite(max));
-
     [Fact]
     public void TurnContext_NoteErrorCountsConsecutively()
     {
