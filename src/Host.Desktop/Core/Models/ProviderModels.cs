@@ -66,10 +66,7 @@ public sealed class ProviderConfig : IProviderConfig, IProxyProvider
     /// </summary>
     public List<CustomHeaderEntry> CustomHeaders { get; set; } = new();
 
-    /// <summary>IProviderConfig 显式实现。</summary>
-    IReadOnlyList<CustomHeaderEntry> IProviderConfig.CustomHeaders => CustomHeaders;
-
-    /// <summary>IProxyProvider 显式实现。</summary>
+    /// <summary>IProxyProvider 显式实现（IProviderConfig 继承 IProxyProvider，共用此实现）。</summary>
     IReadOnlyList<CustomHeaderEntry> IProxyProvider.CustomHeaders => CustomHeaders;
 
     /// <summary>

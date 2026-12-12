@@ -1,22 +1,21 @@
-using System.Collections.Generic;
-using HaloAgent.Core.Models;
+using HaloAgent.Infrastructure;
 
 namespace HaloAgent.LlmGateway;
 
 /// <summary>
 /// LLM 网关对服务商配置的消费端视图：
-/// 仅暴露网关链路真正读取的成员（基址、Id、代理模式与自定义 Header），
-/// 使 LlmGatewayClient 能依赖接口而非宿主具体的 ProviderConfig（D5）。
-/// 具体实现由宿主 ProviderConfig（或适配器）在 Stage 3 搬迁时提供；
-/// 本接口不引入任何平台相关或宿主特定类型。
+/// 仅暴露网关链路真正读取的成员，使 LlmGatewayClient 能依赖接口而非宿主具体的 ProviderConfig（D5）。
+/// 继承 IProxyProvider 复用代理/凭据/Header 消费面，并补充完整多槽 API Key 解析。
+/// 具体实现由宿主 ProviderConfig 提供（已实现 IProviderConfig + IProxyProvider）。
 /// </summary>
-public interface IProviderConfig
+public interface IProviderConfig : IProxyProvider
 {
     string Id { get; }
     string Name { get; }
-    string BaseUrl { get; }
-    ProviderProxyMode ProxyMode { get; }
-    ManualProxyConfig? CustomProxy { get; }
-    bool EnableCustomHeaders { get; }
-    IReadOnlyList<CustomHeaderEntry> CustomHeaders { get; }
+
+    /// <summary>
+    /// 完整多槽激活明文：激活槽优先、损坏槽顺延、无槽回退遗留单字段。
+    /// 宿主 ProviderConfig.ResolveActivePlaintext() 已实现同名 public 方法，零改动满足。
+    /// </summary>
+    string ResolveActivePlaintext();
 }

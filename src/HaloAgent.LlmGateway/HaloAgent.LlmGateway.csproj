@@ -7,5 +7,6 @@
   <!-- Stage 3：依赖按实际 using 补（2.1 禁止预加空边）。模型先行阶段引用 Core（net6.0）供 UnifiedLlmModels 使用。 -->
   <ItemGroup>
     <ProjectReference Include="..\HaloAgent.Core\HaloAgent.Core.csproj" />
+    <ProjectReference Include="..\HaloAgent.Infrastructure\HaloAgent.Infrastructure.csproj" />
   </ItemGroup>
 </Project>
