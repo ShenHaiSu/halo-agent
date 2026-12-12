@@ -15,13 +15,10 @@ using System.Threading.Tasks;
 using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Logging;
 using HaloAgent.Infrastructure.Network;
-using HaloAgent.LlmGateway;
 using HaloAgent.LlmGateway.Adapters;
 using HaloAgent.LlmGateway.Models;
-using Host.Desktop.Core.Models;
-using Host.Desktop.Infrastructure.Storage;
 
-namespace Host.Desktop.LlmGateway;
+namespace HaloAgent.LlmGateway;
 
 public sealed partial class LlmGatewayClient : ILlmGatewayClient
 {
@@ -254,7 +251,7 @@ public sealed partial class LlmGatewayClient : ILlmGatewayClient
         // SocketsHttpHandler 重建等价：通过工厂按 origin 指纹重建（先装新后关旧语义由工厂池保证）。
         // 此处仅记录 trace，具体重建挂点在 HaloHttpClientFactory.Recreate（如下无则跳过）。
         HaloLogger.App.Warn(
-            $"[LlmGateway] 传输健康触发重建 origin={ProviderTransportHealth.OriginOf(request.Provider.BaseUrl!)}"
+            $"[LlmGateway] 传输健康触发重建 origin={ProviderTransportHealth.OriginOf(request.Provider.BaseUrl ?? string.Empty)}"
         );
     }
 
@@ -327,8 +324,8 @@ public sealed partial class LlmGatewayClient : ILlmGatewayClient
             {
                 foreach (var m in request.Messages)
                 {
-                    inputEst += Services.TokenBudgetService.EstimateMessageTokens(m);
-                    var (live, omitted) = Services.TokenBudgetService.CountMessageImages(m);
+                    inputEst += _tokenBudget.EstimateMessageTokens(m);
+                    var (live, omitted) = _tokenBudget.CountMessageImages(m);
                     imgCount += live + omitted;
                     if (omitted > 0)
                         imgTruncated = true;
@@ -340,16 +337,16 @@ public sealed partial class LlmGatewayClient : ILlmGatewayClient
                 memTokens = 0;
             try
             {
-                var (stableText, _) = Services.PrefixCachePredictor.SplitSystem(
+                var (stableText, _) = _prefixPredictor.SplitSystem(
                     request.SystemInstructions
                 );
-                var (_, skillPart, memPart) = Services.PrefixCachePredictor.SplitStableSystem(
+                var (_, skillPart, memPart) = _prefixPredictor.SplitStableSystem(
                     stableText
                 );
                 skillL0 = CountStableIndexRows(skillPart);
-                skillTokens = Services.TokenBudgetService.EstimateTokens(skillPart);
+                skillTokens = _tokenBudget.EstimateTokens(skillPart);
                 memPinned = CountStableMemorySections(memPart);
-                memTokens = Services.TokenBudgetService.EstimateTokens(memPart);
+                memTokens = _tokenBudget.EstimateTokens(memPart);
             }
             catch
             { /* 统计永不阻塞主链路 */
@@ -390,7 +387,7 @@ public sealed partial class LlmGatewayClient : ILlmGatewayClient
         return n;
     }
 
-    private static void RecordPredictionActual(
+    private void RecordPredictionActual(
         UnifiedLlmRequest request,
         int inTokens,
         int cachedTokens
@@ -399,7 +396,7 @@ public sealed partial class LlmGatewayClient : ILlmGatewayClient
         try
         {
             if (inTokens > 0)
-                Services.PrefixCachePredictor.RecordActual(
+                _prefixPredictor.RecordActual(
                     request.HeaderContext.SessionHash,
                     request.HeaderContext.SessionId,
                     inTokens,
@@ -448,7 +445,7 @@ public sealed partial class LlmGatewayClient : ILlmGatewayClient
 
     private void AppendAuditTrace(string line)
     {
-        string logsDir = _storageManager.LogsDirectory;
+        string logsDir = _logDirectory.LogsDirectory;
         if (!Directory.Exists(logsDir))
         {
             Directory.CreateDirectory(logsDir);

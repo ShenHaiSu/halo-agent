@@ -417,7 +417,13 @@ public sealed class Stage03GatewayAndStreamTests : IDisposable
         );
 
         using var customHttp = new HttpClient(fakeHandler);
-        var gateway = new LlmGatewayClient(_storageManager, customHttpClient: customHttp);
+        var gateway = new LlmGatewayClient(
+            new Host.Desktop.LlmGateway.Adapters.HostLogDirectoryAdapter(_storageManager),
+            new Host.Desktop.LlmGateway.Adapters.HostPrefixPredictorAdapter(),
+            new Host.Desktop.LlmGateway.Adapters.HostPromptLastSentStoreAdapter(),
+            new Host.Desktop.LlmGateway.Adapters.HostTokenBudgetAdapter(),
+            customHttpClient: customHttp
+        );
 
         var request = new UnifiedLlmRequest
         {
@@ -509,7 +515,13 @@ public sealed class Stage03GatewayAndStreamTests : IDisposable
         );
 
         using var customHttp = new HttpClient(fakeHandler);
-        var gateway = new LlmGatewayClient(_storageManager, customHttpClient: customHttp);
+        var gateway = new LlmGatewayClient(
+            new Host.Desktop.LlmGateway.Adapters.HostLogDirectoryAdapter(_storageManager),
+            new Host.Desktop.LlmGateway.Adapters.HostPrefixPredictorAdapter(),
+            new Host.Desktop.LlmGateway.Adapters.HostPromptLastSentStoreAdapter(),
+            new Host.Desktop.LlmGateway.Adapters.HostTokenBudgetAdapter(),
+            customHttpClient: customHttp
+        );
 
         var request = new UnifiedLlmRequest
         {
@@ -562,7 +574,13 @@ public sealed class Stage03GatewayAndStreamTests : IDisposable
         );
 
         using var customHttp = new HttpClient(fakeHandler);
-        var gateway = new LlmGatewayClient(_storageManager, customHttpClient: customHttp);
+        var gateway = new LlmGatewayClient(
+            new Host.Desktop.LlmGateway.Adapters.HostLogDirectoryAdapter(_storageManager),
+            new Host.Desktop.LlmGateway.Adapters.HostPrefixPredictorAdapter(),
+            new Host.Desktop.LlmGateway.Adapters.HostPromptLastSentStoreAdapter(),
+            new Host.Desktop.LlmGateway.Adapters.HostTokenBudgetAdapter(),
+            customHttpClient: customHttp
+        );
 
         var facade = new HostBridgeFacade(
             mainForm: null,

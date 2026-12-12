@@ -376,7 +376,13 @@ public sealed class Stage22P1StabilityTests : IDisposable
                 }
             );
             using var http = new HttpClient(handler);
-            var gateway = new LlmGatewayClient(_storageManager, customHttpClient: http);
+            var gateway = new LlmGatewayClient(
+                new Host.Desktop.LlmGateway.Adapters.HostLogDirectoryAdapter(_storageManager),
+                new Host.Desktop.LlmGateway.Adapters.HostPrefixPredictorAdapter(),
+                new Host.Desktop.LlmGateway.Adapters.HostPromptLastSentStoreAdapter(),
+                new Host.Desktop.LlmGateway.Adapters.HostTokenBudgetAdapter(),
+                customHttpClient: http
+            );
             var events = new List<UnifiedStreamEvent>();
             await foreach (var evt in gateway.StreamAsync(NewLlmRequest()))
                 events.Add(evt);
@@ -413,7 +419,13 @@ public sealed class Stage22P1StabilityTests : IDisposable
                     )
             );
             using var http = new HttpClient(handler);
-            var gateway = new LlmGatewayClient(_storageManager, customHttpClient: http);
+            var gateway = new LlmGatewayClient(
+                new Host.Desktop.LlmGateway.Adapters.HostLogDirectoryAdapter(_storageManager),
+                new Host.Desktop.LlmGateway.Adapters.HostPrefixPredictorAdapter(),
+                new Host.Desktop.LlmGateway.Adapters.HostPromptLastSentStoreAdapter(),
+                new Host.Desktop.LlmGateway.Adapters.HostTokenBudgetAdapter(),
+                customHttpClient: http
+            );
             var events = new List<UnifiedStreamEvent>();
             await foreach (var evt in gateway.StreamAsync(NewLlmRequest()))
                 events.Add(evt);

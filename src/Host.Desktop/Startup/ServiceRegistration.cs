@@ -77,7 +77,12 @@ public static class ServiceRegistration
     public static void AddGateway(HaloServiceProvider p)
     {
         p.AddSingleton<ILlmGatewayClient>(sp => new LlmGatewayClient(
-            sp.GetRequiredService<StoragePathManager>(),
+            new Host.Desktop.LlmGateway.Adapters.HostLogDirectoryAdapter(
+                sp.GetRequiredService<StoragePathManager>()
+            ),
+            new Host.Desktop.LlmGateway.Adapters.HostPrefixPredictorAdapter(),
+            new Host.Desktop.LlmGateway.Adapters.HostPromptLastSentStoreAdapter(),
+            new Host.Desktop.LlmGateway.Adapters.HostTokenBudgetAdapter(),
             sp.GetRequiredService<HaloHttpClientFactory>()
         ));
     }

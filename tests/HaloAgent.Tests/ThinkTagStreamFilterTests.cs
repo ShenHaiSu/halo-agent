@@ -485,7 +485,13 @@ public sealed class ThinkTagGatewayWiringTests : IDisposable
     private async Task<List<UnifiedStreamEvent>> StreamThroughGatewayAsync(ThinkTagMode mode)
     {
         using var http = new HttpClient(new SingleResponseHandler(ThinkSse));
-        var gateway = new LlmGatewayClient(_storage, customHttpClient: http);
+        var gateway = new LlmGatewayClient(
+            new Host.Desktop.LlmGateway.Adapters.HostLogDirectoryAdapter(_storage),
+            new Host.Desktop.LlmGateway.Adapters.HostPrefixPredictorAdapter(),
+            new Host.Desktop.LlmGateway.Adapters.HostPromptLastSentStoreAdapter(),
+            new Host.Desktop.LlmGateway.Adapters.HostTokenBudgetAdapter(),
+            customHttpClient: http
+        );
 
         var request = new UnifiedLlmRequest
         {

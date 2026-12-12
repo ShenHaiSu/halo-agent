@@ -222,7 +222,7 @@ public sealed partial class AgentOrchestrator
                         BlockId = toolBlockId,
                         TurnId = toolTurnId,
                         Iteration = iteration,
-                        Sequence = LlmGateway.LlmGatewayClient.AllocateTimelineSequence(),
+                        Sequence = HaloAgent.LlmGateway.LlmGatewayClient.AllocateTimelineSequence(),
                         Kind = Core.Models.TimelineBlockKind.ToolResult,
                         Tag = Core.Models.TimelineBlockTag.Process,
                         CallId = call.CallId,

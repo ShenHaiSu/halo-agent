@@ -106,7 +106,14 @@ public sealed partial class HostBridgeFacade : IHostBridgeFacade
         _promptConfigService = promptConfigService ?? new PromptConfigService(_storageManager);
         _agentConfigService = agentConfigService ?? new AgentConfigService(_storageManager);
         _llmGatewayClient =
-            llmGatewayClient ?? new LlmGatewayClient(_storageManager, _httpClientFactory);
+            llmGatewayClient
+            ?? new LlmGatewayClient(
+                new Host.Desktop.LlmGateway.Adapters.HostLogDirectoryAdapter(_storageManager),
+                new Host.Desktop.LlmGateway.Adapters.HostPrefixPredictorAdapter(),
+                new Host.Desktop.LlmGateway.Adapters.HostPromptLastSentStoreAdapter(),
+                new Host.Desktop.LlmGateway.Adapters.HostTokenBudgetAdapter(),
+                _httpClientFactory
+            );
         _sessionRepository = sessionRepository ?? new SessionRepository(_storageManager);
         _sessionOperations = sessionOperationCoordinator ?? SessionOperationCoordinator.Shared;
         _workspaceSessionService =

@@ -15,13 +15,10 @@ using System.Threading.Tasks;
 using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Logging;
 using HaloAgent.Infrastructure.Network;
-using HaloAgent.LlmGateway;
 using HaloAgent.LlmGateway.Adapters;
 using HaloAgent.LlmGateway.Models;
-using Host.Desktop.Core.Models;
-using Host.Desktop.Infrastructure.Storage;
 
-namespace Host.Desktop.LlmGateway;
+namespace HaloAgent.LlmGateway;
 
 /// <summary>
 /// 统一 LLM 网关门面客户端：
@@ -31,7 +28,10 @@ namespace Host.Desktop.LlmGateway;
 public sealed partial class LlmGatewayClient : ILlmGatewayClient
 {
     private readonly HaloHttpClientFactory _httpClientFactory;
-    private readonly StoragePathManager _storageManager;
+    private readonly IGatewayLogDirectory _logDirectory;
+    private readonly IPrefixPredictor _prefixPredictor;
+    private readonly IPromptLastSentStore _lastSentStore;
+    private readonly ITokenBudgetEstimator _tokenBudget;
     private readonly Dictionary<LlmProtocolType, ILlmProtocolAdapter> _adapters;
     private readonly HttpClient? _customHttpClient;
     private static readonly ConcurrentDictionary<string, bool> RejectUsageFeatureProviders = new();
@@ -52,13 +52,19 @@ public sealed partial class LlmGatewayClient : ILlmGatewayClient
     }
 
     public LlmGatewayClient(
-        StoragePathManager storageManager,
+        IGatewayLogDirectory logDirectory,
+        IPrefixPredictor prefixPredictor,
+        IPromptLastSentStore lastSentStore,
+        ITokenBudgetEstimator tokenBudget,
         HaloHttpClientFactory? httpClientFactory = null,
         IEnumerable<ILlmProtocolAdapter>? adapters = null,
         HttpClient? customHttpClient = null
     )
     {
-        _storageManager = storageManager ?? throw new ArgumentNullException(nameof(storageManager));
+        _logDirectory = logDirectory ?? throw new ArgumentNullException(nameof(logDirectory));
+        _prefixPredictor = prefixPredictor ?? throw new ArgumentNullException(nameof(prefixPredictor));
+        _lastSentStore = lastSentStore ?? throw new ArgumentNullException(nameof(lastSentStore));
+        _tokenBudget = tokenBudget ?? throw new ArgumentNullException(nameof(tokenBudget));
         _httpClientFactory = httpClientFactory ?? new HaloHttpClientFactory();
         _customHttpClient = customHttpClient;
 
@@ -129,7 +135,7 @@ public sealed partial class LlmGatewayClient : ILlmGatewayClient
             adapter = _adapters[LlmProtocolType.Chat];
         }
 
-        string endpointUrl = adapter.ResolveEndpointUrl(request.Provider.BaseUrl!);
+        string endpointUrl = adapter.ResolveEndpointUrl(request.Provider.BaseUrl ?? string.Empty);
         bool providerRejectsUsage = RejectUsageFeatureProviders.ContainsKey(request.Provider.Id);
         bool includeUsageInStream = !providerRejectsUsage;
 
@@ -141,17 +147,23 @@ public sealed partial class LlmGatewayClient : ILlmGatewayClient
         string divergenceBlock = "-";
         try
         {
-            var snapshot = Services.PrefixCachePredictor.BuildSnapshot(
+            (predictedHit, predictedCached, divergenceBlock) = _prefixPredictor.Predict(
                 request.SystemInstructions,
                 request.Messages,
                 request.Tools
+                    .Select(t => new GatewayToolDefinition
+                    {
+                        Name = t.Name,
+                        Description = t.Description,
+                        ParametersSchemaJson =
+                            t.ParametersSchema.ValueKind == System.Text.Json.JsonValueKind.Undefined
+                                ? "{}"
+                                : t.ParametersSchema.GetRawText()
+                    })
+                    .ToList(),
+                request.HeaderContext.SessionHash,
+                request.HeaderContext.SessionId
             );
-            (predictedHit, predictedCached, divergenceBlock) =
-                Services.PrefixCachePredictor.TrackRequest(
-                    request.HeaderContext.SessionHash,
-                    request.HeaderContext.SessionId,
-                    snapshot
-                );
         }
         catch
         { /* 预测永不阻塞主链路 */
@@ -164,14 +176,14 @@ public sealed partial class LlmGatewayClient : ILlmGatewayClient
             // need09-02：sysHash → stableHash（stable 区）+ fullHash（整包 system 文本）双记；
             // PrefixHash 恒等于 fullHash，老 Bridge 对比行为不变。
             string fullSys = request.SystemInstructions ?? string.Empty;
-            var (stablePart, _) = Services.PrefixCachePredictor.SplitSystem(fullSys);
+            var (stablePart, _) = _prefixPredictor.SplitSystem(fullSys);
             string stableHash = HeaderVariableResolver.ComputeDeterministicHash16(
                 stablePart ?? string.Empty
             );
             string fullHash = HeaderVariableResolver.ComputeDeterministicHash16(fullSys);
-            Services.PromptLastSentStore.Record(
+            _lastSentStore.Record(
                 request.HeaderContext.SessionId,
-                new Services.LastSentPromptSnapshot
+                new GatewayLastSentPromptSnapshot
                 {
                     ReqId = request.RequestId,
                     SessionId = request.HeaderContext.SessionId,
