@@ -1,6 +1,6 @@
 using HaloAgent.Core.Models;
 
-namespace Host.Desktop.Infrastructure.Storage;
+namespace HaloAgent.Infrastructure.Storage;
 
 /// <summary>
 /// 工作区级会话仓储统一契约：摘要 / 过程 / 工具结果三层懒加载读模型，

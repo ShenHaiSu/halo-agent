@@ -1,7 +1,7 @@
 using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Logging;
+using HaloAgent.Infrastructure.Storage;
 using Host.Desktop.Infrastructure.Config;
-using Host.Desktop.Infrastructure.Storage;
 using Core = Host.Desktop.Core;
 
 namespace Host.Desktop.Bridge;
@@ -278,27 +278,32 @@ public sealed partial class HostBridgeFacade
                     b64trim = b64trim.Substring(comma + 1);
                 }
                 if (string.IsNullOrWhiteSpace(mime))
-                    mime = Infrastructure.Storage.ImageAttachmentStore.MimeFromExtension(fileName);
+                    mime = HaloAgent.Infrastructure.Storage.ImageAttachmentStore.MimeFromExtension(
+                        fileName
+                    );
                 // S2 base64 有界：字符串 O(1) 前筛 + 解码后复核；超限走现有 continue
                 // （静默跳过语义本阶段不动，S3 统一加告知），不抛、不中断整轮。
                 if (
-                    !Infrastructure.Storage.ImageAttachmentStore.TryDecodeBase64Bounded(
+                    !HaloAgent.Infrastructure.Storage.ImageAttachmentStore.TryDecodeBase64Bounded(
                         b64trim,
-                        Infrastructure.Storage.ImageAttachmentStore.MaxImageBytes,
+                        HaloAgent.Infrastructure.Storage.ImageAttachmentStore.MaxImageBytes,
                         out byte[]? raw0
                     )
                     || raw0 == null
                 )
                     continue;
                 byte[] raw = raw0;
-                if (!Infrastructure.Storage.ImageAttachmentStore.CheckMagic(raw, mime))
+                if (!HaloAgent.Infrastructure.Storage.ImageAttachmentStore.CheckMagic(raw, mime))
                     continue;
                 // S7-E1 ②单体复核：单张 > MaxImageBytes（TryDecodeBase64Bounded 已按同值拦过，这里显式再判一次
                 // 以便日志区分「单体超限」与「总量超限」）。
-                if (raw.LongLength > Infrastructure.Storage.ImageAttachmentStore.MaxImageBytes)
+                if (
+                    raw.LongLength
+                    > HaloAgent.Infrastructure.Storage.ImageAttachmentStore.MaxImageBytes
+                )
                 {
                     HaloLogger.App.Warn(
-                        $"[HostBridge] 附件单体超限（{raw.LongLength} > {Infrastructure.Storage.ImageAttachmentStore.MaxImageBytes}），已跳过：{fileName}"
+                        $"[HostBridge] 附件单体超限（{raw.LongLength} > {HaloAgent.Infrastructure.Storage.ImageAttachmentStore.MaxImageBytes}），已跳过：{fileName}"
                     );
                     continue;
                 }
@@ -312,8 +317,11 @@ public sealed partial class HostBridgeFacade
                 }
                 // need09-fix：贴图与 tool 统一无损直存（原字节落盘，sha 去重），detail 只影响发模参数，不降质、不转码。
                 var (bytes, normMime, w, h) =
-                    Infrastructure.Storage.ImageAttachmentStore.PrepareLossless(raw, mime);
-                var (imgRef, _) = Infrastructure.Storage.ImageAttachmentStore.SaveImage(
+                    HaloAgent.Infrastructure.Storage.ImageAttachmentStore.PrepareLossless(
+                        raw,
+                        mime
+                    );
+                var (imgRef, _) = HaloAgent.Infrastructure.Storage.ImageAttachmentStore.SaveImage(
                     dataRoot,
                     workspaceId,
                     sessionId,
@@ -378,9 +386,9 @@ public sealed partial class HostBridgeFacade
                 );
             // S2 有界读：缩略图同样走 take(limit+1) 限长读（附件链路，无界读零残留）。
             if (
-                !Infrastructure.Storage.ImageAttachmentStore.TryReadBounded(
+                !HaloAgent.Infrastructure.Storage.ImageAttachmentStore.TryReadBounded(
                     abs,
-                    Infrastructure.Storage.ImageAttachmentStore.MaxImageBytes,
+                    HaloAgent.Infrastructure.Storage.ImageAttachmentStore.MaxImageBytes,
                     out byte[]? bytes
                 )
                 || bytes == null
@@ -391,7 +399,8 @@ public sealed partial class HostBridgeFacade
                         "图片解码失败"
                     )
                 );
-            string? url = Infrastructure.Storage.ImageAttachmentStore.MakeThumbnailDataUrl(bytes);
+            string? url =
+                HaloAgent.Infrastructure.Storage.ImageAttachmentStore.MakeThumbnailDataUrl(bytes);
             if (url == null)
                 return Task.FromResult(
                     HaloAgent.Bridge.Contracts.BridgeResponse<string>.Fail(

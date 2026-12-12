@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Network;
+using HaloAgent.Infrastructure.Storage;
 using HaloAgent.LlmGateway;
 using HaloAgent.LlmGateway.Models;
 using HaloAgent.Services;

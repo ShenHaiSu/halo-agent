@@ -3,7 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using HaloAgent.Core.Models;
-using Host.Desktop.Infrastructure.Storage;
+using HaloAgent.Infrastructure.Storage;
 using Xunit;
 
 namespace HaloAgent.Tests;

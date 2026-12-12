@@ -2,7 +2,7 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 
-namespace Host.Desktop.Infrastructure.Storage;
+namespace HaloAgent.Infrastructure.Storage;
 
 /// <summary>
 /// 全局统一 JSON 序列化配置（小驼峰命名）与防断电损坏原子写入器。

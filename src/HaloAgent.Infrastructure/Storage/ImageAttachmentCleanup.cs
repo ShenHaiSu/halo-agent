@@ -4,7 +4,7 @@ using System.IO;
 using System.Linq;
 using HaloAgent.Infrastructure.Logging;
 
-namespace Host.Desktop.Infrastructure.Storage;
+namespace HaloAgent.Infrastructure.Storage;
 
 /// <summary>
 /// S7-E3：附件 TTL / 清理（独立类，不改 `ImageAttachmentStore` 的入库主链路）。

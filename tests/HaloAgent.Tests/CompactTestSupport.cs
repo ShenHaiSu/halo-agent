@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using HaloAgent.Core.Models;
+using HaloAgent.Infrastructure.Storage;
 using HaloAgent.LlmGateway;
 using HaloAgent.LlmGateway.Models;
 using HaloAgent.Services;
@@ -130,7 +131,7 @@ internal sealed class MetadataFailingRepository : ISessionRepository
 
     public MetadataFailingRepository(ISessionRepository inner) => _inner = inner;
 
-    public StoragePathManager Storage => _inner.Storage;
+    public IStoragePathProvider Storage => _inner.Storage;
 
     public Task<List<WorkspaceInfo>> LoadWorkspacesIndexAsync(CancellationToken ct = default) =>
         _inner.LoadWorkspacesIndexAsync(ct);

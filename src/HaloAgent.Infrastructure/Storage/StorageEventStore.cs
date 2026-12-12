@@ -2,7 +2,7 @@ using System.Text;
 using System.Text.Json;
 using HaloAgent.Core.Models;
 
-namespace Host.Desktop.Infrastructure.Storage;
+namespace HaloAgent.Infrastructure.Storage;
 
 /// <summary>
 /// 存储事件追加式持久化：写入数据根目录下 config/storage-events.jsonl（每行一条 JSON）。
@@ -14,12 +14,12 @@ public static class StorageEventStore
     private const string EventsFileName = "storage-events.jsonl";
     private static readonly object WriteLock = new();
 
-    public static string GetEventsFilePath(StoragePathManager storageManager) =>
+    public static string GetEventsFilePath(IStoragePathProvider storageManager) =>
         Path.Combine(storageManager.ConfigDirectory, EventsFileName);
 
     /// <summary>追加一条事件记录；任何失败都吞掉，仅调试输出，不向上抛。</summary>
     public static void Append(
-        StoragePathManager storageManager,
+        IStoragePathProvider storageManager,
         string eventType,
         object? payload,
         long timestamp
@@ -54,7 +54,7 @@ public static class StorageEventStore
     }
 
     /// <summary>读取最近 limit 条事件（尾部 N 行、时间倒序）；文件不存在或读取失败返回空列表。</summary>
-    public static List<StorageEventDto> ReadRecent(StoragePathManager storageManager, int limit)
+    public static List<StorageEventDto> ReadRecent(IStoragePathProvider storageManager, int limit)
     {
         if (limit <= 0)
         {

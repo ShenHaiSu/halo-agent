@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Network;
+using HaloAgent.Infrastructure.Storage;
 using HaloAgent.LlmGateway;
 using HaloAgent.LlmGateway.Models;
 using HaloAgent.Services;
@@ -540,7 +541,7 @@ public sealed partial class CompactionService : ICompactionService
 
     /// <summary>重写失败时按会话分区从快照库覆盖回滚（仅本会话，不整库替换）。</summary>
     private static void RestoreSessionPartitionFromBackup(
-        StoragePathManager storage,
+        IStoragePathProvider storage,
         string workspaceId,
         string sessionId,
         string backupPath

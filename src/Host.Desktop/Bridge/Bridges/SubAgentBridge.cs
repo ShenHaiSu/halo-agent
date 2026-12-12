@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 using HaloAgent.Core.Models;
+using HaloAgent.Infrastructure.Storage;
 using HaloAgent.Services;
-using Host.Desktop.Infrastructure.Storage;
 using Host.Desktop.Services;
 
 namespace Host.Desktop.Bridge;

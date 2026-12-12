@@ -1,5 +1,6 @@
 using System.Text.Json;
 using HaloAgent.Core.Models;
+using HaloAgent.Infrastructure.Storage;
 using Host.Desktop.Bridge;
 using Host.Desktop.Infrastructure.Storage;
 using Host.Desktop.Services;

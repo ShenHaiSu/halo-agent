@@ -341,19 +341,21 @@ public sealed partial class SubAgentCoordinator
             // 子代理用独立 registry，默认不含 MCP 工具；注入 mcp_discover + 已连接 server 的工具。
             _mcpManager?.RegisterToolsInto(subReg);
             // D5：不直引宿主 AgentOrchestrator；经消费端工厂接口由宿主实现注入（module initializer）。
-            subOrch = SubAgentOrchestratorFactoryDefaults.Factory().Create(
-                _sessions,
-                _budget,
-                _gateway,
-                subReg,
-                _storageManager,
-                _providers,
-                _prompts,
-                maxIterations: subMaxIter,
-                agentConfig: _agentConfig,
-                usage: _usage,
-                policy: policy
-            );
+            subOrch = SubAgentOrchestratorFactoryDefaults
+                .Factory()
+                .Create(
+                    _sessions,
+                    _budget,
+                    _gateway,
+                    subReg,
+                    _storageManager,
+                    _providers,
+                    _prompts,
+                    maxIterations: subMaxIter,
+                    agentConfig: _agentConfig,
+                    usage: _usage,
+                    policy: policy
+                );
             var r = await subOrch
                 .RunAgentTurnAsync(workspaceId, subSessionId, task, providerId, modelId, subCt)
                 .ConfigureAwait(false);

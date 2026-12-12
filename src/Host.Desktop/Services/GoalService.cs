@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
 using HaloAgent.Core.Models;
+using HaloAgent.Infrastructure.Storage;
 using HaloAgent.Tools;
 using Host.Desktop.Infrastructure.Storage;
 

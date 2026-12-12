@@ -1,6 +1,6 @@
 using HaloAgent.Core.Models;
 
-namespace Host.Desktop.Infrastructure.Storage;
+namespace HaloAgent.Infrastructure.Storage;
 
 /// <summary>
 /// need21-B03: 会话图片暂存（原嵌于 HostBridgeFacade.PendingSessionImages）。

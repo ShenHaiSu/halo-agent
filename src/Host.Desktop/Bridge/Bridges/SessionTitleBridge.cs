@@ -6,10 +6,10 @@ using System.Threading.Tasks;
 using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Logging;
 using HaloAgent.Infrastructure.Network;
+using HaloAgent.Infrastructure.Storage;
 using HaloAgent.LlmGateway.Models;
 using HaloAgent.Services;
 using Host.Desktop.Core.Models;
-using Host.Desktop.Infrastructure.Storage;
 using Host.Desktop.Services;
 
 namespace Host.Desktop.Bridge;

@@ -3,7 +3,7 @@ using System.Text.Json;
 using CefSharp;
 using CefSharp.WinForms;
 using HaloAgent.Infrastructure.Logging;
-using Host.Desktop.Infrastructure.Storage;
+using HaloAgent.Infrastructure.Storage;
 
 namespace Host.Desktop.Bridge;
 

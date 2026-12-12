@@ -3,7 +3,7 @@ using System.Text;
 using System.Text.Json;
 using HaloAgent.Core.Models;
 
-namespace Host.Desktop.Infrastructure.Storage;
+namespace HaloAgent.Infrastructure.Storage;
 
 /// <summary>
 /// 迁移信封编解码：口令经 PBKDF2 派生密钥，AES-GCM 同时提供机密性与完整性。

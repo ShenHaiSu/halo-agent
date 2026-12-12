@@ -5,7 +5,7 @@ using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Logging;
 using Microsoft.Data.Sqlite;
 
-namespace Host.Desktop.Infrastructure.Storage;
+namespace HaloAgent.Infrastructure.Storage;
 
 /// <summary>
 /// Workspace timeline write and summary read.
@@ -27,7 +27,7 @@ public sealed partial class SessionHistoryStore
         _db = db ?? throw new ArgumentNullException(nameof(db));
     }
 
-    public SessionHistoryStore(StoragePathManager storage)
+    public SessionHistoryStore(IStoragePathProvider storage)
         : this(new SessionHistoryDb(storage)) { }
 
     private static bool IsDatabaseBusy(Exception ex)

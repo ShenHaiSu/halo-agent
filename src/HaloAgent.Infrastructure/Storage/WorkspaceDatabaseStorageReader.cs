@@ -1,7 +1,7 @@
 using HaloAgent.Core.Models;
 using Microsoft.Data.Sqlite;
 
-namespace Host.Desktop.Infrastructure.Storage;
+namespace HaloAgent.Infrastructure.Storage;
 
 /// <summary>
 /// 工作区历史库页级存储明细读取器：只读 PRAGMA 快照，不执行 checkpoint / VACUUM / integrity_check。
@@ -9,9 +9,9 @@ namespace Host.Desktop.Infrastructure.Storage;
 /// </summary>
 public sealed class WorkspaceDatabaseStorageReader
 {
-    private readonly StoragePathManager _storage;
+    private readonly IStoragePathProvider _storage;
 
-    public WorkspaceDatabaseStorageReader(StoragePathManager storage)
+    public WorkspaceDatabaseStorageReader(IStoragePathProvider storage)
     {
         _storage = storage ?? throw new ArgumentNullException(nameof(storage));
     }

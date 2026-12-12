@@ -1,7 +1,7 @@
 using System.Text.Json;
 using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Network;
-using Host.Desktop.Infrastructure.Storage;
+using HaloAgent.Infrastructure.Storage;
 using Host.Desktop.Services;
 using Xunit;
 

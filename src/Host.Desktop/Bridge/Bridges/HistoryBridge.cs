@@ -543,8 +543,10 @@ public sealed partial class HostBridgeFacade
                             healedSessions++;
                         try
                         {
-                            var gcStore = new Infrastructure.Storage.SessionHistoryStore(
-                                new Infrastructure.Storage.SessionHistoryDb(_storageManager)
+                            var gcStore = new HaloAgent.Infrastructure.Storage.SessionHistoryStore(
+                                new HaloAgent.Infrastructure.Storage.SessionHistoryDb(
+                                    _storageManager
+                                )
                             );
                             await gcStore
                                 .CollectOrphanToolOutputsAsync(ws.Id, sess.Id, cancellationToken)

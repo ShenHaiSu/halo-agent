@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using HaloAgent.Core.Models;
 using HaloAgent.Core.Results;
 using HaloAgent.Infrastructure.Network;
+using HaloAgent.Infrastructure.Storage;
 using HaloAgent.LlmGateway;
 using HaloAgent.LlmGateway.Models;
 using HaloAgent.Services;
@@ -13,7 +14,6 @@ using HaloAgent.Services.Agent;
 using HaloAgent.Tools;
 using Host.Desktop.Core.Models;
 using Host.Desktop.Infrastructure.Config;
-using Host.Desktop.Infrastructure.Storage;
 
 namespace Host.Desktop.Services;
 
@@ -240,7 +240,9 @@ public sealed partial class AgentOrchestrator
         {
             if (_storageManager != null)
             {
-                var historyStore = new Infrastructure.Storage.SessionHistoryStore(_storageManager);
+                var historyStore = new HaloAgent.Infrastructure.Storage.SessionHistoryStore(
+                    _storageManager
+                );
                 var messagesForDb = new List<UnifiedChatMessage>();
                 if (ctx.UserMessage != null)
                     messagesForDb.Add(ctx.UserMessage);

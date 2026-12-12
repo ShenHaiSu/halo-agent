@@ -1,7 +1,7 @@
 using HaloAgent.Infrastructure.Logging;
 using Microsoft.Data.Sqlite;
 
-namespace Host.Desktop.Infrastructure.Storage;
+namespace HaloAgent.Infrastructure.Storage;
 
 /// <summary>
 /// 工作区级历史库的目标结构基线：建库语句、结构版本常量、

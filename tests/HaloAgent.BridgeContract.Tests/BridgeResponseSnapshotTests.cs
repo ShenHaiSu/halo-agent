@@ -1,6 +1,6 @@
 using System.Text.Json;
 using HaloAgent.Bridge.Contracts;
-using Host.Desktop.Infrastructure.Storage;
+using HaloAgent.Infrastructure.Storage;
 using Xunit;
 
 namespace HaloAgent.BridgeContract.Tests;

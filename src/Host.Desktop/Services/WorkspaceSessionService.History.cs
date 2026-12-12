@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Logging;
 using HaloAgent.Infrastructure.Network;
+using HaloAgent.Infrastructure.Storage;
 using HaloAgent.LlmGateway.Models;
 using HaloAgent.Services;
 using Host.Desktop.Infrastructure.Storage;
@@ -261,7 +262,7 @@ public sealed partial class WorkspaceSessionService : IWorkspaceSessionService
 
     /// <summary>分支复制：把源会话的多轮与文本块复制到目标分区并重映射全局标识，同时搬运落盘的超长工具输出。</summary>
     private static void RemapCopyPartitionForBranch(
-        StoragePathManager storage,
+        IStoragePathProvider storage,
         string workspaceId,
         string sourceSessionId,
         string targetSessionId
@@ -422,7 +423,7 @@ public sealed partial class WorkspaceSessionService : IWorkspaceSessionService
 
     /// <summary>分支复制落盘文件：按引用解析文件名，从源会话输出目录复制到目标会话输出目录。</summary>
     private static void CopyBranchToolOutputFiles(
-        StoragePathManager storage,
+        IStoragePathProvider storage,
         string workspaceId,
         string sourceSessionId,
         string targetSessionId,

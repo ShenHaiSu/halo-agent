@@ -1,6 +1,6 @@
 using HaloAgent.Core.Models;
 
-namespace Host.Desktop.Infrastructure.Storage;
+namespace HaloAgent.Infrastructure.Storage;
 
 /// <summary>
 /// 工作区级会话仓储统一读模型实现：摘要 / 过程 / 工具结果三层懒加载，
@@ -12,11 +12,14 @@ public sealed class WorkspaceSessionStore : IWorkspaceSessionStore
     /// <summary>摘要末轮正文载荷上限：超限仅回预览与块引用，按需懒加载。</summary>
     public const int SummaryFinalContentThresholdChars = 32 * 1024;
 
-    private readonly StoragePathManager _storage;
+    private readonly IStoragePathProvider _storage;
     private readonly ISessionRepository _repository;
     private readonly SessionHistoryStore _inner;
 
-    public WorkspaceSessionStore(StoragePathManager storage, ISessionRepository? repository = null)
+    public WorkspaceSessionStore(
+        IStoragePathProvider storage,
+        ISessionRepository? repository = null
+    )
     {
         _storage = storage ?? throw new ArgumentNullException(nameof(storage));
         _repository = repository ?? new SessionRepository(_storage);
@@ -24,7 +27,7 @@ public sealed class WorkspaceSessionStore : IWorkspaceSessionStore
     }
 
     internal WorkspaceSessionStore(
-        StoragePathManager storage,
+        IStoragePathProvider storage,
         SessionHistoryStore inner,
         ISessionRepository? repository = null
     )

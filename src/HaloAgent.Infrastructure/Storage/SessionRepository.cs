@@ -11,7 +11,7 @@ using System.Threading.Tasks;
 using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Logging;
 
-namespace Host.Desktop.Infrastructure.Storage;
+namespace HaloAgent.Infrastructure.Storage;
 
 /// <summary>
 /// 多工作区与多会话持久化仓储服务。
@@ -19,18 +19,18 @@ namespace Host.Desktop.Infrastructure.Storage;
 /// </summary>
 public sealed partial class SessionRepository : ISessionRepository
 {
-    private readonly StoragePathManager _storageManager;
+    private readonly IStoragePathProvider _storageManager;
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _sessionLocks = new();
     private readonly SemaphoreSlim _workspacesIndexLock = new(1, 1);
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _workspaceSessionIndexLocks =
         new();
 
-    public SessionRepository(StoragePathManager storageManager)
+    public SessionRepository(IStoragePathProvider storageManager)
     {
         _storageManager = storageManager ?? throw new ArgumentNullException(nameof(storageManager));
     }
 
-    public StoragePathManager Storage => _storageManager;
+    public IStoragePathProvider Storage => _storageManager;
 
     public string GetWorkspacesIndexPath() =>
         Path.Combine(_storageManager.WorkspacesDirectory, "workspaces-index.json");

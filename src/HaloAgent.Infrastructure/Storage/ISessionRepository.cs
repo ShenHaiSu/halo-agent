@@ -11,11 +11,11 @@ using System.Threading.Tasks;
 using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Logging;
 
-namespace Host.Desktop.Infrastructure.Storage;
+namespace HaloAgent.Infrastructure.Storage;
 
 public interface ISessionRepository
 {
-    StoragePathManager Storage { get; }
+    IStoragePathProvider Storage { get; }
     Task<List<WorkspaceInfo>> LoadWorkspacesIndexAsync(CancellationToken ct = default);
 
     /// <summary>

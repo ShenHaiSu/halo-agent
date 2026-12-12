@@ -5,6 +5,7 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using HaloAgent.Core.Models;
+using HaloAgent.Infrastructure.Storage;
 using HaloAgent.LlmGateway.Models;
 using Host.Desktop.Infrastructure.Storage;
 using Host.Desktop.LlmGateway.Models;

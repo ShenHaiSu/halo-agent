@@ -6,12 +6,12 @@ using System.Threading.Tasks;
 using HaloAgent.Core.Models;
 using HaloAgent.Core.Results;
 using HaloAgent.Infrastructure.Logging;
+using HaloAgent.Infrastructure.Storage;
 using HaloAgent.Services;
 using HaloAgent.Tools;
 using HaloAgent.Tools.BuiltIn;
 using Host.Desktop.Core.Models;
 using Host.Desktop.Infrastructure.Config;
-using Host.Desktop.Infrastructure.Storage;
 
 namespace Host.Desktop.Services;
 
@@ -101,7 +101,7 @@ public sealed partial class AgentOrchestrator
         var userMessage = UnifiedChatMessage.User(userText.Trim());
         try
         {
-            var pendingImgs = Infrastructure.Storage.SessionImageStash.Take(sessionId);
+            var pendingImgs = HaloAgent.Infrastructure.Storage.SessionImageStash.Take(sessionId);
             if (pendingImgs != null && pendingImgs.Count > 0)
             {
                 // S6 §4.1-2：按占位符在 userText 中的出现顺序排序（imageId 不在文本中的图沉底，保兼容）。

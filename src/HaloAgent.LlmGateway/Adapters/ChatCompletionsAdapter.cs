@@ -8,8 +8,8 @@ using System.Text.Json;
 using System.Threading;
 using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Network;
-using HaloAgent.LlmGateway.Sse;
 using HaloAgent.LlmGateway.Models;
+using HaloAgent.LlmGateway.Sse;
 
 namespace HaloAgent.LlmGateway.Adapters;
 

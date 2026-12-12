@@ -3,7 +3,7 @@ using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Logging;
 using Microsoft.Data.Sqlite;
 
-namespace Host.Desktop.Infrastructure.Storage;
+namespace HaloAgent.Infrastructure.Storage;
 
 /// <summary>
 /// 工作区历史库维护原语：备份快照、原地压实、备份清理共用同一工作区级维护门。
@@ -14,9 +14,9 @@ public sealed class WorkspaceDatabaseMaintenance
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> MaintenanceLocks =
         new(StringComparer.OrdinalIgnoreCase);
 
-    private readonly StoragePathManager _storage;
+    private readonly IStoragePathProvider _storage;
 
-    public WorkspaceDatabaseMaintenance(StoragePathManager storage)
+    public WorkspaceDatabaseMaintenance(IStoragePathProvider storage)
     {
         _storage = storage ?? throw new ArgumentNullException(nameof(storage));
     }

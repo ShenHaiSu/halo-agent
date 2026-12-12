@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using HaloAgent.Core.Models;
+using HaloAgent.Infrastructure.Storage;
 using Host.Desktop.Infrastructure.Config;
 using Host.Desktop.Infrastructure.Storage;
 using Xunit;

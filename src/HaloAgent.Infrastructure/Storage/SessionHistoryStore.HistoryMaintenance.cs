@@ -3,7 +3,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using HaloAgent.Core.Models;
 
-namespace Host.Desktop.Infrastructure.Storage;
+namespace HaloAgent.Infrastructure.Storage;
 
 /// <summary>历史维护写操作：整轮删除在单事务内覆盖 messages/turns/blocks。</summary>
 public sealed partial class SessionHistoryStore

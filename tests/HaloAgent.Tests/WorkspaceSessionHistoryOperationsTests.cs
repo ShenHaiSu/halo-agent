@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
 using HaloAgent.Core.Models;
+using HaloAgent.Infrastructure.Storage;
 using Host.Desktop.Infrastructure.Storage;
 using Host.Desktop.Services;
 using Xunit;

@@ -1,6 +1,6 @@
 using HaloAgent.Core.Models;
 
-namespace Host.Desktop.Infrastructure.Storage;
+namespace HaloAgent.Infrastructure.Storage;
 
 /// <summary>活跃切片读的仓储门面（工作区单库单语句快路径）。
 /// 仓储层保持简单：只做查询与回退，不做业务判断；切片语义由服务层定义。</summary>

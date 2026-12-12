@@ -3,6 +3,7 @@ using CefSharp;
 using CefSharp.SchemeHandler;
 using CefSharp.WinForms;
 using HaloAgent.Infrastructure.Logging;
+using HaloAgent.Infrastructure.Storage;
 using Host.Desktop.Infrastructure.Process;
 using Host.Desktop.Infrastructure.Storage;
 

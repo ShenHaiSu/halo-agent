@@ -6,13 +6,13 @@ using System.Threading.Tasks;
 using HaloAgent.Core.Models;
 using HaloAgent.Core.Results;
 using HaloAgent.Infrastructure.Network;
+using HaloAgent.Infrastructure.Storage;
 using HaloAgent.LlmGateway;
 using HaloAgent.LlmGateway.Models;
 using HaloAgent.Services;
 using HaloAgent.Services.Agent;
 using HaloAgent.Tools;
 using Host.Desktop.Infrastructure.Config;
-using Host.Desktop.Infrastructure.Storage;
 
 namespace Host.Desktop.Services;
 

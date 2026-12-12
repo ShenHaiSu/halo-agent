@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using HaloAgent.Infrastructure.Storage;
 using HaloAgent.Services;
 using Host.Desktop.Infrastructure.Storage;
 using Host.Desktop.Services;

@@ -11,7 +11,7 @@ using System.Threading.Tasks;
 using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Logging;
 
-namespace Host.Desktop.Infrastructure.Storage;
+namespace HaloAgent.Infrastructure.Storage;
 
 /// <summary>
 /// 会话图片附件存储（引用落消息区，字节落 attachments/；按内容去重；只存引用不存原文）。

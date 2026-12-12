@@ -3,6 +3,7 @@
   <ItemGroup>
     <PackageReference Include="System.Security.Cryptography.ProtectedData" />
     <PackageReference Include="Microsoft.Data.Sqlite" />
+    <PackageReference Include="System.Drawing.Common" />
     <ProjectReference Include="..\HaloAgent.Core\HaloAgent.Core.csproj" />
   </ItemGroup>
 </Project>

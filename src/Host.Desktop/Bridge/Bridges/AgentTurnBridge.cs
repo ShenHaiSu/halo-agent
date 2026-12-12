@@ -8,12 +8,12 @@ using HaloAgent.Bridge.Contracts;
 using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Logging;
 using HaloAgent.Infrastructure.Network;
+using HaloAgent.Infrastructure.Storage;
 using HaloAgent.LlmGateway;
 using HaloAgent.LlmGateway.Models;
 using HaloAgent.Services;
 using HaloAgent.Tools;
 using Host.Desktop.Infrastructure.Config;
-using Host.Desktop.Infrastructure.Storage;
 using Host.Desktop.Services;
 
 namespace Host.Desktop.Bridge;
@@ -175,7 +175,7 @@ public sealed partial class HostBridgeFacade
             {
                 var imgRefs = SaveTurnAttachments(wsId, sessId, attachmentsJson, ref prompt);
                 if (imgRefs.Count > 0)
-                    Infrastructure.Storage.SessionImageStash.Put(sessId, imgRefs);
+                    HaloAgent.Infrastructure.Storage.SessionImageStash.Put(sessId, imgRefs);
             }
             catch (Exception ex)
             {

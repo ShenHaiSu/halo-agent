@@ -7,12 +7,12 @@ using CefSharp;
 using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Logging;
 using HaloAgent.Infrastructure.Network;
+using HaloAgent.Infrastructure.Storage;
 using HaloAgent.LlmGateway;
 using HaloAgent.LlmGateway.Models;
 using HaloAgent.Tools;
 using HaloAgent.Tools.BuiltIn;
 using Host.Desktop.Infrastructure.Config;
-using Host.Desktop.Infrastructure.Storage;
 using Host.Desktop.Services;
 
 namespace Host.Desktop.Bridge;

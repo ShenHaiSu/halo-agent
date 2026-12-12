@@ -1,6 +1,6 @@
 using Microsoft.Data.Sqlite;
 
-namespace Host.Desktop.Infrastructure.Storage;
+namespace HaloAgent.Infrastructure.Storage;
 
 /// <summary>
 /// 工作区级时间轴库引导。
@@ -9,14 +9,14 @@ namespace Host.Desktop.Infrastructure.Storage;
 /// </summary>
 public sealed class SessionHistoryDb
 {
-    private readonly StoragePathManager _storage;
+    private readonly IStoragePathProvider _storage;
 
-    public SessionHistoryDb(StoragePathManager storage)
+    public SessionHistoryDb(IStoragePathProvider storage)
     {
         _storage = storage ?? throw new ArgumentNullException(nameof(storage));
     }
 
-    public StoragePathManager Storage => _storage;
+    public IStoragePathProvider Storage => _storage;
 
     public string GetWorkspaceDbPath(string workspaceId) =>
         _storage.GetWorkspaceDbPath(workspaceId);

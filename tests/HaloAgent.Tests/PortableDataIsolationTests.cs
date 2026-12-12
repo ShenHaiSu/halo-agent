@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using HaloAgent.Infrastructure.Storage;
 using Host.Desktop.Infrastructure.Process;
 using Host.Desktop.Infrastructure.Storage;
 using Xunit;

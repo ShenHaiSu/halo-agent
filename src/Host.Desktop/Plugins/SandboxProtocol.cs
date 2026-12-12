@@ -1,5 +1,5 @@
 using System.Text.Json;
-using Host.Desktop.Infrastructure.Storage;
+using HaloAgent.Infrastructure.Storage;
 
 namespace Host.Desktop.Plugins;
 

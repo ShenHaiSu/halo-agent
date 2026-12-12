@@ -1,6 +1,6 @@
 using HaloAgent.Infrastructure.Logging;
 
-namespace Host.Desktop.Infrastructure.Storage;
+namespace HaloAgent.Infrastructure.Storage;
 
 /// <summary>
 /// 发货加固可观测：轮末刷盘分位、检查点失败、WAL 体积、完整性失败计数。

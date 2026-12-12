@@ -6,6 +6,7 @@ using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using HaloAgent.Core.Models;
+using HaloAgent.Infrastructure.Storage;
 using Host.Desktop.Infrastructure.Storage;
 using Host.Desktop.Services;
 using Xunit;

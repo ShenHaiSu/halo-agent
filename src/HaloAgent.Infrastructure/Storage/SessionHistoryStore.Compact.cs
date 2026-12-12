@@ -4,7 +4,7 @@ using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Logging;
 using Microsoft.Data.Sqlite;
 
-namespace Host.Desktop.Infrastructure.Storage;
+namespace HaloAgent.Infrastructure.Storage;
 
 /// <summary>P007：压缩桩读写（存储层只认表与列，不认识业务）。</summary>
 public sealed partial class SessionHistoryStore

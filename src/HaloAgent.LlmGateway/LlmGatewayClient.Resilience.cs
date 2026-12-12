@@ -337,12 +337,8 @@ public sealed partial class LlmGatewayClient : ILlmGatewayClient
                 memTokens = 0;
             try
             {
-                var (stableText, _) = _prefixPredictor.SplitSystem(
-                    request.SystemInstructions
-                );
-                var (_, skillPart, memPart) = _prefixPredictor.SplitStableSystem(
-                    stableText
-                );
+                var (stableText, _) = _prefixPredictor.SplitSystem(request.SystemInstructions);
+                var (_, skillPart, memPart) = _prefixPredictor.SplitStableSystem(stableText);
                 skillL0 = CountStableIndexRows(skillPart);
                 skillTokens = _tokenBudget.EstimateTokens(skillPart);
                 memPinned = CountStableMemorySections(memPart);
@@ -387,11 +383,7 @@ public sealed partial class LlmGatewayClient : ILlmGatewayClient
         return n;
     }
 
-    private void RecordPredictionActual(
-        UnifiedLlmRequest request,
-        int inTokens,
-        int cachedTokens
-    )
+    private void RecordPredictionActual(UnifiedLlmRequest request, int inTokens, int cachedTokens)
     {
         try
         {

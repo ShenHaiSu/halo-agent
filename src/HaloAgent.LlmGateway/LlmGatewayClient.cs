@@ -62,7 +62,8 @@ public sealed partial class LlmGatewayClient : ILlmGatewayClient
     )
     {
         _logDirectory = logDirectory ?? throw new ArgumentNullException(nameof(logDirectory));
-        _prefixPredictor = prefixPredictor ?? throw new ArgumentNullException(nameof(prefixPredictor));
+        _prefixPredictor =
+            prefixPredictor ?? throw new ArgumentNullException(nameof(prefixPredictor));
         _lastSentStore = lastSentStore ?? throw new ArgumentNullException(nameof(lastSentStore));
         _tokenBudget = tokenBudget ?? throw new ArgumentNullException(nameof(tokenBudget));
         _httpClientFactory = httpClientFactory ?? new HaloHttpClientFactory();
@@ -150,8 +151,8 @@ public sealed partial class LlmGatewayClient : ILlmGatewayClient
             (predictedHit, predictedCached, divergenceBlock) = _prefixPredictor.Predict(
                 request.SystemInstructions,
                 request.Messages,
-                request.Tools
-                    .Select(t => new GatewayToolDefinition
+                request
+                    .Tools.Select(t => new GatewayToolDefinition
                     {
                         Name = t.Name,
                         Description = t.Description,

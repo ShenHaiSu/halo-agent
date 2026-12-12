@@ -4,7 +4,7 @@ using System.Text;
 using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Logging;
 
-namespace Host.Desktop.Infrastructure.Storage;
+namespace HaloAgent.Infrastructure.Storage;
 
 public sealed partial class SessionRepository : ISessionRepository
 {

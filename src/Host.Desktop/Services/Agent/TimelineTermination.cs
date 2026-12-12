@@ -49,7 +49,7 @@ public sealed partial class AgentOrchestrator
                     : errorMessage;
                 fallback.HttpStatus = httpStatus;
             }
-            var store = new Infrastructure.Storage.SessionHistoryStore(_storageManager);
+            var store = new HaloAgent.Infrastructure.Storage.SessionHistoryStore(_storageManager);
             bool ok = await store
                 .EnsureTurnEndedAsync(
                     ctx.WorkspaceId,

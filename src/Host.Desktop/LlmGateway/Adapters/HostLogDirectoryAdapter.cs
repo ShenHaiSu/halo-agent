@@ -1,3 +1,4 @@
+using HaloAgent.Infrastructure.Storage;
 using HaloAgent.LlmGateway;
 using Host.Desktop.Infrastructure.Storage;
 
