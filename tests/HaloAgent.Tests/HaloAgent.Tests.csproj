@@ -18,6 +18,10 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Host.Desktop\Host.Desktop.csproj" />
+    <ProjectReference Include="..\..\src\HaloAgent.Bridge.Contracts\HaloAgent.Bridge.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\HaloAgent.Core\HaloAgent.Core.csproj" />
+    <ProjectReference Include="..\..\src\HaloAgent.Services\HaloAgent.Services.csproj" />
+    <ProjectReference Include="..\..\src\HaloAgent.Tools\HaloAgent.Tools.csproj" />
   </ItemGroup>
 
 </Project>
