@@ -1,4 +1,5 @@
 using HaloAgent.Core.Results;
+using HaloAgent.Services.Agent;
 using Host.Desktop.Core.Models;
 using Host.Desktop.LlmGateway.Models;
 
@@ -65,7 +66,7 @@ public sealed class TurnContext
             _lastToolErrorCode = code;
             _consecutiveToolErrors = 1;
         }
-        return _consecutiveToolErrors >= 3;
+        return BudgetGuard.ShouldStopOnRepeatedError(_consecutiveToolErrors);
     }
 
     public void NoteToolSuccess()

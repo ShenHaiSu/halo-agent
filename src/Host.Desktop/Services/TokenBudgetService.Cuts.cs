@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using HaloAgent.Services.Agent;
 using Host.Desktop.Core.Models;
 using Host.Desktop.Infrastructure.Config;
 using Host.Desktop.LlmGateway.Models;
@@ -243,9 +244,6 @@ public sealed partial class TokenBudgetService : ITokenBudgetService
         return string.Join("\n", kept);
     }
 
-    /// <summary>need05-02：块状高低水位淘汰阈值：占用/maxContext ≥92% 才触发裁剪。</summary>
-    public const double HighWaterMark = 0.92;
-
     /// <summary>need05-02：触发后一次裁到 70% 低水位，避免逐轮微调抖动前缀。</summary>
     public const double LowWaterMark = 0.70;
 
@@ -269,7 +267,7 @@ public sealed partial class TokenBudgetService : ITokenBudgetService
         var (prompt, _, _) = ResolveOccupancy(messages);
         int used = prompt ?? (ResolveUsedInputTokens(messages) + Math.Max(0, residentStableTokens));
         double ratio = maxContext > 0 ? (double)used / maxContext : 0;
-        if (ratio < HighWaterMark)
+        if (ratio < BudgetGuard.HighWaterMarkRatio)
             return messages.ToList(); // 未达线：原样返回，前缀零抖动
         int target = (int)(maxContext * LowWaterMark);
         int budget = Math.Max(1000, target - maxOutput - headroom);
