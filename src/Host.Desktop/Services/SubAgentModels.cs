@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
+using HaloAgent.Core.Models;
 using HaloAgent.Core.Results;
 using HaloAgent.Infrastructure.Logging;
 using Host.Desktop.Core.Models;

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using HaloAgent.Core.Models;
 using Host.Desktop.Core.Models;
 
 namespace Host.Desktop.Infrastructure.Storage;

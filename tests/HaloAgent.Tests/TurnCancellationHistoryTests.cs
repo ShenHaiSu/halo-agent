@@ -8,6 +8,7 @@ using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using HaloAgent.Core.Models;
 using HaloAgent.Core.Results;
 using HaloAgent.Services.Agent;
 using Host.Desktop.Core.Models;
