@@ -68,7 +68,7 @@ public sealed partial class HostBridgeFacade
             {
                 return Task.FromResult(
                     HaloAgent.Bridge.Contracts.BridgeResponse<PluginInstallPlanDto>.Fail(
-                        "INVALID_ARGS",
+                        HaloErrorCodes.InvalidArgs,
                         "安装包路径不能为空。"
                     )
                 );
@@ -111,7 +111,7 @@ public sealed partial class HostBridgeFacade
             {
                 return Task.FromResult(
                     HaloAgent.Bridge.Contracts.BridgeResponse<PluginOpResultDto>.Fail(
-                        "INVALID_ARGS",
+                        HaloErrorCodes.InvalidArgs,
                         "安装包路径不能为空。"
                     )
                 );

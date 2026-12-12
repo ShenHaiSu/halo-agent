@@ -115,7 +115,7 @@ public static class WorkspaceRemovalModeParser
 /// <summary>项目域检查原因码；不承载正文等敏感信息。</summary>
 public static class ProjectDomainReasons
 {
-    public const string NotFound = "NOT_FOUND";
+    public const string NotFound = HaloAgent.Bridge.Contracts.HaloErrorCodes.NotFound;
     public const string Empty = "EMPTY";
     public const string ValidEntries = "VALID_ENTRIES";
     public const string UnknownContent = "UNKNOWN_CONTENT";

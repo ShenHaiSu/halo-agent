@@ -73,7 +73,7 @@ public sealed partial class HostBridgeFacade
             {
                 return Task.FromResult(
                     HaloAgent.Bridge.Contracts.BridgeResponse<PluginDetailDto>.Fail(
-                        "INVALID_ARGS",
+                        HaloErrorCodes.InvalidArgs,
                         "插件 id 不能为空。"
                     )
                 );
@@ -113,7 +113,7 @@ public sealed partial class HostBridgeFacade
             if (string.IsNullOrWhiteSpace(id))
             {
                 return HaloAgent.Bridge.Contracts.BridgeResponse<PluginOpResultDto>.Fail(
-                    "INVALID_ARGS",
+                    HaloErrorCodes.InvalidArgs,
                     "插件 id 不能为空。"
                 );
             }
@@ -150,7 +150,7 @@ public sealed partial class HostBridgeFacade
             if (string.IsNullOrWhiteSpace(id))
             {
                 return HaloAgent.Bridge.Contracts.BridgeResponse<PluginOpResultDto>.Fail(
-                    "INVALID_ARGS",
+                    HaloErrorCodes.InvalidArgs,
                     "插件 id 不能为空。"
                 );
             }
