@@ -10,7 +10,7 @@ using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Network;
 using HaloAgent.Tools.Process;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services;
 
 /// <summary>need06-03：提示词渲染上下文（变量替换输入）。</summary>
 public sealed record PromptContext(

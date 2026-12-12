@@ -1,4 +1,5 @@
 using System.Text.Json;
+using HaloAgent.Services;
 using HaloAgent.Tools;
 using Host.Desktop.Mcp;
 using Host.Desktop.Services;
@@ -369,11 +370,11 @@ public sealed class McpOnDemandTests
             ServerItem("web", "connected"),
             ServerItem("off", "disconnected"),
         };
-        IReadOnlyList<McpToolViewDto> ListTools(string id) =>
+        IReadOnlyList<McpToolView> ListTools(string id) =>
             id == "fs"
                 ? Enumerable
                     .Range(0, 12)
-                    .Select(i => new McpToolViewDto(
+                    .Select(i => new McpToolView(
                         "mcp_fs_tool_" + i.ToString("D2"),
                         "tool_" + i,
                         "[MCP:FS] File tool number " + i
@@ -381,7 +382,7 @@ public sealed class McpOnDemandTests
                     .ToList()
                 : new[]
                 {
-                    new McpToolViewDto(
+                    new McpToolView(
                         "mcp_web_fetch",
                         "fetch",
                         "Fetch a url",
@@ -406,11 +407,7 @@ public sealed class McpOnDemandTests
         var servers = new[] { ServerItem("fs", "connected") };
         string section = SystemPromptBuilder.BuildMcpOnDemandSection(
             servers,
-            _ =>
-                new[]
-                {
-                    new McpToolViewDto("mcp_fs_big", "big", new string('d', 100), string.Empty)
-                }
+            _ => new[] { new McpToolView("mcp_fs_big", "big", new string('d', 100), string.Empty) }
         );
 
         string? row = section.Split('\n').FirstOrDefault(l => l.StartsWith("- mcp_fs_big"));
@@ -422,10 +419,10 @@ public sealed class McpOnDemandTests
     public void OnDemandSection_OmitsOverflowNote()
     {
         var servers = Enumerable.Range(0, 5).Select(i => ServerItem("s" + i, "connected")).ToList();
-        IReadOnlyList<McpToolViewDto> ListTools(string id) =>
+        IReadOnlyList<McpToolView> ListTools(string id) =>
             Enumerable
                 .Range(0, 10)
-                .Select(n => new McpToolViewDto(
+                .Select(n => new McpToolView(
                     "mcp_" + id + "_t" + n.ToString("D2"),
                     "t",
                     "d",
@@ -446,19 +443,19 @@ public sealed class McpOnDemandTests
         Assert.Equal(
             string.Empty,
             SystemPromptBuilder.BuildMcpOnDemandSection(
-                Array.Empty<McpServerListItemDto>(),
-                _ => Array.Empty<McpToolViewDto>()
+                Array.Empty<McpServerListItemView>(),
+                _ => Array.Empty<McpToolView>()
             )
         );
         Assert.Equal(
             string.Empty,
-            SystemPromptBuilder.BuildMcpOnDemandSection(null, _ => Array.Empty<McpToolViewDto>())
+            SystemPromptBuilder.BuildMcpOnDemandSection(null, _ => Array.Empty<McpToolView>())
         );
         Assert.Equal(
             string.Empty,
             SystemPromptBuilder.BuildMcpOnDemandSection(
                 new[] { ServerItem("fs", "disconnected") },
-                _ => Array.Empty<McpToolViewDto>()
+                _ => Array.Empty<McpToolView>()
             )
         );
         Assert.Equal(
@@ -479,11 +476,8 @@ public sealed class McpOnDemandTests
     public void AvailableToolsSection_AppendsOnDemandAtEnd()
     {
         var servers = new[] { ServerItem("fs", "connected") };
-        IReadOnlyList<McpToolViewDto> ListTools(string id) =>
-            new[]
-            {
-                new McpToolViewDto("mcp_fs_read_file", "read_file", "Read a file", string.Empty)
-            };
+        IReadOnlyList<McpToolView> ListTools(string id) =>
+            new[] { new McpToolView("mcp_fs_read_file", "read_file", "Read a file", string.Empty) };
 
         string section = SystemPromptBuilder.BuildAvailableToolsSection(
             new HashSet<string>(ToolPreset.Coding, StringComparer.OrdinalIgnoreCase),
@@ -500,7 +494,7 @@ public sealed class McpOnDemandTests
         Assert.Contains("- mcp_fs_read_file: Read a file (server fs)", section);
     }
 
-    private static McpServerListItemDto ServerItem(string id, string status) =>
+    private static McpServerListItemView ServerItem(string id, string status) =>
         new(id, "Name-" + id, true, McpTransports.Stdio, status, 2, null);
 
     private static McpServerConfig Config(string id) =>

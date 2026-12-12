@@ -4,9 +4,9 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using HaloAgent.Infrastructure.Logging;
 using HaloAgent.Infrastructure.Network;
-using Host.Desktop.Infrastructure.Storage;
+using HaloAgent.Infrastructure.Storage;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services;
 
 /// <summary>
 /// need09-01：双域 Skill/Memory 存储唯一出入口。
@@ -51,7 +51,7 @@ public sealed partial class SkillMemoryService
 
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
 
-    private readonly StoragePathManager _storage;
+    private readonly IStoragePathProvider _storage;
     private readonly object _syncLock = new();
 
     // GetMergedForPrompt 5 秒快照缓存（B/C 轨道消费）。
@@ -65,7 +65,7 @@ public sealed partial class SkillMemoryService
         IReadOnlyList<SkillMemoryEntry> ProjectMemory
     )? _mergedCacheValue;
 
-    public SkillMemoryService(StoragePathManager storage)
+    public SkillMemoryService(IStoragePathProvider storage)
     {
         _storage = storage ?? throw new ArgumentNullException(nameof(storage));
         EnsureInitialized();
@@ -379,7 +379,7 @@ public sealed partial class SkillMemoryService
                 ["summary"] = resolvedSummary,
                 ["updatedAtUtc"] = now.ToString("yyyy-MM-ddTHH:mm:ssZ"),
             };
-            AtomicFileWriter.WriteJsonAtomic(Path.Combine(dir, metaFile), metaObj);
+            WriteJsonAtomic(Path.Combine(dir, metaFile), metaObj);
 
             RebuildIndexLocked(scope, kind, workspaceRoot);
             InvalidateMergedCacheLocked();

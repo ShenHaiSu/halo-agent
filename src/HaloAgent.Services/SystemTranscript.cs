@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services;
 
 /// <summary>
 /// bigChange P1-1：System Transcript —— 系统提示词按写死顺序拼接的分节模型。

@@ -2,10 +2,11 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
 using HaloAgent.Core.Models;
-using Host.Desktop.Infrastructure.Storage;
+using HaloAgent.Infrastructure.Storage;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services;
 
 public sealed partial class SkillMemoryService
 {
@@ -43,7 +44,7 @@ public sealed partial class SkillMemoryService
 
             bool hasValidEntries = false;
             bool hasUnknownContent = false;
-            bool hasReparsePoint = SafeDirectoryDelete.IsReparsePoint(haloRoot);
+            bool hasReparsePoint = IsReparsePoint(haloRoot);
             var allowedKinds = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             {
                 "skills",
@@ -53,7 +54,7 @@ public sealed partial class SkillMemoryService
             foreach (string entry in Directory.EnumerateFileSystemEntries(haloRoot))
             {
                 string name = Path.GetFileName(entry);
-                if (SafeDirectoryDelete.IsReparsePoint(entry))
+                if (IsReparsePoint(entry))
                     hasReparsePoint = true;
                 if (!Directory.Exists(entry) || !allowedKinds.Contains(name))
                 {
@@ -63,14 +64,14 @@ public sealed partial class SkillMemoryService
 
                 foreach (string child in Directory.EnumerateFileSystemEntries(entry))
                 {
-                    if (SafeDirectoryDelete.IsReparsePoint(child))
+                    if (IsReparsePoint(child))
                         hasReparsePoint = true;
                     string childName = Path.GetFileName(child);
                     if (Directory.Exists(child))
                     {
                         // 保守判定：任何条目目录都视为实质内容；索引损坏也不会漏网。
                         hasValidEntries = true;
-                        if (SafeDirectoryDelete.ContainsReparsePoint(child, default))
+                        if (ContainsReparsePoint(child, default))
                             hasReparsePoint = true;
                     }
                     else if (
@@ -106,6 +107,39 @@ public sealed partial class SkillMemoryService
         {
             return NotSafe(ProjectDomainReasons.InspectionFailed);
         }
+    }
+
+    /// <summary>宿主 SafeDirectoryDelete.IsReparsePoint 的本地等价（D5：Services 不引用宿主 Storage）。</summary>
+    private static bool IsReparsePoint(string path)
+    {
+        if (!File.Exists(path) && !Directory.Exists(path))
+            return false;
+        return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
+    }
+
+    /// <summary>宿主 SessionDirectoryDeletion.ContainsReparsePoint 的本地等价（BFS 遍历）。</summary>
+    private static bool ContainsReparsePoint(string directory, CancellationToken ct)
+    {
+        if (!Directory.Exists(directory))
+            return false;
+        var pending = new Queue<string>();
+        pending.Enqueue(directory);
+        while (pending.Count > 0)
+        {
+            ct.ThrowIfCancellationRequested();
+            string current = pending.Dequeue();
+            if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
+                return true;
+            foreach (string entry in Directory.EnumerateFileSystemEntries(current))
+            {
+                ct.ThrowIfCancellationRequested();
+                if ((File.GetAttributes(entry) & FileAttributes.ReparsePoint) != 0)
+                    return true;
+                if (Directory.Exists(entry))
+                    pending.Enqueue(entry);
+            }
+        }
+        return false;
     }
 
     private static ProjectDomainInspection NotSafe(string reason) =>

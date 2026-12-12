@@ -5,7 +5,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using HaloAgent.Infrastructure.Logging;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services;
 
 /// <summary>need22-B01：技能激活标记展开器（marker → readme 正文全文）。</summary>
 public sealed class SkillActivationExpander

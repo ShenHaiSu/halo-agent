@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 using HaloAgent.Core.Models;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services;
 
 /// <summary>need06-03 §2.3：上轮实际发送快照（内存，最近1条/会话，不落盘）。</summary>
 public sealed class LastSentPromptSnapshot

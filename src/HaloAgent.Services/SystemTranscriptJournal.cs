@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using HaloAgent.Core.Models;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services;
 
 /// <summary>
 /// bigChange P1-1：SystemTranscriptJournal —— dispatch 前持久化 provider-neutral 声明。

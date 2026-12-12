@@ -4,9 +4,9 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using HaloAgent.Infrastructure.Logging;
 using HaloAgent.Infrastructure.Network;
-using Host.Desktop.Infrastructure.Storage;
+using HaloAgent.Infrastructure.Storage;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services;
 
 /// <summary>need09-01：Skill/Memory 域（Global 随数据根走 / Project 随工作区 .haloagent/ 走）。</summary>
 public enum SkillMemoryScope

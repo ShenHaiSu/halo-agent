@@ -8,11 +8,9 @@ using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Network;
-using HaloAgent.Services;
 using HaloAgent.Tools.Process;
-using Host.Desktop.Mcp;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services;
 
 /// <summary>
 /// need06-03：动态系统提示词引擎（配置化重构）。
@@ -260,8 +258,8 @@ public sealed partial class SystemPromptBuilder
     /// <summary>need17-06 §6.2：工具段（## Available Tools + 逐行 - name: brief；无 brief 省略；空集写 none）。</summary>
     public static string BuildAvailableToolsSection(
         ISet<string>? activeToolNames,
-        IReadOnlyList<McpServerListItemDto>? mcpServers = null,
-        Func<string, IReadOnlyList<McpToolViewDto>>? mcpListTools = null
+        IReadOnlyList<McpServerListItemView>? mcpServers = null,
+        Func<string, IReadOnlyList<McpToolView>>? mcpListTools = null
     )
     {
         var rows = new List<string>();
@@ -323,8 +321,8 @@ public sealed partial class SystemPromptBuilder
 
     private static string BuildNeed17DynamicSuffix(
         ISet<string>? activeToolNames,
-        IReadOnlyList<McpServerListItemDto>? mcpServers = null,
-        Func<string, IReadOnlyList<McpToolViewDto>>? mcpListTools = null
+        IReadOnlyList<McpServerListItemView>? mcpServers = null,
+        Func<string, IReadOnlyList<McpToolView>>? mcpListTools = null
     )
     {
         string tools = BuildAvailableToolsSection(activeToolNames, mcpServers, mcpListTools);
@@ -349,8 +347,8 @@ public sealed partial class SystemPromptBuilder
 
     /// <summary>按需工具名单：已连接服务分组各取前 10、总数上限 30；无连接时返回空串不拼节。</summary>
     public static string BuildMcpOnDemandSection(
-        IReadOnlyList<McpServerListItemDto>? servers,
-        Func<string, IReadOnlyList<McpToolViewDto>>? listTools
+        IReadOnlyList<McpServerListItemView>? servers,
+        Func<string, IReadOnlyList<McpToolView>>? listTools
     )
     {
         if (servers == null || servers.Count == 0 || listTools == null)
@@ -370,10 +368,10 @@ public sealed partial class SystemPromptBuilder
                 continue;
             }
 
-            IReadOnlyList<McpToolViewDto> tools;
+            IReadOnlyList<McpToolView> tools;
             try
             {
-                tools = listTools(server.Id) ?? Array.Empty<McpToolViewDto>();
+                tools = listTools(server.Id) ?? Array.Empty<McpToolView>();
             }
             catch
             {

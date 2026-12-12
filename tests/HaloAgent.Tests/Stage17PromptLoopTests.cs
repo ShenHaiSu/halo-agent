@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using HaloAgent.Core.Models;
 using HaloAgent.LlmGateway.Models;
+using HaloAgent.Services;
 using HaloAgent.Tools;
 using HaloAgent.Tools.Hooks;
 using Host.Desktop.Services;

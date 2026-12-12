@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading;
+using HaloAgent.Services;
 using Host.Desktop.Services;
 
 namespace Host.Desktop.Infrastructure.Storage;

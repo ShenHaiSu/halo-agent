@@ -162,7 +162,7 @@ public sealed class Stage17PythonFallbackTests : IDisposable
                 Name = "w",
                 RootPath = Path.GetTempPath()
             };
-            var preview = Host.Desktop.Services.SystemPromptBuilder.BuildPreview(
+            var preview = HaloAgent.Services.SystemPromptBuilder.BuildPreview(
                 cfg,
                 ws,
                 "py",

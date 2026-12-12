@@ -8,10 +8,9 @@ using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Network;
-using HaloAgent.Services;
 using HaloAgent.Tools.Process;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services;
 
 public sealed partial class SystemPromptBuilder
 {
