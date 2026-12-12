@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace Host.Desktop.Core.Models;
+namespace HaloAgent.Core.Models;
 
 /// need08：智能体行为配置文档（全局 config/agent.json，唯一事实源）。
 /// 超时单位毫秒；0=无限（默认超时 0=无限等待，上限 0=不限上限，轮次 0=无限轮次，单轮总体超时 0=无限时间）。

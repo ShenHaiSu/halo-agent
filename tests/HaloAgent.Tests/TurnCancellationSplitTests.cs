@@ -6,6 +6,7 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
+using HaloAgent.Core.Models;
 using HaloAgent.Core.Results;
 using HaloAgent.Infrastructure.Network;
 using HaloAgent.LlmGateway;

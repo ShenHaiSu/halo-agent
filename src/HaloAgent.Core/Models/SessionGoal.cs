@@ -1,4 +1,4 @@
-namespace Host.Desktop.Core.Models;
+namespace HaloAgent.Core.Models;
 
 /// <summary>need16 Goal：主会话级目标边车模型（sessions/&lt;ws&gt;/&lt;sess&gt;/goal.json）。</summary>
 public sealed class GoalMilestone

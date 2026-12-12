@@ -259,7 +259,7 @@ public sealed class Stage22P1StabilityTests : IDisposable
                 )
         );
         var def = _agentService.ResetAgentConfig("turnTimeout");
-        Assert.Equal(Host.Desktop.Core.Models.AgentDefaults.TurnTimeoutMs, def.TurnTimeoutMs);
+        Assert.Equal(HaloAgent.Core.Models.AgentDefaults.TurnTimeoutMs, def.TurnTimeoutMs);
     }
 
     [Fact(DisplayName = "P1-T3: HttpClient.Timeout 上限 120s")]

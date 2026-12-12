@@ -197,7 +197,7 @@ public sealed class ExecCommandTool : IToolHandler
                     : ToolPolicy.DefaultTimeoutMs;
             int cfgM =
                 context.ExecMaxTimeoutMsOverride is int m && m > 0 ? m : ToolPolicy.MaxTimeoutMs;
-            var (timeoutMs, _) = Host.Desktop.Core.Models.AgentTimeoutResolver.Resolve(
+            var (timeoutMs, _) = HaloAgent.Core.Models.AgentTimeoutResolver.Resolve(
                 parsedTimeout,
                 cfgD,
                 cfgM

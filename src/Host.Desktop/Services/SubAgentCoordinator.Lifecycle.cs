@@ -24,14 +24,14 @@ public sealed partial class SubAgentCoordinator
                 long single =
                     cfg.TurnTimeoutMs > 0
                         ? cfg.TurnTimeoutMs
-                        : Host.Desktop.Core.Models.AgentDefaults.TurnTimeoutMs;
+                        : HaloAgent.Core.Models.AgentDefaults.TurnTimeoutMs;
                 long buffer = Math.Max(0, cfg.SubBarrierBufferMs);
                 long total = checked((long)subCount * single + buffer);
                 return TimeSpan.FromMilliseconds(
                     Math.Clamp(
                         total,
                         1000L,
-                        (long)Host.Desktop.Core.Models.AgentDefaults.HardTimeoutCeilMs * 8
+                        (long)HaloAgent.Core.Models.AgentDefaults.HardTimeoutCeilMs * 8
                     )
                 );
             }
@@ -41,10 +41,10 @@ public sealed partial class SubAgentCoordinator
         }
         return TimeSpan.FromMilliseconds(
             Math.Clamp(
-                (long)Math.Max(1, subCount) * Host.Desktop.Core.Models.AgentDefaults.TurnTimeoutMs
-                    + Host.Desktop.Core.Models.AgentDefaults.SubBarrierBufferMs,
+                (long)Math.Max(1, subCount) * HaloAgent.Core.Models.AgentDefaults.TurnTimeoutMs
+                    + HaloAgent.Core.Models.AgentDefaults.SubBarrierBufferMs,
                 1000L,
-                (long)Host.Desktop.Core.Models.AgentDefaults.HardTimeoutCeilMs * 8
+                (long)HaloAgent.Core.Models.AgentDefaults.HardTimeoutCeilMs * 8
             )
         );
     }

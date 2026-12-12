@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
+using HaloAgent.Core.Models;
 using Host.Desktop.Core.Models;
 using Host.Desktop.Services;
 using Host.Desktop.Tools;

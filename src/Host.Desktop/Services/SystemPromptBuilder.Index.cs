@@ -173,11 +173,11 @@ public sealed partial class SystemPromptBuilder
     }
 
     /// <summary>need16：渲染 Session Goal 块（空/无内容返回 string.Empty 由 BuildCore 整块丢弃，stable=true）。</summary>
-    public static string BuildGoalBlock(Host.Desktop.Core.Models.SessionGoal? goal)
+    public static string BuildGoalBlock(HaloAgent.Core.Models.SessionGoal? goal)
     {
         if (goal == null || !goal.HasContent)
             return string.Empty;
-        var ms = goal.Milestones ?? new List<Host.Desktop.Core.Models.GoalMilestone>();
+        var ms = goal.Milestones ?? new List<HaloAgent.Core.Models.GoalMilestone>();
         int total = ms.Count;
         int done = ms.Count(m => m.Done);
         var lines = new List<string>();

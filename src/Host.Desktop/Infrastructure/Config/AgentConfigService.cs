@@ -1,4 +1,5 @@
 using System.Text.Json;
+using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Logging;
 using Host.Desktop.Core.Models;
 using Host.Desktop.Infrastructure.Storage;
@@ -151,7 +152,7 @@ public sealed class AgentConfigService
                 case "stricttoolsmode":
                 case "strict":
                 case "strict-tools":
-                    current.StrictToolsMode = Host.Desktop.Core.Models.StrictToolsMode.Prefer;
+                    current.StrictToolsMode = HaloAgent.Core.Models.StrictToolsMode.Prefer;
                     break;
                 case "toolspreset":
                 case "tools":
@@ -422,7 +423,7 @@ public sealed class AgentConfigService
             HaloLogger.App.Warn("[Agent] subAllowAskUser=true 已归一为 false（v1 锁定子禁问）");
         }
         // need17-01：strict/tools 校验（读时非法回默认由 LoadInternal 兜底；存时抛错阻断）。
-        if (!Enum.IsDefined(typeof(Host.Desktop.Core.Models.StrictToolsMode), doc.StrictToolsMode))
+        if (!Enum.IsDefined(typeof(HaloAgent.Core.Models.StrictToolsMode), doc.StrictToolsMode))
         {
             if (forSave)
             {
@@ -431,7 +432,7 @@ public sealed class AgentConfigService
                     $"网关 strict 模式非法：{(int)doc.StrictToolsMode}（可选值：Prefer | Require | Off）。请修正 agent.json 后重试。"
                 );
             }
-            doc.StrictToolsMode = Host.Desktop.Core.Models.StrictToolsMode.Prefer;
+            doc.StrictToolsMode = HaloAgent.Core.Models.StrictToolsMode.Prefer;
         }
         // need17-01：preset/allowlist/denylist 互斥校验（非法抛错；读时由 LoadInternal 回默认，存时阻断）。
         Host.Desktop.Tools.ToolPreset.ValidateOrThrow(
