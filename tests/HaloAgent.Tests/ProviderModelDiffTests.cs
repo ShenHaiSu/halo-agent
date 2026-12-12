@@ -1,3 +1,4 @@
+using HaloAgent.Core.Models;
 using Host.Desktop.Core.Models;
 using Host.Desktop.ModelCatalog;
 using Xunit;
