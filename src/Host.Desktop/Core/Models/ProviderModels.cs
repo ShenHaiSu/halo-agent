@@ -2,13 +2,14 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Storage;
+using HaloAgent.LlmGateway;
 
 namespace Host.Desktop.Core.Models;
 
 /// <summary>
 /// 大模型服务商配置（持久化于 config/providers.json）
 /// </summary>
-public sealed class ProviderConfig
+public sealed class ProviderConfig : IProviderConfig
 {
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
 
@@ -63,6 +64,9 @@ public sealed class ProviderConfig
     /// 自定义请求头列表
     /// </summary>
     public List<CustomHeaderEntry> CustomHeaders { get; set; } = new();
+
+    /// <summary>IProviderConfig 显式实现。</summary>
+    IReadOnlyList<CustomHeaderEntry> IProviderConfig.CustomHeaders => CustomHeaders;
 
     /// <summary>
     /// 该 Provider 下的可用模型列表
