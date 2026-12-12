@@ -77,7 +77,7 @@ public sealed partial class AgentOrchestrator
                     {
                         shape = shape.Substring(0, 120);
                     }
-                    Host.Desktop.Infrastructure.Logging.HaloLogger.Tool.Debug(
+                    HaloAgent.Infrastructure.Logging.HaloLogger.Tool.Debug(
                         $"dispatch tool={call.FunctionName} argsLen={call.ArgumentsJson?.Length ?? 0} shape={shape}"
                     );
                 }
@@ -264,7 +264,7 @@ public sealed partial class AgentOrchestrator
             }
             catch (Exception ex)
             {
-                Infrastructure.Logging.HaloLogger.App.Warn(
+                HaloAgent.Infrastructure.Logging.HaloLogger.App.Warn(
                     "[Timeline] tool block persist failed sess=" + sessionId,
                     ex
                 );

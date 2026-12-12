@@ -2,9 +2,8 @@ using System.Collections.Concurrent;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Channels;
-using Host.Desktop.Infrastructure.Storage;
 
-namespace Host.Desktop.Infrastructure.Logging;
+namespace HaloAgent.Infrastructure.Logging;
 
 public enum HaloLogChannel
 {

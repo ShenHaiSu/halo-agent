@@ -66,7 +66,7 @@ public sealed partial class ResponsesApiAdapter : ILlmProtocolAdapter
             {
                 try
                 {
-                    Host.Desktop.Infrastructure.Logging.HaloLogger.Llm.Warn(
+                    HaloAgent.Infrastructure.Logging.HaloLogger.Llm.Warn(
                         $"[REQ] reqId={request.RequestId} pairing-healed messages={request.Messages?.Count ?? 0}->{sendMessages.Count}"
                     );
                 }
@@ -89,7 +89,7 @@ public sealed partial class ResponsesApiAdapter : ILlmProtocolAdapter
             {
                 try
                 {
-                    Host.Desktop.Infrastructure.Logging.HaloLogger.Llm.Info(
+                    HaloAgent.Infrastructure.Logging.HaloLogger.Llm.Info(
                         "[REQ] reqId="
                             + request.RequestId
                             + " model="

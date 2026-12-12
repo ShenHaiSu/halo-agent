@@ -44,7 +44,7 @@ public static class PluginPackageExtractor
         catch (Exception ex)
         {
             return PluginPackageExtractResult.Fail(
-                $"解包失败：{Host.Desktop.Infrastructure.Logging.HaloLogger.MaskSensitiveText(ex.Message)}"
+                $"解包失败：{HaloAgent.Infrastructure.Logging.HaloLogger.MaskSensitiveText(ex.Message)}"
             );
         }
     }

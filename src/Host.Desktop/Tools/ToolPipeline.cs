@@ -1,5 +1,5 @@
 using System.Text;
-using Host.Desktop.Infrastructure.Logging;
+using HaloAgent.Infrastructure.Logging;
 using Host.Desktop.Tools.Hooks;
 using Host.Desktop.Tools.Safety;
 using Host.Desktop.Tools.Validation;

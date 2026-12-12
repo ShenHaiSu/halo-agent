@@ -181,7 +181,7 @@ public sealed partial class CompactionService : ICompactionService
                 {
                     try
                     {
-                        Infrastructure.Logging.HaloLogger.App.Warn(
+                        HaloAgent.Infrastructure.Logging.HaloLogger.App.Warn(
                             "[Compact] stub backup failed, continue without backup: "
                                 + ex.GetType().Name
                         );

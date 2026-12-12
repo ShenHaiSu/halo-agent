@@ -335,7 +335,10 @@ public sealed partial class AgentOrchestrator
         }
         catch (Exception ex)
         {
-            Infrastructure.Logging.HaloLogger.App.Warn("[SkillActivation] 展开阶段异常，已降级为原文发送", ex);
+            HaloAgent.Infrastructure.Logging.HaloLogger.App.Warn(
+                "[SkillActivation] 展开阶段异常，已降级为原文发送",
+                ex
+            );
         }
         // need05-02：budgeted 已是稳定前缀（平时全量、超 92% 高水位才块裁）；requestMessages 顺序即 [system.stable+ephemeral]+历史，不再调序。
         // need09-02：常驻 L0 计入 usedInput 分子（自然推高水位）。
@@ -441,7 +444,7 @@ public sealed partial class AgentOrchestrator
                             VisionDefaults.MaxHistoryImageBytes,
                             historyDropped
                         );
-                        Infrastructure.Logging.HaloLogger.App.Warn(
+                        HaloAgent.Infrastructure.Logging.HaloLogger.App.Warn(
                             $"[Image] 历史盘超预算（{VisionDefaults.MaxHistoryImageBytes} raw），已丢弃最旧 {droppedIds.Count} 张（发包副本摘除，落盘保留）"
                         );
                     }
@@ -480,7 +483,7 @@ public sealed partial class AgentOrchestrator
                         var kept = m.Images.Where(r => keepSet.Contains(r)).ToList();
                         m.Images = kept.Count == 0 ? null : kept;
                     }
-                    Infrastructure.Logging.HaloLogger.App.Warn(
+                    HaloAgent.Infrastructure.Logging.HaloLogger.App.Warn(
                         $"[Image] 本轮图片 {totalImgs} 张超限（上限 {ctx.SnapMaxImages}），已保留最新 {ctx.SnapMaxImages} 张"
                     );
                 }
@@ -530,7 +533,7 @@ public sealed partial class AgentOrchestrator
             if (imgUsedBytes + rawSize > ImgBudgetBytes)
             {
                 // 当轮盘超限：不再读盘（省 LOH），直接判未发送并进入告知
-                Infrastructure.Logging.HaloLogger.App.Warn(
+                HaloAgent.Infrastructure.Logging.HaloLogger.App.Warn(
                     $"[Image] 当轮图片盘超预算（{ImgBudgetBytes} raw），已跳过 {key}（raw={rawSize}，前端可经 GetImageThumbnail 懒取）"
                 );
                 imgCache[key] = null;
@@ -684,7 +687,7 @@ public sealed partial class AgentOrchestrator
         }
         catch (Exception ex)
         {
-            Infrastructure.Logging.HaloLogger.App.Warn(
+            HaloAgent.Infrastructure.Logging.HaloLogger.App.Warn(
                 $"[SkillActivation] 读取技能失败：{scope}/{name}",
                 ex
             );

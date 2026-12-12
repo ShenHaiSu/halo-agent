@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
 using HaloAgent.Bridge.Contracts;
+using HaloAgent.Infrastructure.Logging;
 using Host.Desktop.Core.Models;
-using Host.Desktop.Infrastructure.Logging;
 using Host.Desktop.Services;
 
 namespace Host.Desktop.Bridge;

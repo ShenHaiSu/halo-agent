@@ -5,8 +5,8 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using HaloAgent.Infrastructure.Logging;
 using Host.Desktop.Core.Models;
-using Host.Desktop.Infrastructure.Logging;
 using Host.Desktop.Infrastructure.Network;
 using Host.Desktop.Infrastructure.Storage;
 using Host.Desktop.LlmGateway.Models;
@@ -669,7 +669,7 @@ public sealed partial class WorkspaceSessionService : IWorkspaceSessionService
                 {
                     try
                     {
-                        Infrastructure.Logging.HaloLogger.App.Warn(
+                        HaloAgent.Infrastructure.Logging.HaloLogger.App.Warn(
                             $"[History] integrity fail ws={workspaceId} sess={sessionId} detail={detail}"
                         );
                     }
@@ -708,7 +708,7 @@ public sealed partial class WorkspaceSessionService : IWorkspaceSessionService
             await RefreshMetaIndexAsync(workspaceId, sessionId, meta, ct).ConfigureAwait(false);
             try
             {
-                Infrastructure.Logging.HaloLogger.App.Info(
+                HaloAgent.Infrastructure.Logging.HaloLogger.App.Info(
                     $"[History] heal ws={workspaceId} sess={sessionId} synthetic={synthetic} removedOrphans={removed} kept={fixed_.Count} bak={bak}"
                 );
             }
@@ -822,7 +822,7 @@ public sealed partial class WorkspaceSessionService : IWorkspaceSessionService
             await RefreshMetaIndexAsync(workspaceId, sessionId, meta, ct).ConfigureAwait(false);
             try
             {
-                Infrastructure.Logging.HaloLogger.App.Info(
+                HaloAgent.Infrastructure.Logging.HaloLogger.App.Info(
                     $"[History] delete ws={workspaceId} sess={sessionId} msg={messageId} kept={fixed_.Count} synthetic={synthetic} removedOrphans={removed} bak={bak}"
                 );
             }

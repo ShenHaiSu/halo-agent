@@ -2,7 +2,7 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using Host.Desktop.Infrastructure.Logging;
+using HaloAgent.Infrastructure.Logging;
 
 namespace Host.Desktop.Infrastructure.Storage;
 

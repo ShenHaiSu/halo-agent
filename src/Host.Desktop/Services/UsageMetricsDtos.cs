@@ -1,4 +1,4 @@
-using Host.Desktop.Infrastructure.Logging;
+using HaloAgent.Infrastructure.Logging;
 using Host.Desktop.Infrastructure.Storage;
 using Microsoft.Data.Sqlite;
 

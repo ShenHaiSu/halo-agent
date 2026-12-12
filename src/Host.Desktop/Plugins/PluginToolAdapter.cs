@@ -110,7 +110,7 @@ public sealed class PluginToolAdapter : IToolHandler
         }
         catch (Exception ex)
         {
-            var safe = Host.Desktop.Infrastructure.Logging.HaloLogger.MaskSensitiveText(ex.Message);
+            var safe = HaloAgent.Infrastructure.Logging.HaloLogger.MaskSensitiveText(ex.Message);
             return ToolResult.FailCode(PluginErrorCodes.ExecError, $"插件工具执行异常：{safe}");
         }
     }

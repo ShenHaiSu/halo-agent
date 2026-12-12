@@ -269,7 +269,7 @@ public sealed partial class AgentOrchestrator
         }
         catch (Exception ex)
         {
-            Infrastructure.Logging.HaloLogger.App.Warn(
+            HaloAgent.Infrastructure.Logging.HaloLogger.App.Warn(
                 "[Timeline] assistant turn persist failed sess=" + sessionId,
                 ex
             );

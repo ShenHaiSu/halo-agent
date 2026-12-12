@@ -2,7 +2,7 @@ using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using Host.Desktop.Infrastructure.Logging;
+using HaloAgent.Infrastructure.Logging;
 using Host.Desktop.Tools;
 using Host.Desktop.Tools.Validation;
 

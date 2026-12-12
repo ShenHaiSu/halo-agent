@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
-using Host.Desktop.Infrastructure.Logging;
+using HaloAgent.Infrastructure.Logging;
 using Host.Desktop.Tools.Validation;
 
 namespace Host.Desktop.Tools.BuiltIn;

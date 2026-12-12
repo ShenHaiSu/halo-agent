@@ -2,9 +2,8 @@ using System.Collections.Concurrent;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Channels;
-using Host.Desktop.Infrastructure.Storage;
 
-namespace Host.Desktop.Infrastructure.Logging;
+namespace HaloAgent.Infrastructure.Logging;
 
 /// <summary>
 /// 高吞吐无锁分级滚动日志引擎：
@@ -45,17 +44,6 @@ public static class HaloLogger
     public static ChannelLogger Tool { get; } = new(HaloLogChannel.Tool);
 
     public static string CurrentLogsDirectory => _logsDirectory;
-
-    public static void Initialize(StoragePathManager storageManager)
-    {
-        if (storageManager == null)
-        {
-            throw new ArgumentNullException(nameof(storageManager));
-        }
-
-        var retentionDays = storageManager.LoadAppSettings().LogRetentionDays;
-        Initialize(storageManager.LogsDirectory, retentionDays);
-    }
 
     public static void Initialize(string logsDirectory, int retentionDays = 14)
     {

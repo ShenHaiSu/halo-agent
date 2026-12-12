@@ -219,7 +219,7 @@ public static partial class PathSafetyValidator
                 return;
             }
 
-            Infrastructure.Logging.HaloLogger.App.Warn(
+            HaloAgent.Infrastructure.Logging.HaloLogger.App.Warn(
                 $"[PathSafety] {Codes.SymlinkFallback}：'{ToDisplayPath(workspaceRoot, fullPath)}' symlink 解析降级为 GetFullPath（API 不可用），已按字面路径校验。"
             );
         }

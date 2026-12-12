@@ -1,7 +1,7 @@
 using System.Net;
 using CefSharp;
 using CefSharp.WinForms;
-using Host.Desktop.Infrastructure.Logging;
+using HaloAgent.Infrastructure.Logging;
 using Host.Desktop.Infrastructure.Process;
 using Host.Desktop.Infrastructure.Storage;
 using Host.Desktop.Startup;
@@ -65,7 +65,10 @@ internal static class Program
         try
         {
             storage = StoragePathManager.Initialize();
-            HaloLogger.Initialize(storage);
+            HaloLogger.Initialize(
+                storage.LogsDirectory,
+                storage.LoadAppSettings().LogRetentionDays
+            );
         }
         catch (Exception ex)
         {

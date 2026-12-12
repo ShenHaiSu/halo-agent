@@ -1,6 +1,6 @@
 using System.Text.Json;
+using HaloAgent.Infrastructure.Logging;
 using Host.Desktop.Core.Models;
-using Host.Desktop.Infrastructure.Logging;
 using Host.Desktop.Tools.Safety;
 
 namespace Host.Desktop.Tools.BuiltIn;

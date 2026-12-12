@@ -213,7 +213,7 @@ public sealed class ExecCommandTool : IToolHandler
                 var (scrubbed, _) = SecretScrubber.Scrub(command);
                 string preview =
                     scrubbed.Length > 500 ? scrubbed.Substring(0, 500) + "..." : scrubbed;
-                Infrastructure.Logging.HaloLogger.Tool.Info(
+                HaloAgent.Infrastructure.Logging.HaloLogger.Tool.Info(
                     $"exec_command audit (call {call.Id}) runner={runner} timeout={timeoutMs}ms workdir={PathSafetyValidator.ToDisplayPath(workspaceRoot, workDir)} cmd={preview}"
                 );
             }

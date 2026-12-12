@@ -2,7 +2,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using Host.Desktop.Infrastructure.Logging;
+using HaloAgent.Infrastructure.Logging;
 using Host.Desktop.Infrastructure.Network;
 using Host.Desktop.Infrastructure.Storage;
 

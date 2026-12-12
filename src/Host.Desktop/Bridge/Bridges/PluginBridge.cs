@@ -1,7 +1,7 @@
 using System.Text.Json;
 using HaloAgent.Bridge.Contracts;
+using HaloAgent.Infrastructure.Logging;
 using Host.Desktop.Core.Models;
-using Host.Desktop.Infrastructure.Logging;
 using Host.Desktop.Infrastructure.Storage;
 using Host.Desktop.Plugins;
 

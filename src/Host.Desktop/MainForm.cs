@@ -2,9 +2,9 @@ using System.Drawing;
 using System.Text.Json;
 using CefSharp;
 using CefSharp.WinForms;
+using HaloAgent.Infrastructure.Logging;
 using Host.Desktop.Bridge;
 using Host.Desktop.Handlers;
-using Host.Desktop.Infrastructure.Logging;
 using Host.Desktop.Infrastructure.Process;
 using Host.Desktop.Infrastructure.Storage;
 

@@ -2,7 +2,7 @@ using System.Collections.Concurrent;
 using System.Text.Json;
 using CefSharp;
 using CefSharp.WinForms;
-using Host.Desktop.Infrastructure.Logging;
+using HaloAgent.Infrastructure.Logging;
 using Host.Desktop.Infrastructure.Storage;
 
 namespace Host.Desktop.Bridge;

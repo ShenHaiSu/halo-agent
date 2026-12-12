@@ -2,7 +2,7 @@ using System.Net;
 using CefSharp;
 using CefSharp.SchemeHandler;
 using CefSharp.WinForms;
-using Host.Desktop.Infrastructure.Logging;
+using HaloAgent.Infrastructure.Logging;
 using Host.Desktop.Infrastructure.Process;
 using Host.Desktop.Infrastructure.Storage;
 

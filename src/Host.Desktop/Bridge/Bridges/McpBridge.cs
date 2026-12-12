@@ -1,6 +1,6 @@
 using System.Text.Json;
 using HaloAgent.Bridge.Contracts;
-using Host.Desktop.Infrastructure.Logging;
+using HaloAgent.Infrastructure.Logging;
 
 namespace Host.Desktop.Bridge;
 

@@ -65,7 +65,7 @@ public sealed partial class AgentOrchestrator
                 .ConfigureAwait(false);
             if (ok && string.Equals(status, TimelineTurnStatus.Error, StringComparison.Ordinal))
             {
-                Infrastructure.Logging.HaloLogger.App.Info(
+                HaloAgent.Infrastructure.Logging.HaloLogger.App.Info(
                     "[Timeline] turn finalize error sess="
                         + ctx.SessionId
                         + " turn="
@@ -82,7 +82,7 @@ public sealed partial class AgentOrchestrator
         }
         catch (Exception ex)
         {
-            Infrastructure.Logging.HaloLogger.App.Warn(
+            HaloAgent.Infrastructure.Logging.HaloLogger.App.Warn(
                 "[Timeline] turn finalize failed sess="
                     + ctx.SessionId
                     + " turn="

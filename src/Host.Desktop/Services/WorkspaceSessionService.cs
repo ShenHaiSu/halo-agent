@@ -5,8 +5,8 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using HaloAgent.Infrastructure.Logging;
 using Host.Desktop.Core.Models;
-using Host.Desktop.Infrastructure.Logging;
 using Host.Desktop.Infrastructure.Network;
 using Host.Desktop.Infrastructure.Storage;
 using Host.Desktop.LlmGateway.Models;
@@ -477,7 +477,7 @@ public sealed partial class WorkspaceSessionService : IWorkspaceSessionService
         {
             try
             {
-                Infrastructure.Logging.HaloLogger.App.Warn(
+                HaloAgent.Infrastructure.Logging.HaloLogger.App.Warn(
                     "[Workspace] registry sync failed sess=" + sessionId + ": " + ex.Message
                 );
             }
@@ -486,7 +486,7 @@ public sealed partial class WorkspaceSessionService : IWorkspaceSessionService
 
         try
         {
-            Infrastructure.Logging.HaloLogger.App.Info(
+            HaloAgent.Infrastructure.Logging.HaloLogger.App.Info(
                 $"[Session] created role={role} id={sessionId} parent={parentSessionId} label={label} call={createdByCallId}"
             );
         }
