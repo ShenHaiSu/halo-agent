@@ -29,7 +29,7 @@
      <!-- need21-B01: 程序集依赖方向 Desktop → Services/Tools/LlmGateway/Infrastructure/Core + Bridge.Contracts -->
      <ProjectReference Include="..\HaloAgent.Core\HaloAgent.Core.csproj" />
       <!-- Stage 1.5: HaloAgent.Infrastructure 已摘除（空壳，Stage 4 首批文件迁入时重新入场；原 GUID {CC33798F-8771-4E81-B452-D715EFD5645C}） -->
-      <!-- Stage 1.5: HaloAgent.LlmGateway 已摘除（空壳，Stage 3 首批文件迁入时重新入场；原 GUID {AD47E955-5206-4F5C-A1B8-ADA40CB6139C}） -->
+      <ProjectReference Include="..\HaloAgent.LlmGateway\HaloAgent.LlmGateway.csproj" />
      <ProjectReference Include="..\HaloAgent.Tools\HaloAgent.Tools.csproj" />
      <ProjectReference Include="..\HaloAgent.Services\HaloAgent.Services.csproj" />
      <ProjectReference Include="..\HaloAgent.Bridge.Contracts\HaloAgent.Bridge.Contracts.csproj" />
