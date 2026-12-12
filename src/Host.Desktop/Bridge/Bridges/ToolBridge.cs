@@ -4,6 +4,7 @@ using System.Net;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using CefSharp;
+using HaloAgent.Bridge.Contracts;
 using Host.Desktop.Core.Models;
 using Host.Desktop.Infrastructure.Config;
 using Host.Desktop.Infrastructure.Logging;
@@ -24,7 +25,9 @@ public sealed partial class HostBridgeFacade
     /// <summary>
     /// Stage 05 前端调试：导出工具定义 Schema（protocol: chat | resp）。
     /// </summary>
-    public Task<BridgeResponse<string>> GetToolDefinitions(string protocol = "chat")
+    public Task<HaloAgent.Bridge.Contracts.BridgeResponse<string>> GetToolDefinitions(
+        string protocol = "chat"
+    )
     {
         try
         {
@@ -33,19 +36,24 @@ public sealed partial class HostBridgeFacade
                 normalized == "resp"
                     ? ToolRegistryInternal2.GetResponsesToolsJson()
                     : ToolRegistryInternal2.GetChatToolsJson();
-            return Task.FromResult(BridgeResponse<string>.Success(json));
+            return Task.FromResult(HaloAgent.Bridge.Contracts.BridgeResponse<string>.Success(json));
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error("GetToolDefinitions failed", ex);
-            return Task.FromResult(BridgeResponse<string>.Fail("TOOLS_SCHEMA_ERROR", ex.Message));
+            return Task.FromResult(
+                HaloAgent.Bridge.Contracts.BridgeResponse<string>.Fail(
+                    "TOOLS_SCHEMA_ERROR",
+                    ex.Message
+                )
+            );
         }
     }
 
     /// <summary>
     /// Stage 05 前端调试：执行单个工具（复用 ToolRegistry，不经过 LLM）。
     /// </summary>
-    public async Task<BridgeResponse<ToolResult>> ExecuteTool(
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<ToolResult>> ExecuteTool(
         string workspaceId,
         string sessionId,
         string toolName,
@@ -57,7 +65,10 @@ public sealed partial class HostBridgeFacade
         {
             if (string.IsNullOrWhiteSpace(toolName))
             {
-                return BridgeResponse<ToolResult>.Fail("INVALID_TOOL", "工具名不能为空");
+                return HaloAgent.Bridge.Contracts.BridgeResponse<ToolResult>.Fail(
+                    "INVALID_TOOL",
+                    "工具名不能为空"
+                );
             }
 
             var ws = await _workspaceSessionService
@@ -65,7 +76,7 @@ public sealed partial class HostBridgeFacade
                 .ConfigureAwait(false);
             if (ws == null)
             {
-                return BridgeResponse<ToolResult>.Fail(
+                return HaloAgent.Bridge.Contracts.BridgeResponse<ToolResult>.Fail(
                     "WORKSPACE_NOT_FOUND",
                     $"工作区不存在：'{workspaceId}'"
                 );
@@ -97,12 +108,15 @@ public sealed partial class HostBridgeFacade
             ToolResult result = await ToolRegistryInternal2
                 .DispatchAsync(call, context)
                 .ConfigureAwait(false);
-            return BridgeResponse<ToolResult>.Success(result);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<ToolResult>.Success(result);
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error($"ExecuteTool failed for '{toolName}'", ex);
-            return BridgeResponse<ToolResult>.Fail("TOOL_EXEC_ERROR", ex.Message);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<ToolResult>.Fail(
+                "TOOL_EXEC_ERROR",
+                ex.Message
+            );
         }
     }
 
@@ -111,7 +125,7 @@ public sealed partial class HostBridgeFacade
     /// 前后发布 agent:turn-event（CompactStarted → CompactCompleted/CompactFailed）。
     /// 不复用 _activeSessionTokens 的 agent: 键（避免与推理互相取消），另起 compact: 键且不提供 Cancel 入口。
     /// </summary>
-    public async Task<BridgeResponse<CompactionResult>> CompactSession(
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<CompactionResult>> CompactSession(
         string workspaceId,
         string sessionId,
         string? providerId = null,
@@ -123,7 +137,7 @@ public sealed partial class HostBridgeFacade
         {
             if (string.IsNullOrWhiteSpace(workspaceId) || string.IsNullOrWhiteSpace(sessionId))
             {
-                return BridgeResponse<CompactionResult>.Fail(
+                return HaloAgent.Bridge.Contracts.BridgeResponse<CompactionResult>.Fail(
                     "INVALID_SESSION",
                     "工作区 ID 与会话 ID 不能为空"
                 );
@@ -140,7 +154,10 @@ public sealed partial class HostBridgeFacade
                     meta != null
                     && string.Equals(meta.AgentRole, "sub", StringComparison.OrdinalIgnoreCase)
                 )
-                    return BridgeResponse<CompactionResult>.Fail("SUB_READONLY", "子会话只读，不可压缩");
+                    return HaloAgent.Bridge.Contracts.BridgeResponse<CompactionResult>.Fail(
+                        "SUB_READONLY",
+                        "子会话只读，不可压缩"
+                    );
             }
             catch { }
             string? provId = string.IsNullOrWhiteSpace(providerId) ? null : providerId.Trim();
@@ -150,7 +167,10 @@ public sealed partial class HostBridgeFacade
 
             if (_activeSessionTokens.ContainsKey(compactKey))
             {
-                return BridgeResponse<CompactionResult>.Fail("COMPACT_BUSY", "压缩进行中，请稍候");
+                return HaloAgent.Bridge.Contracts.BridgeResponse<CompactionResult>.Fail(
+                    "COMPACT_BUSY",
+                    "压缩进行中，请稍候"
+                );
             }
             SessionOperationLease? operationLease = null;
             if (
@@ -174,7 +194,7 @@ public sealed partial class HostBridgeFacade
                         _ => "COMPACT_BUSY"
                     }
                     : "COMPACT_BUSY";
-                return BridgeResponse<CompactionResult>.Fail(
+                return HaloAgent.Bridge.Contracts.BridgeResponse<CompactionResult>.Fail(
                     conflictCode,
                     conflictCode == "HISTORY_OPERATION_IN_PROGRESS"
                         ? "当前会话正在执行历史操作，请稍后重试"
@@ -328,17 +348,26 @@ public sealed partial class HostBridgeFacade
                 CancellationToken.None
             );
 
-            return BridgeResponse<CompactionResult>.Success(default!, "压缩已启动");
+            return HaloAgent.Bridge.Contracts.BridgeResponse<CompactionResult>.Success(
+                default!,
+                "压缩已启动"
+            );
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error("CompactSession failed", ex);
-            return BridgeResponse<CompactionResult>.Fail("COMPACT_START_ERROR", ex.Message);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<CompactionResult>.Fail(
+                "COMPACT_START_ERROR",
+                ex.Message
+            );
         }
     }
 
     /// <summary>列出工作区库快照备份（审计用），返回 JSON 数组字符串。</summary>
-    public Task<BridgeResponse<string>> GetCompactBackupList(string workspaceId, string sessionId)
+    public Task<HaloAgent.Bridge.Contracts.BridgeResponse<string>> GetCompactBackupList(
+        string workspaceId,
+        string sessionId
+    )
     {
         try
         {
@@ -349,13 +378,16 @@ public sealed partial class HostBridgeFacade
                 names.Add(Path.GetFileName(backupPath));
             }
             string json = JsonSerializer.Serialize(names, HaloJsonOptions.IndentedCamelCase);
-            return Task.FromResult(BridgeResponse<string>.Success(json));
+            return Task.FromResult(HaloAgent.Bridge.Contracts.BridgeResponse<string>.Success(json));
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error($"GetCompactBackupList failed for session '{sessionId}'", ex);
             return Task.FromResult(
-                BridgeResponse<string>.Fail("COMPACT_BACKUP_LIST_ERROR", ex.Message)
+                HaloAgent.Bridge.Contracts.BridgeResponse<string>.Fail(
+                    "COMPACT_BACKUP_LIST_ERROR",
+                    ex.Message
+                )
             );
         }
     }

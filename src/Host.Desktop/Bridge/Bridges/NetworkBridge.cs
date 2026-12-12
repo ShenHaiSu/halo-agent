@@ -4,6 +4,7 @@ using System.Net;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using CefSharp;
+using HaloAgent.Bridge.Contracts;
 using Host.Desktop.Core.Models;
 using Host.Desktop.Infrastructure.Config;
 using Host.Desktop.Infrastructure.Logging;
@@ -19,30 +20,40 @@ namespace Host.Desktop.Bridge;
 /// <summary>need21-B02: 网络代理。</summary>
 public sealed partial class HostBridgeFacade
 {
-    public Task<BridgeResponse<GlobalNetworkSettings>> GetNetworkSettings()
+    public Task<HaloAgent.Bridge.Contracts.BridgeResponse<GlobalNetworkSettings>> GetNetworkSettings()
     {
         try
         {
             var settings = _providerConfigService.GetNetworkSettingsForClient();
-            return Task.FromResult(BridgeResponse<GlobalNetworkSettings>.Success(settings));
+            return Task.FromResult(
+                HaloAgent.Bridge.Contracts.BridgeResponse<GlobalNetworkSettings>.Success(settings)
+            );
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error("GetNetworkSettings failed", ex);
             return Task.FromResult(
-                BridgeResponse<GlobalNetworkSettings>.Fail("NETWORK_GET_ERROR", ex.Message)
+                HaloAgent.Bridge.Contracts.BridgeResponse<GlobalNetworkSettings>.Fail(
+                    "NETWORK_GET_ERROR",
+                    ex.Message
+                )
             );
         }
     }
 
-    public Task<BridgeResponse<GlobalNetworkSettings>> SaveNetworkSettings(string settingsJson)
+    public Task<HaloAgent.Bridge.Contracts.BridgeResponse<GlobalNetworkSettings>> SaveNetworkSettings(
+        string settingsJson
+    )
     {
         try
         {
             if (string.IsNullOrWhiteSpace(settingsJson))
             {
                 return Task.FromResult(
-                    BridgeResponse<GlobalNetworkSettings>.Fail("NETWORK_SAVE_INVALID", "网络配置参数不能为空")
+                    HaloAgent.Bridge.Contracts.BridgeResponse<GlobalNetworkSettings>.Fail(
+                        "NETWORK_SAVE_INVALID",
+                        "网络配置参数不能为空"
+                    )
                 );
             }
 
@@ -53,7 +64,7 @@ public sealed partial class HostBridgeFacade
             if (incoming == null)
             {
                 return Task.FromResult(
-                    BridgeResponse<GlobalNetworkSettings>.Fail(
+                    HaloAgent.Bridge.Contracts.BridgeResponse<GlobalNetworkSettings>.Fail(
                         "NETWORK_SAVE_INVALID",
                         "网络配置 JSON 解析失败"
                     )
@@ -63,19 +74,25 @@ public sealed partial class HostBridgeFacade
             var saved = _providerConfigService.SaveNetworkSettings(incoming);
             JsEventDispatcher.Publish("config:network-changed", saved);
             return Task.FromResult(
-                BridgeResponse<GlobalNetworkSettings>.Success(saved, "网络与代理设置已保存并立即生效")
+                HaloAgent.Bridge.Contracts.BridgeResponse<GlobalNetworkSettings>.Success(
+                    saved,
+                    "网络与代理设置已保存并立即生效"
+                )
             );
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error("SaveNetworkSettings failed", ex);
             return Task.FromResult(
-                BridgeResponse<GlobalNetworkSettings>.Fail("NETWORK_SAVE_ERROR", ex.Message)
+                HaloAgent.Bridge.Contracts.BridgeResponse<GlobalNetworkSettings>.Fail(
+                    "NETWORK_SAVE_ERROR",
+                    ex.Message
+                )
             );
         }
     }
 
-    public Task<BridgeResponse<SystemProxySnapshot>> InspectSystemProxy(
+    public Task<HaloAgent.Bridge.Contracts.BridgeResponse<SystemProxySnapshot>> InspectSystemProxy(
         string? probeTargetUrl = null
     )
     {
@@ -85,18 +102,23 @@ public sealed partial class HostBridgeFacade
                 ? "https://api.openai.com"
                 : probeTargetUrl.Trim();
             var snapshot = SystemProxyInspector.InspectCurrentSystemProxy(target);
-            return Task.FromResult(BridgeResponse<SystemProxySnapshot>.Success(snapshot));
+            return Task.FromResult(
+                HaloAgent.Bridge.Contracts.BridgeResponse<SystemProxySnapshot>.Success(snapshot)
+            );
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error("InspectSystemProxy failed", ex);
             return Task.FromResult(
-                BridgeResponse<SystemProxySnapshot>.Fail("PROXY_INSPECT_ERROR", ex.Message)
+                HaloAgent.Bridge.Contracts.BridgeResponse<SystemProxySnapshot>.Fail(
+                    "PROXY_INSPECT_ERROR",
+                    ex.Message
+                )
             );
         }
     }
 
-    public async Task<BridgeResponse<ProxyConnectivityTestResult>> TestProxyConnectivity(
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<ProxyConnectivityTestResult>> TestProxyConnectivity(
         string? targetUrl = null,
         string? overrideSettingsJson = null,
         string? providerJson = null
@@ -174,7 +196,7 @@ public sealed partial class HostBridgeFacade
                 )
                 .ConfigureAwait(false);
 
-            return BridgeResponse<ProxyConnectivityTestResult>.Success(
+            return HaloAgent.Bridge.Contracts.BridgeResponse<ProxyConnectivityTestResult>.Success(
                 result,
                 result.Success
                     ? $"连通测试成功 ({result.ElapsedMs} ms · {result.EffectiveProxyUsed})"
@@ -184,7 +206,10 @@ public sealed partial class HostBridgeFacade
         catch (Exception ex)
         {
             HaloLogger.App.Error("TestProxyConnectivity failed", ex);
-            return BridgeResponse<ProxyConnectivityTestResult>.Fail("PROXY_TEST_ERROR", ex.Message);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<ProxyConnectivityTestResult>.Fail(
+                "PROXY_TEST_ERROR",
+                ex.Message
+            );
         }
     }
 }

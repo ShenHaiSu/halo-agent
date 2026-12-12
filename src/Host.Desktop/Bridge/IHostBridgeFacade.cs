@@ -11,26 +11,40 @@ public interface IHostBridgeFacade
 {
     void AttachForm(Form form);
     Task<T> InvokeOnUiThreadAsync<T>(Func<T> action);
-    Task<BridgeResponse<SystemRuntimeInfo>> GetSystemInfo();
-    Task<BridgeResponse<StorageConfigInfo>> GetStorageConfig();
-    Task<BridgeResponse<ProvidersConfigDocument>> GetProvidersConfig();
-    Task<BridgeResponse<string>> ExportProviders(string password);
-    Task<BridgeResponse<ImportManifest>> DecodeExportFile(string filePath, string password);
-    Task<BridgeResponse<ProvidersConfigDocument>> ApplyImport(string requestJson);
-    Task<BridgeResponse<string?>> SelectExportFileDialog(string? initialPath = null);
-    Task<BridgeResponse<string>> StartSessionRun(string requestJson);
-    Task<BridgeResponse<bool>> CancelSessionRun(string sessionId);
-    Task<BridgeResponse<bool>> CancelAgentTurn(string sessionId);
-    Task<BridgeResponse<bool>> CancelAgentTree(string mainSessionId);
-    Task<BridgeResponse<bool>> CancelCompaction(string sessionId);
-    Task<BridgeResponse<List<WorkspaceInfo>>> GetWorkspaces();
-    Task<BridgeResponse<List<SessionMetadata>>> GetSessions(string workspaceId);
-    Task<BridgeResponse<string>> GetToolDefinitions(string protocol = "chat");
-    Task<BridgeResponse<AgentConfigWithMeta>> GetAgentConfig();
-    Task<BridgeResponse<PromptConfigWithMeta>> GetPromptConfig();
-    Task<BridgeResponse<SessionGoal>> GetGoal(string workspaceId, string sessionId);
-    Task<BridgeResponse<object>> GetUsageFilterOptions();
-    Task<BridgeResponse<UiActiveStateDto>> GetLastActive();
-    Task<BridgeResponse<AppearanceState>> GetAppearance();
-    Task<BridgeResponse<bool>> SetAppearance(string settingsJson);
+    Task<HaloAgent.Bridge.Contracts.BridgeResponse<SystemRuntimeInfo>> GetSystemInfo();
+    Task<HaloAgent.Bridge.Contracts.BridgeResponse<StorageConfigInfo>> GetStorageConfig();
+    Task<HaloAgent.Bridge.Contracts.BridgeResponse<ProvidersConfigDocument>> GetProvidersConfig();
+    Task<HaloAgent.Bridge.Contracts.BridgeResponse<string>> ExportProviders(string password);
+    Task<HaloAgent.Bridge.Contracts.BridgeResponse<ImportManifest>> DecodeExportFile(
+        string filePath,
+        string password
+    );
+    Task<HaloAgent.Bridge.Contracts.BridgeResponse<ProvidersConfigDocument>> ApplyImport(
+        string requestJson
+    );
+    Task<HaloAgent.Bridge.Contracts.BridgeResponse<string?>> SelectExportFileDialog(
+        string? initialPath = null
+    );
+    Task<HaloAgent.Bridge.Contracts.BridgeResponse<string>> StartSessionRun(string requestJson);
+    Task<HaloAgent.Bridge.Contracts.BridgeResponse<bool>> CancelSessionRun(string sessionId);
+    Task<HaloAgent.Bridge.Contracts.BridgeResponse<bool>> CancelAgentTurn(string sessionId);
+    Task<HaloAgent.Bridge.Contracts.BridgeResponse<bool>> CancelAgentTree(string mainSessionId);
+    Task<HaloAgent.Bridge.Contracts.BridgeResponse<bool>> CancelCompaction(string sessionId);
+    Task<HaloAgent.Bridge.Contracts.BridgeResponse<List<WorkspaceInfo>>> GetWorkspaces();
+    Task<HaloAgent.Bridge.Contracts.BridgeResponse<List<SessionMetadata>>> GetSessions(
+        string workspaceId
+    );
+    Task<HaloAgent.Bridge.Contracts.BridgeResponse<string>> GetToolDefinitions(
+        string protocol = "chat"
+    );
+    Task<HaloAgent.Bridge.Contracts.BridgeResponse<AgentConfigWithMeta>> GetAgentConfig();
+    Task<HaloAgent.Bridge.Contracts.BridgeResponse<PromptConfigWithMeta>> GetPromptConfig();
+    Task<HaloAgent.Bridge.Contracts.BridgeResponse<SessionGoal>> GetGoal(
+        string workspaceId,
+        string sessionId
+    );
+    Task<HaloAgent.Bridge.Contracts.BridgeResponse<object>> GetUsageFilterOptions();
+    Task<HaloAgent.Bridge.Contracts.BridgeResponse<UiActiveStateDto>> GetLastActive();
+    Task<HaloAgent.Bridge.Contracts.BridgeResponse<AppearanceState>> GetAppearance();
+    Task<HaloAgent.Bridge.Contracts.BridgeResponse<bool>> SetAppearance(string settingsJson);
 }

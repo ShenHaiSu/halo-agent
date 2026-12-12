@@ -47,7 +47,7 @@ public sealed partial class HostBridgeFacade
         return _modelCatalogService;
     }
 
-    public async Task<BridgeResponse<FetchProviderModelsResult>> FetchProviderModels(
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<FetchProviderModelsResult>> FetchProviderModels(
         string? providerId,
         CancellationToken ct = default
     )
@@ -56,7 +56,7 @@ public sealed partial class HostBridgeFacade
         {
             if (string.IsNullOrWhiteSpace(providerId))
             {
-                return BridgeResponse<FetchProviderModelsResult>.Fail(
+                return HaloAgent.Bridge.Contracts.BridgeResponse<FetchProviderModelsResult>.Fail(
                     CatalogErrorCodes.RequestInvalid,
                     "服务商 Id 不能为空"
                 );
@@ -64,30 +64,37 @@ public sealed partial class HostBridgeFacade
 
             var service = ResolveCatalogService();
             var result = await service.FetchAsync(providerId.Trim(), ct).ConfigureAwait(false);
-            return BridgeResponse<FetchProviderModelsResult>.Success(result);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<FetchProviderModelsResult>.Success(
+                result
+            );
         }
         catch (ProviderModelCatalogException vex)
         {
-            return BridgeResponse<FetchProviderModelsResult>.Fail(vex.Code, vex.Message);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<FetchProviderModelsResult>.Fail(
+                vex.Code,
+                vex.Message
+            );
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error("FetchProviderModels failed", ex);
-            return BridgeResponse<FetchProviderModelsResult>.Fail(
+            return HaloAgent.Bridge.Contracts.BridgeResponse<FetchProviderModelsResult>.Fail(
                 CatalogErrorCodes.NetworkError,
                 ex.Message
             );
         }
     }
 
-    public Task<BridgeResponse<ProvidersConfigDocument>> ImportDiscoveredModels(string? requestJson)
+    public Task<HaloAgent.Bridge.Contracts.BridgeResponse<ProvidersConfigDocument>> ImportDiscoveredModels(
+        string? requestJson
+    )
     {
         try
         {
             if (string.IsNullOrWhiteSpace(requestJson))
             {
                 return Task.FromResult(
-                    BridgeResponse<ProvidersConfigDocument>.Fail(
+                    HaloAgent.Bridge.Contracts.BridgeResponse<ProvidersConfigDocument>.Fail(
                         CatalogErrorCodes.RequestInvalid,
                         "导入参数不能为空"
                     )
@@ -101,7 +108,7 @@ public sealed partial class HostBridgeFacade
             if (request == null)
             {
                 return Task.FromResult(
-                    BridgeResponse<ProvidersConfigDocument>.Fail(
+                    HaloAgent.Bridge.Contracts.BridgeResponse<ProvidersConfigDocument>.Fail(
                         CatalogErrorCodes.RequestInvalid,
                         "导入参数解析失败"
                     )
@@ -112,19 +119,25 @@ public sealed partial class HostBridgeFacade
             var saved = service.Import(request);
             JsEventDispatcher.Publish("config:providers-changed", saved);
             return Task.FromResult(
-                BridgeResponse<ProvidersConfigDocument>.Success(saved, "已批量引入供应商模型")
+                HaloAgent.Bridge.Contracts.BridgeResponse<ProvidersConfigDocument>.Success(
+                    saved,
+                    "已批量引入供应商模型"
+                )
             );
         }
         catch (ProviderModelCatalogException vex)
         {
             return Task.FromResult(
-                BridgeResponse<ProvidersConfigDocument>.Fail(vex.Code, vex.Message)
+                HaloAgent.Bridge.Contracts.BridgeResponse<ProvidersConfigDocument>.Fail(
+                    vex.Code,
+                    vex.Message
+                )
             );
         }
         catch (ProviderConfigValidationException vex)
         {
             return Task.FromResult(
-                BridgeResponse<ProvidersConfigDocument>.Fail(
+                HaloAgent.Bridge.Contracts.BridgeResponse<ProvidersConfigDocument>.Fail(
                     "PROVIDER_VALIDATION",
                     $"字段 [{vex.Field}]：{vex.Message}"
                 )
@@ -134,7 +147,7 @@ public sealed partial class HostBridgeFacade
         {
             HaloLogger.App.Error("ImportDiscoveredModels failed", ex);
             return Task.FromResult(
-                BridgeResponse<ProvidersConfigDocument>.Fail(
+                HaloAgent.Bridge.Contracts.BridgeResponse<ProvidersConfigDocument>.Fail(
                     CatalogErrorCodes.RequestInvalid,
                     ex.Message
                 )
@@ -142,7 +155,7 @@ public sealed partial class HostBridgeFacade
         }
     }
 
-    public Task<BridgeResponse<bool>> SetDiscoveredModelsIgnored(
+    public Task<HaloAgent.Bridge.Contracts.BridgeResponse<bool>> SetDiscoveredModelsIgnored(
         string? providerId,
         string? modelIdsJson,
         bool ignored
@@ -153,7 +166,10 @@ public sealed partial class HostBridgeFacade
             if (string.IsNullOrWhiteSpace(providerId))
             {
                 return Task.FromResult(
-                    BridgeResponse<bool>.Fail(CatalogErrorCodes.RequestInvalid, "服务商 Id 不能为空")
+                    HaloAgent.Bridge.Contracts.BridgeResponse<bool>.Fail(
+                        CatalogErrorCodes.RequestInvalid,
+                        "服务商 Id 不能为空"
+                    )
                 );
             }
 
@@ -172,17 +188,22 @@ public sealed partial class HostBridgeFacade
                 "config:model-catalog-changed",
                 new { providerId = providerId.Trim(), ignored = saved.ToArray() }
             );
-            return Task.FromResult(BridgeResponse<bool>.Success(true));
+            return Task.FromResult(HaloAgent.Bridge.Contracts.BridgeResponse<bool>.Success(true));
         }
         catch (ProviderModelCatalogException vex)
         {
-            return Task.FromResult(BridgeResponse<bool>.Fail(vex.Code, vex.Message));
+            return Task.FromResult(
+                HaloAgent.Bridge.Contracts.BridgeResponse<bool>.Fail(vex.Code, vex.Message)
+            );
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error("SetDiscoveredModelsIgnored failed", ex);
             return Task.FromResult(
-                BridgeResponse<bool>.Fail(CatalogErrorCodes.RequestInvalid, ex.Message)
+                HaloAgent.Bridge.Contracts.BridgeResponse<bool>.Fail(
+                    CatalogErrorCodes.RequestInvalid,
+                    ex.Message
+                )
             );
         }
     }

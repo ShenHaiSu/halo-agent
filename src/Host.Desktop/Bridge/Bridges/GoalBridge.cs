@@ -1,4 +1,5 @@
 using System.Text.Json;
+using HaloAgent.Bridge.Contracts;
 using Host.Desktop.Core.Models;
 using Host.Desktop.Infrastructure.Storage;
 using Host.Desktop.Services;
@@ -30,7 +31,10 @@ public sealed partial class HostBridgeFacade
         return (workspaceId, sess);
     }
 
-    public async Task<BridgeResponse<SessionGoal>> GetGoal(string workspaceId, string sessionId)
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<SessionGoal>> GetGoal(
+        string workspaceId,
+        string sessionId
+    )
     {
         try
         {
@@ -38,16 +42,22 @@ public sealed partial class HostBridgeFacade
                 .ConfigureAwait(false);
             var (goal, corrupted) = GoalSvc.TryLoadGoal(workspaceId, target);
             if (corrupted)
-                return BridgeResponse<SessionGoal>.Success(goal, "目标文件损坏，已视为空，可重置");
-            return BridgeResponse<SessionGoal>.Success(goal);
+                return HaloAgent.Bridge.Contracts.BridgeResponse<SessionGoal>.Success(
+                    goal,
+                    "目标文件损坏，已视为空，可重置"
+                );
+            return HaloAgent.Bridge.Contracts.BridgeResponse<SessionGoal>.Success(goal);
         }
         catch (Exception ex)
         {
-            return BridgeResponse<SessionGoal>.Fail("GOAL_LOAD_ERROR", ex.Message);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<SessionGoal>.Fail(
+                "GOAL_LOAD_ERROR",
+                ex.Message
+            );
         }
     }
 
-    public async Task<BridgeResponse<SessionGoal>> SaveGoal(
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<SessionGoal>> SaveGoal(
         string workspaceId,
         string sessionId,
         string goalJson
@@ -58,7 +68,10 @@ public sealed partial class HostBridgeFacade
             var (_, target) = await ResolveGoalTargetAsync(workspaceId, sessionId)
                 .ConfigureAwait(false);
             if (string.IsNullOrWhiteSpace(goalJson))
-                return BridgeResponse<SessionGoal>.Fail("GOAL_VALIDATION", "目标 JSON 不能为空");
+                return HaloAgent.Bridge.Contracts.BridgeResponse<SessionGoal>.Fail(
+                    "GOAL_VALIDATION",
+                    "目标 JSON 不能为空"
+                );
             SessionGoal? incoming;
             try
             {
@@ -69,10 +82,16 @@ public sealed partial class HostBridgeFacade
             }
             catch (Exception)
             {
-                return BridgeResponse<SessionGoal>.Fail("GOAL_VALIDATION", "目标 JSON 解析失败");
+                return HaloAgent.Bridge.Contracts.BridgeResponse<SessionGoal>.Fail(
+                    "GOAL_VALIDATION",
+                    "目标 JSON 解析失败"
+                );
             }
             if (incoming == null)
-                return BridgeResponse<SessionGoal>.Fail("GOAL_VALIDATION", "目标 JSON 解析为空");
+                return HaloAgent.Bridge.Contracts.BridgeResponse<SessionGoal>.Fail(
+                    "GOAL_VALIDATION",
+                    "目标 JSON 解析为空"
+                );
             incoming.Milestones ??= new List<GoalMilestone>();
             var saved = GoalSvc.SaveGoal(workspaceId, target, incoming, "user");
             try
@@ -80,15 +99,24 @@ public sealed partial class HostBridgeFacade
                 JsEventDispatcher.Publish("goal:updated", new { sessionId = target, goal = saved });
             }
             catch { }
-            return BridgeResponse<SessionGoal>.Success(saved, "目标已保存，下一轮生效");
+            return HaloAgent.Bridge.Contracts.BridgeResponse<SessionGoal>.Success(
+                saved,
+                "目标已保存，下一轮生效"
+            );
         }
         catch (Exception ex)
         {
-            return BridgeResponse<SessionGoal>.Fail("GOAL_SAVE_ERROR", ex.Message);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<SessionGoal>.Fail(
+                "GOAL_SAVE_ERROR",
+                ex.Message
+            );
         }
     }
 
-    public async Task<BridgeResponse<bool>> ClearGoal(string workspaceId, string sessionId)
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<bool>> ClearGoal(
+        string workspaceId,
+        string sessionId
+    )
     {
         try
         {
@@ -103,11 +131,14 @@ public sealed partial class HostBridgeFacade
                 );
             }
             catch { }
-            return BridgeResponse<bool>.Success(true, "目标已清空");
+            return HaloAgent.Bridge.Contracts.BridgeResponse<bool>.Success(true, "目标已清空");
         }
         catch (Exception ex)
         {
-            return BridgeResponse<bool>.Fail("GOAL_CLEAR_ERROR", ex.Message);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<bool>.Fail(
+                "GOAL_CLEAR_ERROR",
+                ex.Message
+            );
         }
     }
 }

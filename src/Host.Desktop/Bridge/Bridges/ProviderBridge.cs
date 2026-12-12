@@ -22,30 +22,37 @@ public sealed partial class HostBridgeFacade
     private ProviderExportService? _providerExportService;
     private ProviderImportService? _providerImportService;
 
-    public Task<BridgeResponse<ProvidersConfigDocument>> GetProvidersConfig()
+    public Task<HaloAgent.Bridge.Contracts.BridgeResponse<ProvidersConfigDocument>> GetProvidersConfig()
     {
         try
         {
             var doc = _providerConfigService.GetProvidersConfigForClient();
-            return Task.FromResult(BridgeResponse<ProvidersConfigDocument>.Success(doc));
+            return Task.FromResult(
+                HaloAgent.Bridge.Contracts.BridgeResponse<ProvidersConfigDocument>.Success(doc)
+            );
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error("GetProvidersConfig failed", ex);
             return Task.FromResult(
-                BridgeResponse<ProvidersConfigDocument>.Fail("PROVIDERS_GET_ERROR", ex.Message)
+                HaloAgent.Bridge.Contracts.BridgeResponse<ProvidersConfigDocument>.Fail(
+                    "PROVIDERS_GET_ERROR",
+                    ex.Message
+                )
             );
         }
     }
 
-    public Task<BridgeResponse<ProvidersConfigDocument>> SaveProvidersConfig(string configJson)
+    public Task<HaloAgent.Bridge.Contracts.BridgeResponse<ProvidersConfigDocument>> SaveProvidersConfig(
+        string configJson
+    )
     {
         try
         {
             if (string.IsNullOrWhiteSpace(configJson))
             {
                 return Task.FromResult(
-                    BridgeResponse<ProvidersConfigDocument>.Fail(
+                    HaloAgent.Bridge.Contracts.BridgeResponse<ProvidersConfigDocument>.Fail(
                         "PROVIDERS_SAVE_INVALID",
                         "Provider 配置参数不能为空"
                     )
@@ -59,7 +66,7 @@ public sealed partial class HostBridgeFacade
             if (incoming == null)
             {
                 return Task.FromResult(
-                    BridgeResponse<ProvidersConfigDocument>.Fail(
+                    HaloAgent.Bridge.Contracts.BridgeResponse<ProvidersConfigDocument>.Fail(
                         "PROVIDERS_SAVE_INVALID",
                         "Provider 配置 JSON 解析失败"
                     )
@@ -69,13 +76,16 @@ public sealed partial class HostBridgeFacade
             var saved = _providerConfigService.SaveProvidersConfig(incoming);
             JsEventDispatcher.Publish("config:providers-changed", saved);
             return Task.FromResult(
-                BridgeResponse<ProvidersConfigDocument>.Success(saved, "大模型服务商与模型配置已安全加密落盘")
+                HaloAgent.Bridge.Contracts.BridgeResponse<ProvidersConfigDocument>.Success(
+                    saved,
+                    "大模型服务商与模型配置已安全加密落盘"
+                )
             );
         }
         catch (ProviderConfigValidationException vex)
         {
             return Task.FromResult(
-                BridgeResponse<ProvidersConfigDocument>.Fail(
+                HaloAgent.Bridge.Contracts.BridgeResponse<ProvidersConfigDocument>.Fail(
                     "PROVIDER_VALIDATION",
                     $"字段 [{vex.Field}]：{vex.Message}"
                 )
@@ -85,19 +95,24 @@ public sealed partial class HostBridgeFacade
         {
             HaloLogger.App.Error("SaveProvidersConfig failed", ex);
             return Task.FromResult(
-                BridgeResponse<ProvidersConfigDocument>.Fail("PROVIDERS_SAVE_ERROR", ex.Message)
+                HaloAgent.Bridge.Contracts.BridgeResponse<ProvidersConfigDocument>.Fail(
+                    "PROVIDERS_SAVE_ERROR",
+                    ex.Message
+                )
             );
         }
     }
 
-    public Task<BridgeResponse<ProvidersConfigDocument>> UpsertProvider(string providerJson)
+    public Task<HaloAgent.Bridge.Contracts.BridgeResponse<ProvidersConfigDocument>> UpsertProvider(
+        string providerJson
+    )
     {
         try
         {
             if (string.IsNullOrWhiteSpace(providerJson))
             {
                 return Task.FromResult(
-                    BridgeResponse<ProvidersConfigDocument>.Fail(
+                    HaloAgent.Bridge.Contracts.BridgeResponse<ProvidersConfigDocument>.Fail(
                         "PROVIDER_UPSERT_INVALID",
                         "Provider 参数不能为空"
                     )
@@ -111,7 +126,7 @@ public sealed partial class HostBridgeFacade
             if (provider == null)
             {
                 return Task.FromResult(
-                    BridgeResponse<ProvidersConfigDocument>.Fail(
+                    HaloAgent.Bridge.Contracts.BridgeResponse<ProvidersConfigDocument>.Fail(
                         "PROVIDER_UPSERT_INVALID",
                         "Provider JSON 解析失败"
                     )
@@ -121,13 +136,16 @@ public sealed partial class HostBridgeFacade
             var saved = _providerConfigService.UpsertProvider(provider);
             JsEventDispatcher.Publish("config:providers-changed", saved);
             return Task.FromResult(
-                BridgeResponse<ProvidersConfigDocument>.Success(saved, $"服务商 [{provider.Name}] 已保存")
+                HaloAgent.Bridge.Contracts.BridgeResponse<ProvidersConfigDocument>.Success(
+                    saved,
+                    $"服务商 [{provider.Name}] 已保存"
+                )
             );
         }
         catch (ProviderConfigValidationException vex)
         {
             return Task.FromResult(
-                BridgeResponse<ProvidersConfigDocument>.Fail(
+                HaloAgent.Bridge.Contracts.BridgeResponse<ProvidersConfigDocument>.Fail(
                     "PROVIDER_VALIDATION",
                     $"字段 [{vex.Field}]：{vex.Message}"
                 )
@@ -137,12 +155,17 @@ public sealed partial class HostBridgeFacade
         {
             HaloLogger.App.Error("UpsertProvider failed", ex);
             return Task.FromResult(
-                BridgeResponse<ProvidersConfigDocument>.Fail("PROVIDER_UPSERT_ERROR", ex.Message)
+                HaloAgent.Bridge.Contracts.BridgeResponse<ProvidersConfigDocument>.Fail(
+                    "PROVIDER_UPSERT_ERROR",
+                    ex.Message
+                )
             );
         }
     }
 
-    public Task<BridgeResponse<ProvidersConfigDocument>> DeleteProvider(string providerId)
+    public Task<HaloAgent.Bridge.Contracts.BridgeResponse<ProvidersConfigDocument>> DeleteProvider(
+        string providerId
+    )
     {
         try
         {
@@ -167,19 +190,25 @@ public sealed partial class HostBridgeFacade
             }
             JsEventDispatcher.Publish("config:providers-changed", saved);
             return Task.FromResult(
-                BridgeResponse<ProvidersConfigDocument>.Success(saved, "服务商已删除")
+                HaloAgent.Bridge.Contracts.BridgeResponse<ProvidersConfigDocument>.Success(
+                    saved,
+                    "服务商已删除"
+                )
             );
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error($"DeleteProvider failed for '{providerId}'", ex);
             return Task.FromResult(
-                BridgeResponse<ProvidersConfigDocument>.Fail("PROVIDER_DELETE_ERROR", ex.Message)
+                HaloAgent.Bridge.Contracts.BridgeResponse<ProvidersConfigDocument>.Fail(
+                    "PROVIDER_DELETE_ERROR",
+                    ex.Message
+                )
             );
         }
     }
 
-    public Task<BridgeResponse<ProvidersConfigDocument>> SetActiveModel(
+    public Task<HaloAgent.Bridge.Contracts.BridgeResponse<ProvidersConfigDocument>> SetActiveModel(
         string providerId,
         string modelId
     )
@@ -189,19 +218,25 @@ public sealed partial class HostBridgeFacade
             var saved = _providerConfigService.SetActiveModel(providerId, modelId);
             JsEventDispatcher.Publish("config:providers-changed", saved);
             return Task.FromResult(
-                BridgeResponse<ProvidersConfigDocument>.Success(saved, $"已切换至模型 {modelId}")
+                HaloAgent.Bridge.Contracts.BridgeResponse<ProvidersConfigDocument>.Success(
+                    saved,
+                    $"已切换至模型 {modelId}"
+                )
             );
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error("SetActiveModel failed", ex);
             return Task.FromResult(
-                BridgeResponse<ProvidersConfigDocument>.Fail("ACTIVE_MODEL_ERROR", ex.Message)
+                HaloAgent.Bridge.Contracts.BridgeResponse<ProvidersConfigDocument>.Fail(
+                    "ACTIVE_MODEL_ERROR",
+                    ex.Message
+                )
             );
         }
     }
 
-    public Task<BridgeResponse<ProviderEndpointPreviewDto>> PreviewProviderResolution(
+    public Task<HaloAgent.Bridge.Contracts.BridgeResponse<ProviderEndpointPreviewDto>> PreviewProviderResolution(
         string providerJson,
         string? modelId = null,
         string? sessionId = null,
@@ -217,7 +252,7 @@ public sealed partial class HostBridgeFacade
             if (provider == null)
             {
                 return Task.FromResult(
-                    BridgeResponse<ProviderEndpointPreviewDto>.Fail(
+                    HaloAgent.Bridge.Contracts.BridgeResponse<ProviderEndpointPreviewDto>.Fail(
                         "PREVIEW_INVALID",
                         "Provider JSON 解析失败"
                     )
@@ -230,13 +265,20 @@ public sealed partial class HostBridgeFacade
                 sessionId,
                 workspacePath
             );
-            return Task.FromResult(BridgeResponse<ProviderEndpointPreviewDto>.Success(preview));
+            return Task.FromResult(
+                HaloAgent.Bridge.Contracts.BridgeResponse<ProviderEndpointPreviewDto>.Success(
+                    preview
+                )
+            );
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error("PreviewProviderResolution failed", ex);
             return Task.FromResult(
-                BridgeResponse<ProviderEndpointPreviewDto>.Fail("PREVIEW_ERROR", ex.Message)
+                HaloAgent.Bridge.Contracts.BridgeResponse<ProviderEndpointPreviewDto>.Fail(
+                    "PREVIEW_ERROR",
+                    ex.Message
+                )
             );
         }
     }
@@ -249,7 +291,9 @@ public sealed partial class HostBridgeFacade
     /// <summary>
     /// 导出服务商配置为单文件（不含任何密钥）。弹出原生保存对话框，取消返回 EXPORT_CANCELLED。
     /// </summary>
-    public async Task<BridgeResponse<string>> ExportProviders(string password)
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<string>> ExportProviders(
+        string password
+    )
     {
         try
         {
@@ -267,22 +311,31 @@ public sealed partial class HostBridgeFacade
 
             if (string.IsNullOrWhiteSpace(chosen))
             {
-                return BridgeResponse<string>.Fail("EXPORT_CANCELLED", "已取消导出");
+                return HaloAgent.Bridge.Contracts.BridgeResponse<string>.Fail(
+                    "EXPORT_CANCELLED",
+                    "已取消导出"
+                );
             }
 
             string path = await service
                 .ExportAsync(password ?? string.Empty, chosen)
                 .ConfigureAwait(false);
-            return BridgeResponse<string>.Success(path, "导出完成");
+            return HaloAgent.Bridge.Contracts.BridgeResponse<string>.Success(path, "导出完成");
         }
         catch (OperationCanceledException)
         {
-            return BridgeResponse<string>.Fail("EXPORT_CANCELLED", "已取消导出");
+            return HaloAgent.Bridge.Contracts.BridgeResponse<string>.Fail(
+                "EXPORT_CANCELLED",
+                "已取消导出"
+            );
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error("ExportProviders failed", ex);
-            return BridgeResponse<string>.Fail("EXPORT_FAILED", ex.Message);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<string>.Fail(
+                "EXPORT_FAILED",
+                ex.Message
+            );
         }
     }
 
@@ -303,7 +356,7 @@ public sealed partial class HostBridgeFacade
     /// <summary>
     /// 解密导出文件并生成导入清单（含 manifestToken）。文件不存在或口令错误按错误码返回。
     /// </summary>
-    public async Task<BridgeResponse<ImportManifest>> DecodeExportFile(
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<ImportManifest>> DecodeExportFile(
         string filePath,
         string password
     )
@@ -314,16 +367,25 @@ public sealed partial class HostBridgeFacade
             ImportManifest manifest = await service
                 .DecodeAsync(filePath, password)
                 .ConfigureAwait(false);
-            return BridgeResponse<ImportManifest>.Success(manifest, "解密完成");
+            return HaloAgent.Bridge.Contracts.BridgeResponse<ImportManifest>.Success(
+                manifest,
+                "解密完成"
+            );
         }
         catch (ImportManifestException ex)
         {
-            return BridgeResponse<ImportManifest>.Fail(ex.Code, ex.Message);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<ImportManifest>.Fail(
+                ex.Code,
+                ex.Message
+            );
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error("DecodeExportFile failed", ex);
-            return BridgeResponse<ImportManifest>.Fail("EXPORT_FAILED", ex.Message);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<ImportManifest>.Fail(
+                "EXPORT_FAILED",
+                ex.Message
+            );
         }
     }
 
@@ -331,13 +393,15 @@ public sealed partial class HostBridgeFacade
     /// 按清单令牌应用导入：按 baseUrl 去重复写 Provider 并合并用量历史。
     /// 成功后由 SaveProvidersConfig 链路发布 config:providers-changed。
     /// </summary>
-    public async Task<BridgeResponse<ProvidersConfigDocument>> ApplyImport(string requestJson)
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<ProvidersConfigDocument>> ApplyImport(
+        string requestJson
+    )
     {
         try
         {
             if (string.IsNullOrWhiteSpace(requestJson))
             {
-                return BridgeResponse<ProvidersConfigDocument>.Fail(
+                return HaloAgent.Bridge.Contracts.BridgeResponse<ProvidersConfigDocument>.Fail(
                     "IMPORT_APPLY_FAILED",
                     "导入请求不能为空"
                 );
@@ -349,7 +413,7 @@ public sealed partial class HostBridgeFacade
             );
             if (request == null)
             {
-                return BridgeResponse<ProvidersConfigDocument>.Fail(
+                return HaloAgent.Bridge.Contracts.BridgeResponse<ProvidersConfigDocument>.Fail(
                     "IMPORT_APPLY_FAILED",
                     "导入请求解析失败"
                 );
@@ -365,15 +429,21 @@ public sealed partial class HostBridgeFacade
             JsEventDispatcher.Publish("config:providers-changed", saved);
             string message =
                 usageSkipped > 0 ? $"导入完成，用量 {usageSkipped} 行因 Provider 未导入被跳过" : "导入完成";
-            return BridgeResponse<ProvidersConfigDocument>.Success(saved, message);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<ProvidersConfigDocument>.Success(
+                saved,
+                message
+            );
         }
         catch (ImportManifestException ex)
         {
-            return BridgeResponse<ProvidersConfigDocument>.Fail(ex.Code, ex.Message);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<ProvidersConfigDocument>.Fail(
+                ex.Code,
+                ex.Message
+            );
         }
         catch (ProviderConfigValidationException vex)
         {
-            return BridgeResponse<ProvidersConfigDocument>.Fail(
+            return HaloAgent.Bridge.Contracts.BridgeResponse<ProvidersConfigDocument>.Fail(
                 "PROVIDER_VALIDATION",
                 $"字段 [{vex.Field}]：{vex.Message}"
             );
@@ -381,7 +451,10 @@ public sealed partial class HostBridgeFacade
         catch (Exception ex)
         {
             HaloLogger.App.Error("ApplyImport failed", ex);
-            return BridgeResponse<ProvidersConfigDocument>.Fail("IMPORT_APPLY_FAILED", ex.Message);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<ProvidersConfigDocument>.Fail(
+                "IMPORT_APPLY_FAILED",
+                ex.Message
+            );
         }
     }
 
@@ -394,7 +467,9 @@ public sealed partial class HostBridgeFacade
     /// <summary>
     /// 弹出原生文件对话框选择导出文件（仅返回路径，文件内容由后端读取）。
     /// </summary>
-    public async Task<BridgeResponse<string?>> SelectExportFileDialog(string? initialPath = null)
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<string?>> SelectExportFileDialog(
+        string? initialPath = null
+    )
     {
         try
         {
@@ -418,12 +493,15 @@ public sealed partial class HostBridgeFacade
                 })
                 .ConfigureAwait(false);
 
-            return BridgeResponse<string?>.Success(selected);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<string?>.Success(selected);
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error("SelectExportFileDialog failed", ex);
-            return BridgeResponse<string?>.Fail("FILE_DIALOG_ERROR", ex.Message);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<string?>.Fail(
+                "FILE_DIALOG_ERROR",
+                ex.Message
+            );
         }
     }
 }

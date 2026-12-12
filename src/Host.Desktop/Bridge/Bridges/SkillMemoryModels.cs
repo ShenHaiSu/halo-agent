@@ -1,3 +1,4 @@
+using HaloAgent.Bridge.Contracts;
 using Host.Desktop.Core.Models;
 using Host.Desktop.Infrastructure.Logging;
 using Host.Desktop.Services;

@@ -325,13 +325,13 @@ public sealed class LegacyRoutingTests : IDisposable
         // the canonical __snapshots__/bridge_response_{success,fail}.json files stay in
         // tests/HaloAgent.BridgeContract.Tests and are referenced here by literal, not duplicated.
         string success = JsonSerializer.Serialize(
-            BridgeResponse<string>.Success("ok", "done"),
+            HaloAgent.Bridge.Contracts.BridgeResponse<string>.Success("ok", "done"),
             HaloJsonOptions.CompactCamelCase
         );
         Assert.Equal("{\"ok\":true,\"code\":null,\"message\":\"done\",\"data\":\"ok\"}", success);
 
         string fail = JsonSerializer.Serialize(
-            BridgeResponse<string>.Fail("PATH_OUTSIDE_WORKSPACE", "越界"),
+            HaloAgent.Bridge.Contracts.BridgeResponse<string>.Fail("PATH_OUTSIDE_WORKSPACE", "越界"),
             HaloJsonOptions.CompactCamelCase
         );
         Assert.Equal(

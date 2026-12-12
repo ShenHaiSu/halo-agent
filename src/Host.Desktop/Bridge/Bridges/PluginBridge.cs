@@ -1,4 +1,5 @@
 using System.Text.Json;
+using HaloAgent.Bridge.Contracts;
 using Host.Desktop.Core.Models;
 using Host.Desktop.Infrastructure.Logging;
 using Host.Desktop.Infrastructure.Storage;
@@ -40,65 +41,91 @@ public sealed partial class HostBridgeFacade
     }
 
     /// <summary>列出插件（列表项 DTO，状态与工具数来自内存运行态）。</summary>
-    public Task<BridgeResponse<List<PluginListItemDto>>> ListPlugins()
+    public Task<HaloAgent.Bridge.Contracts.BridgeResponse<List<PluginListItemDto>>> ListPlugins()
     {
         try
         {
             var list = PluginLoaderInternal.ListDtos().ToList();
-            return Task.FromResult(BridgeResponse<List<PluginListItemDto>>.Success(list));
+            return Task.FromResult(
+                HaloAgent.Bridge.Contracts.BridgeResponse<List<PluginListItemDto>>.Success(list)
+            );
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error("ListPlugins failed", ex);
             return Task.FromResult(
-                BridgeResponse<List<PluginListItemDto>>.Fail("PLUGIN_INVOKE_ERROR", ex.Message)
+                HaloAgent.Bridge.Contracts.BridgeResponse<List<PluginListItemDto>>.Fail(
+                    "PLUGIN_INVOKE_ERROR",
+                    ex.Message
+                )
             );
         }
     }
 
     /// <summary>插件详情（不含明文/密文，凭据只见掩码）。</summary>
-    public Task<BridgeResponse<PluginDetailDto>> GetPluginDetail(string id)
+    public Task<HaloAgent.Bridge.Contracts.BridgeResponse<PluginDetailDto>> GetPluginDetail(
+        string id
+    )
     {
         try
         {
             if (string.IsNullOrWhiteSpace(id))
             {
                 return Task.FromResult(
-                    BridgeResponse<PluginDetailDto>.Fail("INVALID_ARGS", "插件 id 不能为空。")
+                    HaloAgent.Bridge.Contracts.BridgeResponse<PluginDetailDto>.Fail(
+                        "INVALID_ARGS",
+                        "插件 id 不能为空。"
+                    )
                 );
             }
             var detail = PluginLoaderInternal.GetDetail(id);
             return detail == null
                 ? Task.FromResult(
-                    BridgeResponse<PluginDetailDto>.Fail("PLUGIN_NOT_FOUND", $"插件 '{id}' 不存在。")
+                    HaloAgent.Bridge.Contracts.BridgeResponse<PluginDetailDto>.Fail(
+                        "PLUGIN_NOT_FOUND",
+                        $"插件 '{id}' 不存在。"
+                    )
                 )
-                : Task.FromResult(BridgeResponse<PluginDetailDto>.Success(detail));
+                : Task.FromResult(
+                    HaloAgent.Bridge.Contracts.BridgeResponse<PluginDetailDto>.Success(detail)
+                );
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error("GetPluginDetail failed", ex);
             return Task.FromResult(
-                BridgeResponse<PluginDetailDto>.Fail("PLUGIN_INVOKE_ERROR", ex.Message)
+                HaloAgent.Bridge.Contracts.BridgeResponse<PluginDetailDto>.Fail(
+                    "PLUGIN_INVOKE_ERROR",
+                    ex.Message
+                )
             );
         }
     }
 
     /// <summary>启用/停用插件（异步委托 Loader，无同步阻塞）。</summary>
-    public async Task<BridgeResponse<PluginOpResultDto>> SetPluginEnabled(string id, bool enabled)
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<PluginOpResultDto>> SetPluginEnabled(
+        string id,
+        bool enabled
+    )
     {
         try
         {
             if (string.IsNullOrWhiteSpace(id))
             {
-                return BridgeResponse<PluginOpResultDto>.Fail("INVALID_ARGS", "插件 id 不能为空。");
+                return HaloAgent.Bridge.Contracts.BridgeResponse<PluginOpResultDto>.Fail(
+                    "INVALID_ARGS",
+                    "插件 id 不能为空。"
+                );
             }
             var loader = PluginLoaderInternal;
             var result = enabled
                 ? await loader.EnableAsync(id).ConfigureAwait(false)
                 : await loader.DisableAsync(id).ConfigureAwait(false);
             return result.Ok
-                ? BridgeResponse<PluginOpResultDto>.Success(PluginOpResultDto.From(result))
-                : BridgeResponse<PluginOpResultDto>.Fail(
+                ? HaloAgent.Bridge.Contracts.BridgeResponse<PluginOpResultDto>.Success(
+                    PluginOpResultDto.From(result)
+                )
+                : HaloAgent.Bridge.Contracts.BridgeResponse<PluginOpResultDto>.Fail(
                     result.Code ?? "PLUGIN_OP_ERROR",
                     result.Message ?? "插件操作失败。"
                 );
@@ -106,7 +133,7 @@ public sealed partial class HostBridgeFacade
         catch (Exception ex)
         {
             HaloLogger.App.Error("SetPluginEnabled failed", ex);
-            return BridgeResponse<PluginOpResultDto>.Fail(
+            return HaloAgent.Bridge.Contracts.BridgeResponse<PluginOpResultDto>.Fail(
                 "PLUGIN_INVOKE_ERROR",
                 HaloLogger.MaskSensitiveText(ex.Message)
             );
@@ -114,18 +141,25 @@ public sealed partial class HostBridgeFacade
     }
 
     /// <summary>卸载插件（先撤销能力，再备份目录，最后清注册表项）。</summary>
-    public async Task<BridgeResponse<PluginOpResultDto>> UninstallPlugin(string id)
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<PluginOpResultDto>> UninstallPlugin(
+        string id
+    )
     {
         try
         {
             if (string.IsNullOrWhiteSpace(id))
             {
-                return BridgeResponse<PluginOpResultDto>.Fail("INVALID_ARGS", "插件 id 不能为空。");
+                return HaloAgent.Bridge.Contracts.BridgeResponse<PluginOpResultDto>.Fail(
+                    "INVALID_ARGS",
+                    "插件 id 不能为空。"
+                );
             }
             var result = await PluginLoaderInternal.UninstallAsync(id).ConfigureAwait(false);
             return result.Ok
-                ? BridgeResponse<PluginOpResultDto>.Success(PluginOpResultDto.From(result))
-                : BridgeResponse<PluginOpResultDto>.Fail(
+                ? HaloAgent.Bridge.Contracts.BridgeResponse<PluginOpResultDto>.Success(
+                    PluginOpResultDto.From(result)
+                )
+                : HaloAgent.Bridge.Contracts.BridgeResponse<PluginOpResultDto>.Fail(
                     result.Code ?? "PLUGIN_UNINSTALL_ERROR",
                     result.Message ?? "插件卸载失败。"
                 );
@@ -133,7 +167,7 @@ public sealed partial class HostBridgeFacade
         catch (Exception ex)
         {
             HaloLogger.App.Error("UninstallPlugin failed", ex);
-            return BridgeResponse<PluginOpResultDto>.Fail(
+            return HaloAgent.Bridge.Contracts.BridgeResponse<PluginOpResultDto>.Fail(
                 "PLUGIN_UNINSTALL_ERROR",
                 HaloLogger.MaskSensitiveText(ex.Message)
             );
@@ -141,18 +175,22 @@ public sealed partial class HostBridgeFacade
     }
 
     /// <summary>列出已启用插件的桥方法（前端能力探测）。</summary>
-    public Task<BridgeResponse<List<PluginMethodViewDto>>> ListPluginMethods()
+    public Task<HaloAgent.Bridge.Contracts.BridgeResponse<
+        List<PluginMethodViewDto>
+    >> ListPluginMethods()
     {
         try
         {
             var list = PluginLoaderInternal.MethodRegistry.ListEnabled().ToList();
-            return Task.FromResult(BridgeResponse<List<PluginMethodViewDto>>.Success(list));
+            return Task.FromResult(
+                HaloAgent.Bridge.Contracts.BridgeResponse<List<PluginMethodViewDto>>.Success(list)
+            );
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error("ListPluginMethods failed", ex);
             return Task.FromResult(
-                BridgeResponse<List<PluginMethodViewDto>>.Fail(
+                HaloAgent.Bridge.Contracts.BridgeResponse<List<PluginMethodViewDto>>.Fail(
                     "PLUGIN_INVOKE_ERROR",
                     HaloLogger.MaskSensitiveText(ex.Message)
                 )
@@ -161,7 +199,7 @@ public sealed partial class HostBridgeFacade
     }
 
     /// <summary>通用 invoke 通道：委托分派器，异常不越宿主边界。</summary>
-    public async Task<BridgeResponse<JsonElement>> InvokePluginMethod(
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<JsonElement>> InvokePluginMethod(
         string method,
         string argsJson
     )
@@ -172,13 +210,16 @@ public sealed partial class HostBridgeFacade
                 .InvokeAsync(method, argsJson)
                 .ConfigureAwait(false);
             return result.Ok
-                ? BridgeResponse<JsonElement>.Success(result.Data)
-                : BridgeResponse<JsonElement>.Fail(result.ErrorCode!, result.ErrorMessage!);
+                ? HaloAgent.Bridge.Contracts.BridgeResponse<JsonElement>.Success(result.Data)
+                : HaloAgent.Bridge.Contracts.BridgeResponse<JsonElement>.Fail(
+                    result.ErrorCode!,
+                    result.ErrorMessage!
+                );
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error("InvokePluginMethod failed", ex);
-            return BridgeResponse<JsonElement>.Fail(
+            return HaloAgent.Bridge.Contracts.BridgeResponse<JsonElement>.Fail(
                 "PLUGIN_INVOKE_ERROR",
                 HaloLogger.MaskSensitiveText(ex.Message)
             );

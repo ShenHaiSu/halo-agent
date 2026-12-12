@@ -56,7 +56,7 @@ public sealed class HistoryContractTests
     public void RollbackFailureCarriesResidualSessionId()
     {
         string json = JsonSerializer.Serialize(
-            Host.Desktop.Core.Models.BridgeResponse<SessionMetadata>.Fail(
+            HaloAgent.Bridge.Contracts.BridgeResponse<SessionMetadata>.Fail(
                 "BRANCH_ROLLBACK_FAILED",
                 "清理失败",
                 "sess_residual",
@@ -72,7 +72,7 @@ public sealed class HistoryContractTests
     public void SuccessEnvelopeKeepsLegacyShape()
     {
         string json = JsonSerializer.Serialize(
-            Host.Desktop.Core.Models.BridgeResponse<string>.Success("ok", "done"),
+            HaloAgent.Bridge.Contracts.BridgeResponse<string>.Success("ok", "done"),
             HaloJsonOptions.CompactCamelCase
         );
         Assert.DoesNotContain("newSessionId", json);

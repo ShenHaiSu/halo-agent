@@ -18,7 +18,7 @@ namespace Host.Desktop.Bridge;
 /// </summary>
 public sealed partial class HostBridgeFacade
 {
-    public async Task<BridgeResponse<string>> GenerateSessionTitle(
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<string>> GenerateSessionTitle(
         string workspaceId,
         string sessionId,
         string? providerId = null,
@@ -30,7 +30,10 @@ public sealed partial class HostBridgeFacade
         {
             if (string.IsNullOrWhiteSpace(workspaceId) || string.IsNullOrWhiteSpace(sessionId))
             {
-                return BridgeResponse<string>.Fail("INVALID_SESSION", "工作区 ID 与会话 ID 不能为空");
+                return HaloAgent.Bridge.Contracts.BridgeResponse<string>.Fail(
+                    "INVALID_SESSION",
+                    "工作区 ID 与会话 ID 不能为空"
+                );
             }
             string wsId = workspaceId.Trim();
             string sessId = sessionId.Trim();
@@ -40,14 +43,20 @@ public sealed partial class HostBridgeFacade
                 .ConfigureAwait(false);
             if (session == null)
             {
-                return BridgeResponse<string>.Fail("SESSION_NOT_FOUND", "会话不存在");
+                return HaloAgent.Bridge.Contracts.BridgeResponse<string>.Fail(
+                    "SESSION_NOT_FOUND",
+                    "会话不存在"
+                );
             }
             if (session.TitleLocked && !force)
             {
                 // 已冻结（手动改名或跨刷新后后端已锁）：以专用错误码返回失败，
                 // 避免前端把原值误当作 LLM 精炼结果、进而覆盖用户手改标题。
                 // 列表手动触发允许显式覆盖（force），自动链恒为 false。
-                return BridgeResponse<string>.Fail("TITLE_ALREADY_LOCKED", "标题已冻结");
+                return HaloAgent.Bridge.Contracts.BridgeResponse<string>.Fail(
+                    "TITLE_ALREADY_LOCKED",
+                    "标题已冻结"
+                );
             }
 
             var summaryStore = new WorkspaceSessionStore(_storageManager, _sessionRepository);
@@ -58,11 +67,17 @@ public sealed partial class HostBridgeFacade
             }
             catch (LegacySessionFormatException legacy)
             {
-                return BridgeResponse<string>.Fail("LEGACY_SESSION", legacy.Message);
+                return HaloAgent.Bridge.Contracts.BridgeResponse<string>.Fail(
+                    "LEGACY_SESSION",
+                    legacy.Message
+                );
             }
             catch (UnsupportedFormatException unsupported)
             {
-                return BridgeResponse<string>.Fail("UNSUPPORTED_FORMAT", unsupported.Message);
+                return HaloAgent.Bridge.Contracts.BridgeResponse<string>.Fail(
+                    "UNSUPPORTED_FORMAT",
+                    unsupported.Message
+                );
             }
             var firstTurn = summaries.FirstOrDefault(s =>
                 !string.IsNullOrWhiteSpace(s.UserContent)
@@ -92,7 +107,10 @@ public sealed partial class HostBridgeFacade
                 );
                 if (firstUserMsg == null || string.IsNullOrWhiteSpace(firstUserMsg.Content))
                 {
-                    return BridgeResponse<string>.Fail("NO_USER_MESSAGE", "首轮用户消息不存在");
+                    return HaloAgent.Bridge.Contracts.BridgeResponse<string>.Fail(
+                        "NO_USER_MESSAGE",
+                        "首轮用户消息不存在"
+                    );
                 }
                 var lastAssistantMsg = fallbackMessages.LastOrDefault(m =>
                     string.Equals(m.Role, "assistant", StringComparison.OrdinalIgnoreCase)
@@ -127,7 +145,10 @@ public sealed partial class HostBridgeFacade
             }
             if (provider == null)
             {
-                return BridgeResponse<string>.Fail("NO_PROVIDER", "无可用模型服务商");
+                return HaloAgent.Bridge.Contracts.BridgeResponse<string>.Fail(
+                    "NO_PROVIDER",
+                    "无可用模型服务商"
+                );
             }
             string mid = !string.IsNullOrWhiteSpace(modelId)
                 ? modelId!.Trim()
@@ -151,7 +172,10 @@ public sealed partial class HostBridgeFacade
                 };
             if (string.IsNullOrWhiteSpace(provider.ResolveActivePlaintext()))
             {
-                return BridgeResponse<string>.Fail("NO_API_KEY", "服务商未配置 API Key");
+                return HaloAgent.Bridge.Contracts.BridgeResponse<string>.Fail(
+                    "NO_API_KEY",
+                    "服务商未配置 API Key"
+                );
             }
 
             var workspace = await _workspaceSessionService
@@ -280,13 +304,19 @@ public sealed partial class HostBridgeFacade
             }
             if (titleStatus != "ok")
             {
-                return BridgeResponse<string>.Fail(titleFailCode, titleFailMsg);
+                return HaloAgent.Bridge.Contracts.BridgeResponse<string>.Fail(
+                    titleFailCode,
+                    titleFailMsg
+                );
             }
 
             string parsed = ParseSessionTitle(sb.ToString());
             if (string.IsNullOrEmpty(parsed))
             {
-                return BridgeResponse<string>.Fail("TITLE_PARSE_EMPTY", "标题解析为空");
+                return HaloAgent.Bridge.Contracts.BridgeResponse<string>.Fail(
+                    "TITLE_PARSE_EMPTY",
+                    "标题解析为空"
+                );
             }
 
             bool ok = await _workspaceSessionService
@@ -294,14 +324,20 @@ public sealed partial class HostBridgeFacade
                 .ConfigureAwait(false);
             if (!ok)
             {
-                return BridgeResponse<string>.Fail("TITLE_SAVE_FAILED", "标题回写失败");
+                return HaloAgent.Bridge.Contracts.BridgeResponse<string>.Fail(
+                    "TITLE_SAVE_FAILED",
+                    "标题回写失败"
+                );
             }
-            return BridgeResponse<string>.Success(parsed, "标题已精炼");
+            return HaloAgent.Bridge.Contracts.BridgeResponse<string>.Success(parsed, "标题已精炼");
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error($"GenerateSessionTitle failed for session '{sessionId}'", ex);
-            return BridgeResponse<string>.Fail("TITLE_ERROR", ex.Message);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<string>.Fail(
+                "TITLE_ERROR",
+                ex.Message
+            );
         }
     }
 
@@ -309,7 +345,7 @@ public sealed partial class HostBridgeFacade
     /// 标题链路首轮取数直读通道。标题读摘要层，与消息门无关，自动/手动标题经 resolveFirstRoundTexts 共用；
     /// 空会话返回 UserCount=0，由调用方按旧语义早退。
     /// </summary>
-    public async Task<BridgeResponse<FirstRoundTextsDto>> GetFirstRoundTexts(
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<FirstRoundTextsDto>> GetFirstRoundTexts(
         string workspaceId,
         string sessionId
     )
@@ -318,7 +354,7 @@ public sealed partial class HostBridgeFacade
         {
             if (string.IsNullOrWhiteSpace(workspaceId) || string.IsNullOrWhiteSpace(sessionId))
             {
-                return BridgeResponse<FirstRoundTextsDto>.Fail(
+                return HaloAgent.Bridge.Contracts.BridgeResponse<FirstRoundTextsDto>.Fail(
                     "INVALID_SESSION",
                     "工作区 ID 与会话 ID 不能为空"
                 );
@@ -331,7 +367,10 @@ public sealed partial class HostBridgeFacade
                 .ConfigureAwait(false);
             if (session == null)
             {
-                return BridgeResponse<FirstRoundTextsDto>.Fail("SESSION_NOT_FOUND", "会话不存在");
+                return HaloAgent.Bridge.Contracts.BridgeResponse<FirstRoundTextsDto>.Fail(
+                    "SESSION_NOT_FOUND",
+                    "会话不存在"
+                );
             }
 
             var summaryStore = new WorkspaceSessionStore(_storageManager, _sessionRepository);
@@ -342,11 +381,14 @@ public sealed partial class HostBridgeFacade
             }
             catch (LegacySessionFormatException legacy)
             {
-                return BridgeResponse<FirstRoundTextsDto>.Fail("LEGACY_SESSION", legacy.Message);
+                return HaloAgent.Bridge.Contracts.BridgeResponse<FirstRoundTextsDto>.Fail(
+                    "LEGACY_SESSION",
+                    legacy.Message
+                );
             }
             catch (UnsupportedFormatException unsupported)
             {
-                return BridgeResponse<FirstRoundTextsDto>.Fail(
+                return HaloAgent.Bridge.Contracts.BridgeResponse<FirstRoundTextsDto>.Fail(
                     "UNSUPPORTED_FORMAT",
                     unsupported.Message
                 );
@@ -388,7 +430,7 @@ public sealed partial class HostBridgeFacade
                         ?.Content?.Trim() ?? string.Empty;
                 userCount = users.Count;
             }
-            return BridgeResponse<FirstRoundTextsDto>.Success(
+            return HaloAgent.Bridge.Contracts.BridgeResponse<FirstRoundTextsDto>.Success(
                 new FirstRoundTextsDto
                 {
                     FirstUser = firstUser,
@@ -400,7 +442,10 @@ public sealed partial class HostBridgeFacade
         catch (Exception ex)
         {
             HaloLogger.App.Error($"GetFirstRoundTexts failed for session '{sessionId}'", ex);
-            return BridgeResponse<FirstRoundTextsDto>.Fail("FIRST_ROUND_ERROR", ex.Message);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<FirstRoundTextsDto>.Fail(
+                "FIRST_ROUND_ERROR",
+                ex.Message
+            );
         }
     }
 

@@ -102,18 +102,4 @@ public sealed class BridgeResponseSnapshotTests
         Assert.Equal("completed", mapped.Directories);
         Assert.Equal("failed", mapped.Index);
     }
-
-    [Fact]
-    public void LegacyCoreEnvelope_SerializesIdentically()
-    {
-        var canonical = JsonSerializer.Serialize(
-            BridgeResponse<string>.Success("ok", "done"),
-            HaloJsonOptions.CompactCamelCase
-        );
-        var legacy = JsonSerializer.Serialize(
-            Host.Desktop.Core.Models.BridgeResponse<string>.Success("ok", "done"),
-            HaloJsonOptions.CompactCamelCase
-        );
-        Assert.Equal(canonical, legacy);
-    }
 }

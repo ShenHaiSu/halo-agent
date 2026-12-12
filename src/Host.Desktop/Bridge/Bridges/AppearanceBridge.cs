@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Text.Json;
 using System.Threading.Tasks;
+using HaloAgent.Bridge.Contracts;
 using Host.Desktop.Core.Models;
 using Host.Desktop.Infrastructure.Logging;
 using Host.Desktop.Infrastructure.Storage;
@@ -15,7 +16,7 @@ namespace Host.Desktop.Bridge;
 /// </summary>
 public sealed partial class HostBridgeFacade
 {
-    public Task<BridgeResponse<AppearanceState>> GetAppearance()
+    public Task<HaloAgent.Bridge.Contracts.BridgeResponse<AppearanceState>> GetAppearance()
     {
         try
         {
@@ -23,27 +24,40 @@ public sealed partial class HostBridgeFacade
             // 后者以后端为准。统一回默认对象会让首次升级丢掉用户已有配置。
             if (!File.Exists(_storageManager.AppearanceFilePath))
                 return Task.FromResult(
-                    BridgeResponse<AppearanceState>.Fail("APPEARANCE_NOT_FOUND", "外观配置尚未初始化")
+                    HaloAgent.Bridge.Contracts.BridgeResponse<AppearanceState>.Fail(
+                        "APPEARANCE_NOT_FOUND",
+                        "外观配置尚未初始化"
+                    )
                 );
             return Task.FromResult(
-                BridgeResponse<AppearanceState>.Success(_storageManager.LoadAppearance())
+                HaloAgent.Bridge.Contracts.BridgeResponse<AppearanceState>.Success(
+                    _storageManager.LoadAppearance()
+                )
             );
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error("GetAppearance failed", ex);
             return Task.FromResult(
-                BridgeResponse<AppearanceState>.Fail("APPEARANCE_ERROR", ex.Message)
+                HaloAgent.Bridge.Contracts.BridgeResponse<AppearanceState>.Fail(
+                    "APPEARANCE_ERROR",
+                    ex.Message
+                )
             );
         }
     }
 
-    public async Task<BridgeResponse<bool>> SetAppearance(string settingsJson)
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<bool>> SetAppearance(
+        string settingsJson
+    )
     {
         try
         {
             if (string.IsNullOrWhiteSpace(settingsJson))
-                return BridgeResponse<bool>.Fail("APPEARANCE_VALIDATION", "外观配置 JSON 不能为空");
+                return HaloAgent.Bridge.Contracts.BridgeResponse<bool>.Fail(
+                    "APPEARANCE_VALIDATION",
+                    "外观配置 JSON 不能为空"
+                );
 
             AppearanceState? incoming;
             try
@@ -55,20 +69,29 @@ public sealed partial class HostBridgeFacade
             }
             catch (Exception)
             {
-                return BridgeResponse<bool>.Fail("APPEARANCE_VALIDATION", "外观配置 JSON 解析失败");
+                return HaloAgent.Bridge.Contracts.BridgeResponse<bool>.Fail(
+                    "APPEARANCE_VALIDATION",
+                    "外观配置 JSON 解析失败"
+                );
             }
             if (incoming == null)
-                return BridgeResponse<bool>.Fail("APPEARANCE_VALIDATION", "外观配置 JSON 解析为空");
+                return HaloAgent.Bridge.Contracts.BridgeResponse<bool>.Fail(
+                    "APPEARANCE_VALIDATION",
+                    "外观配置 JSON 解析为空"
+                );
 
             // 后端兜底校验：与前端 appearanceStore.mergeWithDefaults 同语义，防止坏数据落盘。
             Normalize(incoming);
             await _storageManager.SaveAppearanceAsync(incoming).ConfigureAwait(false);
-            return BridgeResponse<bool>.Success(true);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<bool>.Success(true);
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error("SetAppearance failed", ex);
-            return BridgeResponse<bool>.Fail("APPEARANCE_ERROR", ex.Message);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<bool>.Fail(
+                "APPEARANCE_ERROR",
+                ex.Message
+            );
         }
     }
 
