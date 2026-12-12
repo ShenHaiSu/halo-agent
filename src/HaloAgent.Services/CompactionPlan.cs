@@ -1,4 +1,4 @@
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services;
 
 /// <summary>
 /// P007：压缩切点旧逻辑已下线（切片唯一定义见 Services/Context/ActiveContext）。

@@ -1,9 +1,8 @@
 using HaloAgent.Core.Models;
 using HaloAgent.LlmGateway.Models;
 using HaloAgent.Services;
-using Host.Desktop.Infrastructure.Config;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services;
 
 /// <summary>把完整活跃历史归一化为原子摘要单元，并在模型预算内顺序分片。</summary>
 internal sealed class CompactionSummaryPlanner

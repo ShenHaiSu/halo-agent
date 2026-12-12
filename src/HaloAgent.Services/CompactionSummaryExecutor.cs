@@ -3,9 +3,8 @@ using HaloAgent.Infrastructure.Network;
 using HaloAgent.LlmGateway;
 using HaloAgent.LlmGateway.Models;
 using HaloAgent.Services;
-using Host.Desktop.Infrastructure.Config;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services;
 
 /// <summary>顺序执行单次、map 与递归 reduce 摘要请求，并逐请求记录用量。</summary>
 internal sealed class CompactionSummaryExecutor

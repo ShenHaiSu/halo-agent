@@ -4,7 +4,7 @@ using HaloAgent.Infrastructure.Storage;
 using HaloAgent.Services;
 using HaloAgent.Services.Context;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services;
 
 /// <summary>压缩备份恢复（运维操作，仅显式调用；全仓唯一允许删桩与全量重写处）。</summary>
 public sealed class CompactionRestore

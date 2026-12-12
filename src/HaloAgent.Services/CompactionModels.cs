@@ -1,6 +1,6 @@
 using HaloAgent.Core.Models;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services;
 
 public enum CompactionOutcome
 {

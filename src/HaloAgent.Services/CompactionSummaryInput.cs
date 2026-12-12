@@ -5,7 +5,7 @@ using System.Text;
 using HaloAgent.Core.Models;
 using HaloAgent.Services;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services;
 
 /// <summary>
 /// bigChange P1-3：摘要输入（有预算、有降级、有分片）。

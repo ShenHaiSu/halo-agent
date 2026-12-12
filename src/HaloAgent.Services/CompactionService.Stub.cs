@@ -8,7 +8,7 @@ using HaloAgent.Services;
 using HaloAgent.Services.Context;
 using Context = HaloAgent.Services.Context;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services;
 
 public sealed partial class CompactionService
 {

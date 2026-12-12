@@ -209,7 +209,7 @@ public static class ServiceRegistration
             sp.GetRequiredService<IWorkspaceSessionService>(),
             sp.GetRequiredService<ITokenBudgetService>(),
             sp.GetRequiredService<ILlmGatewayClient>(),
-            sp.GetRequiredService<ProviderConfigService>(),
+            sp.GetRequiredService<IProviderConfigService>(),
             sp.GetRequiredService<UsageMetricsService>()
         ));
     }

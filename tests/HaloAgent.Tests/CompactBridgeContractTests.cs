@@ -1,7 +1,6 @@
 using System.Text.Json;
 using HaloAgent.Services;
 using Host.Desktop.Bridge;
-using Host.Desktop.Services;
 using Xunit;
 
 namespace HaloAgent.Tests;

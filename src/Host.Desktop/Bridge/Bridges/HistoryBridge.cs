@@ -4,7 +4,6 @@ using HaloAgent.Bridge.Contracts;
 using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Logging;
 using HaloAgent.Services;
-using Host.Desktop.Services;
 
 namespace Host.Desktop.Bridge;
 
@@ -654,7 +653,7 @@ public sealed partial class HostBridgeFacade
                 );
             using (lease)
             {
-                var repair = new Services.CompactionHistoryRepair(concrete);
+                var repair = new HaloAgent.Services.CompactionHistoryRepair(concrete);
                 var report = await repair
                     .RepairAsync(workspaceId, sessionId, apply)
                     .ConfigureAwait(false);
@@ -695,7 +694,7 @@ public sealed partial class HostBridgeFacade
                         "UNSUPPORTED_SERVICE",
                         "当前会话服务不支持恢复"
                     );
-                var tool = new Services.CompactionRestore(concrete);
+                var tool = new HaloAgent.Services.CompactionRestore(concrete);
                 var result = await tool.RestoreAsync(workspaceId, sessionId, backupFileName)
                     .ConfigureAwait(false);
                 if (!result.Success)

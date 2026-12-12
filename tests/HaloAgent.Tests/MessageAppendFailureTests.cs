@@ -1,5 +1,4 @@
 using HaloAgent.Core.Models;
-using Host.Desktop.Services;
 using Microsoft.Data.Sqlite;
 using Xunit;
 

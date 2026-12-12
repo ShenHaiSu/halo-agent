@@ -2,7 +2,6 @@ using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Storage;
 using HaloAgent.Services;
 using HaloAgent.Services.Context;
-using Host.Desktop.Services;
 using Microsoft.Data.Sqlite;
 using Xunit;
 

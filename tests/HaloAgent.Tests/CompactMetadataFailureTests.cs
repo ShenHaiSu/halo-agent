@@ -1,7 +1,6 @@
 using HaloAgent.Core.Models;
 using HaloAgent.Services;
 using HaloAgent.Services.Context;
-using Host.Desktop.Services;
 using Xunit;
 
 namespace HaloAgent.Tests;

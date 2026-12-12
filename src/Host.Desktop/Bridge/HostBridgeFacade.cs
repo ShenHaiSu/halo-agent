@@ -60,7 +60,9 @@ public sealed partial class HostBridgeFacade : IHostBridgeFacade
             _workspaceSessionService,
             _tokenBudgetService,
             _llmGatewayClient,
-            _providerConfigService,
+            new Host.Desktop.Infrastructure.Adapters.HostProviderConfigServiceAdapter(
+                _providerConfigService
+            ),
             UsageMetricsServiceInternal
         );
 

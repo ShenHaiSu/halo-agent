@@ -4,7 +4,7 @@ using HaloAgent.Infrastructure.Logging;
 using HaloAgent.Infrastructure.Storage;
 using HaloAgent.Services;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services;
 
 public sealed record CompactionRepairReport
 {

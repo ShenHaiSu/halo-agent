@@ -10,11 +10,8 @@ using HaloAgent.Infrastructure.Storage;
 using HaloAgent.LlmGateway;
 using HaloAgent.LlmGateway.Models;
 using HaloAgent.Services;
-using Host.Desktop.Core.Models;
-using Host.Desktop.Infrastructure.Config;
-using Host.Desktop.Infrastructure.Storage;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services;
 
 /// <summary>
 /// 上下文压缩服务（模型摘要 + 原子重写 + 不可中断）。
@@ -41,7 +38,7 @@ public sealed partial class CompactionService : ICompactionService
     private readonly IWorkspaceSessionService _sessionService;
     private readonly ITokenBudgetService _budgetService;
     private readonly ILlmGatewayClient _gatewayClient;
-    private readonly ProviderConfigService? _providerConfigService;
+    private readonly IProviderConfigService? _providerConfigService;
     private readonly UsageMetricsService? _usageMetrics;
     private readonly CompactionSummaryPlanner _summaryPlanner;
     private readonly CompactionSummaryExecutor _summaryExecutor;
@@ -50,7 +47,7 @@ public sealed partial class CompactionService : ICompactionService
         IWorkspaceSessionService sessionService,
         ITokenBudgetService budgetService,
         ILlmGatewayClient gatewayClient,
-        ProviderConfigService? providerConfigService = null,
+        IProviderConfigService? providerConfigService = null,
         UsageMetricsService? usageMetrics = null
     )
     {
@@ -238,7 +235,7 @@ public sealed partial class CompactionService : ICompactionService
         public string? PreviousStubId;
         public string FrozenCompactMode = CompactMode.Legacy;
         public string? PrevSummary;
-        public ProviderConfig Provider = null!;
+        public ProviderConfigView Provider = null!;
         public ModelConfig Model = null!;
         public HeaderResolutionContext HeaderContext = null!;
         public CompactionSummaryPlan SummaryPlan = null!;
@@ -622,13 +619,13 @@ public sealed partial class CompactionService : ICompactionService
         }
     }
 
-    private (ProviderConfig Provider, ModelConfig Model) ResolveProviderAndModel(
+    private (ProviderConfigView Provider, ModelConfig Model) ResolveProviderAndModel(
         string? providerId,
         string? modelId,
         SessionMetadata? session
     )
     {
-        ProviderConfig? provider = null;
+        ProviderConfigView? provider = null;
         if (_providerConfigService != null)
         {
             try
@@ -651,7 +648,7 @@ public sealed partial class CompactionService : ICompactionService
                 provider = null;
             }
         }
-        provider ??= new ProviderConfig
+        provider ??= new ProviderConfigView
         {
             Id = string.IsNullOrWhiteSpace(providerId) ? "provider_default" : providerId!,
             Name = "DefaultProvider",

@@ -5,7 +5,6 @@ using HaloAgent.Infrastructure.Network;
 using HaloAgent.Infrastructure.Storage;
 using HaloAgent.Services;
 using Host.Desktop.Infrastructure.Config;
-using Host.Desktop.Services;
 
 namespace Host.Desktop.Bridge;
 
@@ -230,7 +229,10 @@ public sealed partial class HostBridgeFacade
                 CurrentPreview = previewRes.Data,
                 LastSent = last,
                 PreviewEqualsLastSent = equals,
-                CompressorPromptPreview = Services.CompactionService.CompressorSystemPrompt,
+                CompressorPromptPreview = HaloAgent
+                    .Services
+                    .CompactionService
+                    .CompressorSystemPrompt,
                 TitlePromptPreview =
                     "你是会话标题生成器。只根据用户首轮对话生成简短干练的中文标题：必须返回汇总性标题，不超过十五个字，不加标点、不加引号、不解释、不换行，只输出标题本身。若无法概括则输出首条消息前5字。（对话正文已脱除）",
             };

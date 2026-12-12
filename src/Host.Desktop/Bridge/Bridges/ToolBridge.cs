@@ -14,7 +14,6 @@ using HaloAgent.LlmGateway.Models;
 using HaloAgent.Services;
 using HaloAgent.Tools;
 using Host.Desktop.Infrastructure.Config;
-using Host.Desktop.Services;
 
 namespace Host.Desktop.Bridge;
 

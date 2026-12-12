@@ -222,7 +222,7 @@ public sealed class CompactionSummaryExecutorTests
 
     private static CompactionSummaryExecutionContext CreateContext() =>
         new(
-            new ProviderConfig { Id = "provider-compact", Name = "Compact Provider" },
+            new ProviderConfigView { Id = "provider-compact", Name = "Compact Provider" },
             new ModelConfig
             {
                 Id = "model-compact",

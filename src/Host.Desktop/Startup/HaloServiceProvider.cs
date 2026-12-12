@@ -4,7 +4,6 @@ using HaloAgent.LlmGateway;
 using HaloAgent.Tools;
 using Host.Desktop.Bridge;
 using Host.Desktop.Infrastructure.Config;
-using Host.Desktop.Services;
 
 namespace Host.Desktop.Startup;
 

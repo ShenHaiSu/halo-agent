@@ -1,8 +1,7 @@
 using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Network;
-using Host.Desktop.Core.Models;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services;
 
 internal sealed record CompactionSummaryUnit(
     int Index,
@@ -63,7 +62,7 @@ internal sealed class CompactionSummaryException : Exception
 }
 
 internal sealed record CompactionSummaryExecutionContext(
-    ProviderConfig Provider,
+    ProviderConfigView Provider,
     ModelConfig Model,
     HeaderResolutionContext Header,
     string WorkspaceId,
