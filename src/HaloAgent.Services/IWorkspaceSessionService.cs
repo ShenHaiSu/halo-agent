@@ -9,10 +9,8 @@ using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Logging;
 using HaloAgent.Infrastructure.Network;
 using HaloAgent.LlmGateway.Models;
-using HaloAgent.Services;
-using Host.Desktop.Infrastructure.Storage;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services;
 
 // Stage 6 Step 1：继承消费端窄接口（TokenBudgetService 已迁入 HaloAgent.Services），3 个只读方法签名逐项对齐。
 public interface IWorkspaceSessionService : ITokenBudgetSessionSource

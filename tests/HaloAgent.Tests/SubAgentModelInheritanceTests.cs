@@ -13,6 +13,7 @@ using HaloAgent.Services;
 using HaloAgent.Services.Agent;
 using HaloAgent.Tools;
 using Host.Desktop.Core.Models;
+using Host.Desktop.Infrastructure.Adapters;
 using Host.Desktop.Infrastructure.Config;
 using Host.Desktop.Infrastructure.Storage;
 using Host.Desktop.Services;
@@ -122,7 +123,7 @@ public sealed class SubAgentModelInheritanceTests : IDisposable
             _budgetService,
             gateway,
             _storage,
-            _providers,
+            new HostProviderConfigServiceAdapter(_providers),
             null,
             _agentService,
             null

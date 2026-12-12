@@ -16,6 +16,12 @@ public sealed class HostProviderConfigServiceAdapter : IProviderConfigService
 
     public HostProviderConfigServiceAdapter(ProviderConfigService inner) => _inner = inner;
 
+    /// <summary>
+    /// 供宿主内部需要具体 ProviderConfigService 的装配点（如子代理工厂还原 AgentOrchestrator 构造参数）使用；
+    /// 消费方仍只见 IProviderConfigService，宿主类型不出 Host（D5）。
+    /// </summary>
+    public ProviderConfigService Inner => _inner;
+
     public ProviderConfigView? GetProviderById(string providerId)
     {
         var provider = _inner.GetProviderById(providerId);

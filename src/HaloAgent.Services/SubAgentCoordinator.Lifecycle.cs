@@ -4,10 +4,8 @@ using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Logging;
 using HaloAgent.LlmGateway;
 using HaloAgent.Tools;
-using Host.Desktop.Infrastructure.Config;
-using Host.Desktop.Infrastructure.Storage;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services;
 
 public sealed partial class SubAgentCoordinator
 {

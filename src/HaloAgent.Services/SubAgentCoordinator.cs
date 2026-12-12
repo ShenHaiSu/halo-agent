@@ -3,13 +3,11 @@ using System.Text.Json;
 using HaloAgent.Core.Models;
 using HaloAgent.Core.Results;
 using HaloAgent.Infrastructure.Logging;
+using HaloAgent.Infrastructure.Storage;
 using HaloAgent.LlmGateway;
-using HaloAgent.Services;
 using HaloAgent.Tools;
-using Host.Desktop.Infrastructure.Config;
-using Host.Desktop.Infrastructure.Storage;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services;
 
 /// <summary>
 /// need13-04：SubAgentCoordinator（只管建会话 + 起 Task + 等 + 取消 + 事件，不管 LLM 文本）。
@@ -21,23 +19,23 @@ public sealed partial class SubAgentCoordinator
     private readonly IWorkspaceSessionService _sessions;
     private readonly ITokenBudgetService _budget;
     private readonly ILlmGatewayClient _gateway;
-    private readonly StoragePathManager? _storageManager;
-    private readonly ProviderConfigService? _providers;
-    private readonly PromptConfigService? _prompts;
-    private readonly AgentConfigService? _agentConfig;
+    private readonly IStoragePathProvider? _storageManager;
+    private readonly IProviderConfigService? _providers;
+    private readonly IPromptConfigService? _prompts;
+    private readonly IAgentConfigService? _agentConfig;
     private readonly UsageMetricsService? _usage;
-    private readonly Host.Desktop.Mcp.McpClientManager? _mcpManager;
+    private readonly IMcpClientBridge? _mcpManager;
 
     public SubAgentCoordinator(
         IWorkspaceSessionService sessions,
         ITokenBudgetService budget,
         ILlmGatewayClient gateway,
-        StoragePathManager? storageManager = null,
-        ProviderConfigService? providers = null,
-        PromptConfigService? prompts = null,
-        AgentConfigService? agentConfig = null,
+        IStoragePathProvider? storageManager = null,
+        IProviderConfigService? providers = null,
+        IPromptConfigService? prompts = null,
+        IAgentConfigService? agentConfig = null,
         UsageMetricsService? usage = null,
-        Host.Desktop.Mcp.McpClientManager? mcpManager = null
+        IMcpClientBridge? mcpManager = null
     )
     {
         _sessions = sessions;
@@ -323,7 +321,7 @@ public sealed partial class SubAgentCoordinator
         CancellationToken subCt
     )
     {
-        AgentOrchestrator? subOrch = null;
+        ISubAgentOrchestrator? subOrch = null;
         try
         {
             await SetSubStatusAsync(workspaceId, subSessionId, "running").ConfigureAwait(false);
@@ -342,7 +340,8 @@ public sealed partial class SubAgentCoordinator
             var subReg = ToolRoleRegistries.ForSubRole(policy);
             // 子代理用独立 registry，默认不含 MCP 工具；注入 mcp_discover + 已连接 server 的工具。
             _mcpManager?.RegisterToolsInto(subReg);
-            subOrch = new AgentOrchestrator(
+            // D5：不直引宿主 AgentOrchestrator；经消费端工厂接口由宿主实现注入（module initializer）。
+            subOrch = SubAgentOrchestratorFactoryDefaults.Factory().Create(
                 _sessions,
                 _budget,
                 _gateway,
@@ -351,10 +350,9 @@ public sealed partial class SubAgentCoordinator
                 _providers,
                 _prompts,
                 maxIterations: subMaxIter,
-                agentConfigService: _agentConfig,
-                usageMetrics: _usage,
-                subPolicy: policy,
-                agentRole: "sub"
+                agentConfig: _agentConfig,
+                usage: _usage,
+                policy: policy
             );
             var r = await subOrch
                 .RunAgentTurnAsync(workspaceId, subSessionId, task, providerId, modelId, subCt)
@@ -424,7 +422,7 @@ public sealed partial class SubAgentCoordinator
                     : "failed";
 
     /// <summary>推断子代理终止原因：truncated→soft_stop；Cancelled→优先读取 orchestrator 标记的 hard_stop，否则 user_cancel。</summary>
-    private static string MapSubReason(AgentTurnResult result, AgentOrchestrator? orch)
+    private static string MapSubReason(AgentTurnResult result, ISubAgentOrchestrator? orch)
     {
         if (result.WasTruncated)
             return "soft_stop_200_iterations";

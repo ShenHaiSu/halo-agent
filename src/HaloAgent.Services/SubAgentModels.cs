@@ -5,10 +5,8 @@ using HaloAgent.Core.Results;
 using HaloAgent.Infrastructure.Logging;
 using HaloAgent.LlmGateway;
 using HaloAgent.Tools;
-using Host.Desktop.Infrastructure.Config;
-using Host.Desktop.Infrastructure.Storage;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services;
 
 /// <summary>need13：子代理句柄（内存注册表项）。</summary>
 public sealed class SubHandle
@@ -53,6 +51,19 @@ public sealed class SubAgentResult
     /// <summary>need22-P1 T4：Barrier 超时标记（主轮继续，超时子按 summary 截断回填）。</summary>
     public bool TimedOut { get; init; }
 
+    /// <summary>
+    /// 宿主 HaloJsonOptions.CompactCamelCase 的同源本地镜像：camelCase + 大小写不敏感 +
+    /// 不缩进 + UnsafeRelaxedJsonEscaping，行为等价；不引用宿主 Infrastructure.Storage（D5）。
+    /// </summary>
+    private static readonly JsonSerializerOptions CompactCamelCase =
+        new()
+        {
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+            PropertyNameCaseInsensitive = true,
+            WriteIndented = false,
+            Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+        };
+
     public string ToJson() =>
         JsonSerializer.Serialize(
             new
@@ -74,7 +85,7 @@ public sealed class SubAgentResult
                 warning = Warning,
                 timedOut = TimedOut,
             },
-            HaloJsonOptions.CompactCamelCase
+            CompactCamelCase
         );
 }
 

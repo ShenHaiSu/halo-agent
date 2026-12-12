@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services;
 
 /// <summary>
 /// need23：子代理拒绝记录（一次拒绝 = 一条；供设置中心·智能体行为·子运行监控卡的"最近拒绝 / 拒绝与自愈记录"）。

@@ -186,11 +186,11 @@ public static class ServiceRegistration
             sp.GetRequiredService<ITokenBudgetService>(),
             sp.GetRequiredService<ILlmGatewayClient>(),
             sp.GetRequiredService<StoragePathManager>(),
-            sp.GetRequiredService<ProviderConfigService>(),
+            sp.GetRequiredService<IProviderConfigService>(),
             sp.GetRequiredService<PromptConfigService>(),
             sp.GetRequiredService<AgentConfigService>(),
             sp.GetRequiredService<UsageMetricsService>(),
-            sp.GetRequiredService<Host.Desktop.Mcp.McpClientManager>()
+            sp.GetRequiredService<IMcpClientBridge>()
         ));
         p.AddSingleton<IAgentOrchestrator>(sp => new AgentOrchestrator(
             sp.GetRequiredService<IWorkspaceSessionService>(),
