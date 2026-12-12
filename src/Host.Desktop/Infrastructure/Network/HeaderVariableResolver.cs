@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using HaloAgent.Core.Models;
 using Host.Desktop.Core.Models;
 
 namespace Host.Desktop.Infrastructure.Network;

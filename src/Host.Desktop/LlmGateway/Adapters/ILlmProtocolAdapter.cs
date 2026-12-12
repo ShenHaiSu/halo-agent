@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Threading;
+using HaloAgent.Core.Models;
 using Host.Desktop.Core.Models;
 using Host.Desktop.LlmGateway.Models;
 

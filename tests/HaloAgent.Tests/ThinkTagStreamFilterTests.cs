@@ -7,6 +7,7 @@ using System.Net;
 using System.Net.Http;
 using System.Text;
 using System.Threading.Tasks;
+using HaloAgent.Core.Models;
 using HaloAgent.LlmGateway.Adapters;
 using Host.Desktop.Core.Models;
 using Host.Desktop.Infrastructure.Storage;

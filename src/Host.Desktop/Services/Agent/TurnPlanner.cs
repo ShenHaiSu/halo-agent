@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using HaloAgent.Core.Models;
 using HaloAgent.Core.Results;
 using HaloAgent.Services.Agent;
 using Host.Desktop.Core.Models;

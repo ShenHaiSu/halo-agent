@@ -12,6 +12,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Channels;
 using System.Threading.Tasks;
+using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Logging;
 using Host.Desktop.Core.Models;
 using Host.Desktop.Infrastructure.Network;
