@@ -2,8 +2,9 @@ using System.Diagnostics;
 using System.Text.Json;
 using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Logging;
+using HaloAgent.Tools;
 using Host.Desktop.Core.Models;
-using Host.Desktop.Infrastructure.Storage;
+using Host.Desktop.Tools.Adapters;
 using Host.Desktop.Tools.Safety;
 using Host.Desktop.Tools.Validation;
 
@@ -18,6 +19,13 @@ namespace Host.Desktop.Tools.BuiltIn;
 public sealed class ViewImageTool : IToolHandler
 {
     public const int SummaryMaxChars = 6000;
+
+    /// <summary>
+    /// 图片存储消费端接口实例（D5）。无参构造（ToolRegistry 反射注册）走宿主适配器默认实现；
+    /// 组合根/测试可通过本属性注入替代实现，不破坏 Activator.CreateInstance 的 17 工具计数。
+    /// 注：默认实现暂驻宿主，5.2/5.3 工具下沉时改由组合根显式注入即可移除本 using。
+    /// </summary>
+    public static IImageAttachmentStore Store { get; set; } = new HostImageAttachmentStoreAdapter();
 
     public string Name => "view_image";
 
@@ -188,7 +196,7 @@ public sealed class ViewImageTool : IToolHandler
                 );
             }
 
-            if (!ImageAttachmentStore.IsSupportedExtension(fullPath))
+            if (!Store.IsSupportedExtension(fullPath))
             {
                 // S3 §4.1：非 jpg/png/webp 一律 NOT_AN_IMAGE（含 svg/gif/bmp 一刀切拒绝）。
                 // S7-E4：文案统一走 UnsupportedTypeReason，并给 SVG 指路 read_file（不进视觉链路）。
@@ -216,7 +224,7 @@ public sealed class ViewImageTool : IToolHandler
             try
             {
                 var fi = new FileInfo(fullPath);
-                if (fi.Length > ImageAttachmentStore.MaxImageBytes)
+                if (fi.Length > ImageAttachmentLimits.MaxImageBytes)
                 {
                     // S3 §4.1：超限走 IMAGE_TOO_LARGE，payload 含 {limit, actual} 供模型/前端判量级。
                     return Task.FromResult(
@@ -224,7 +232,7 @@ public sealed class ViewImageTool : IToolHandler
                             ErrorCodes.ImageTooLarge,
                             $"图片超限：'{PathSafetyValidator.ToDisplayPath(workspaceRoot, fullPath)}'（{fi.Length / 1024} KB，上限 10MB）。请压缩后重试。",
                             payloadJson: BuildTooLargePayload(
-                                ImageAttachmentStore.MaxImageBytes,
+                                ImageAttachmentLimits.MaxImageBytes,
                                 fi.Length
                             ),
                             durationMs: sw.ElapsedMilliseconds
@@ -234,9 +242,9 @@ public sealed class ViewImageTool : IToolHandler
                 // S2 有界读：快筛之后仍走 take(limit+1) 限长读，防 TOCTOU（先 stat 后读之间文件被替换撑大）。
                 // S3：失败统一走 IMAGE_TOO_LARGE（含 io/empty），payload 记 limit 与 stat 到的 actual，不抛、不中断整轮。
                 if (
-                    !ImageAttachmentStore.TryReadBounded(
+                    !Store.TryReadBounded(
                         fullPath,
-                        ImageAttachmentStore.MaxImageBytes,
+                        ImageAttachmentLimits.MaxImageBytes,
                         out byte[]? bounded
                     )
                     || bounded == null
@@ -247,7 +255,7 @@ public sealed class ViewImageTool : IToolHandler
                             ErrorCodes.ImageTooLarge,
                             $"图片超限：'{PathSafetyValidator.ToDisplayPath(workspaceRoot, fullPath)}'（{fi.Length / 1024} KB，上限 10MB）。请压缩后重试。",
                             payloadJson: BuildTooLargePayload(
-                                ImageAttachmentStore.MaxImageBytes,
+                                ImageAttachmentLimits.MaxImageBytes,
                                 fi.Length
                             ),
                             durationMs: sw.ElapsedMilliseconds
@@ -263,8 +271,8 @@ public sealed class ViewImageTool : IToolHandler
                 );
             }
 
-            string mime = ImageAttachmentStore.MimeFromExtension(fullPath);
-            if (!ImageAttachmentStore.CheckMagic(raw, mime))
+            string mime = Store.MimeFromExtension(fullPath);
+            if (!Store.CheckMagic(raw, mime))
             {
                 return Task.FromResult(
                     ToolResult.FailCode(
@@ -278,11 +286,11 @@ public sealed class ViewImageTool : IToolHandler
             // need09-fix：无损入库：detail 仅作为发模清晰度提示（见摘要），落盘永远保留原字节；
             // 同图重读 sha 一致，直接命中去重缓存；历史读取 ResolveDataUrl 原样回传，永不降质。
             detail = VisionDefaults.NormalizeDetail(detail);
-            var (bytes, normMime, w, h) = ImageAttachmentStore.PrepareLossless(raw, mime);
+            var (bytes, normMime, w, h) = Store.PrepareLossless(raw, mime);
             string dataRoot = string.IsNullOrWhiteSpace(context.DataRoot)
                 ? Path.GetTempPath()
                 : context.DataRoot;
-            var (imgRef, _) = ImageAttachmentStore.SaveImage(
+            var (imgRef, _) = Store.SaveImage(
                 dataRoot,
                 context.WorkspaceId ?? string.Empty,
                 context.SessionId ?? string.Empty,

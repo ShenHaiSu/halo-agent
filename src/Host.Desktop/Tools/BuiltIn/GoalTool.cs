@@ -1,7 +1,6 @@
 using System.Text.Json;
 using HaloAgent.Core.Models;
-using Host.Desktop.Core.Models;
-using Host.Desktop.Infrastructure.Storage;
+using HaloAgent.Tools;
 using Host.Desktop.Tools.Validation;
 
 namespace Host.Desktop.Tools.BuiltIn;
@@ -10,12 +9,19 @@ namespace Host.Desktop.Tools.BuiltIn;
 [HaloAgent.Tools.Tool("goal_tool")]
 public sealed class GoalTool : IToolHandler
 {
-    private readonly Func<string, string, Services.GoalService>? _serviceFactory;
+    private readonly Func<string, string, IGoalService>? _serviceFactory;
+
+    /// <summary>
+    /// 组合根注入的反射无参构造路径工厂：(workspaceId, sessionId, dataRoot) → IGoalService。
+    /// 保留无参构造以不破坏 ToolRegistry 的 Activator.CreateInstance 注册（17 工具计数）。
+    /// 测试可用带参构造直接注入 Func&lt;string,string,IGoalService&gt;。
+    /// </summary>
+    public static Func<string, string, string, IGoalService>? DefaultServiceFactory { get; set; }
 
     public GoalTool()
         : this(serviceFactory: null) { }
 
-    public GoalTool(Func<string, string, Services.GoalService>? serviceFactory = null)
+    public GoalTool(Func<string, string, IGoalService>? serviceFactory = null)
     {
         _serviceFactory = serviceFactory;
     }
@@ -131,14 +137,27 @@ public sealed class GoalTool : IToolHandler
                     )
                 );
             }
-            var svc =
-                _serviceFactory != null
-                    ? _serviceFactory(ws, sess)
-                    : new Services.GoalService(
-                        string.IsNullOrWhiteSpace(context.DataRoot)
-                            ? System.IO.Path.GetTempPath()
-                            : context.DataRoot
-                    );
+            IGoalService svc;
+            if (_serviceFactory != null)
+                svc = _serviceFactory(ws, sess);
+            else if (DefaultServiceFactory != null)
+                svc = DefaultServiceFactory(
+                    ws,
+                    sess,
+                    string.IsNullOrWhiteSpace(context.DataRoot)
+                        ? System.IO.Path.GetTempPath()
+                        : context.DataRoot
+                );
+            else
+            {
+                sw.Stop();
+                return Task.FromResult(
+                    ToolResult.Fail(
+                        "[GOAL_VALIDATION] goal_tool 依赖未注入（组合根未配置 DefaultServiceFactory）。",
+                        durationMs: sw.ElapsedMilliseconds
+                    )
+                );
+            }
 
             (SessionGoal goal, bool corrupted) loaded;
             try
@@ -176,7 +195,7 @@ public sealed class GoalTool : IToolHandler
                     ToolResult.Ok(SlimJson(saved), durationMs: sw.ElapsedMilliseconds)
                 );
             }
-            catch (Services.GoalValidationException gex)
+            catch (GoalValidationException gex)
             {
                 sw.Stop();
                 string prefix =
@@ -220,12 +239,22 @@ public sealed class GoalTool : IToolHandler
         };
     }
 
+    /// <summary>
+    /// 宿主 HaloJsonOptions.CompactCamelCase 的同源本地镜像：camelCase + 大小写不敏感 +
+    /// 不缩进 + UnsafeRelaxedJsonEscaping，行为等价；不引用宿主 Infrastructure.Storage。
+    /// </summary>
+    private static readonly JsonSerializerOptions CompactCamelCase =
+        new()
+        {
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+            PropertyNameCaseInsensitive = true,
+            WriteIndented = false,
+            Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+        };
+
     internal static string SlimJson(SessionGoal g)
     {
-        string json = JsonSerializer.Serialize(
-            SlimObj(g),
-            Infrastructure.Storage.HaloJsonOptions.CompactCamelCase
-        );
+        string json = JsonSerializer.Serialize(SlimObj(g), CompactCamelCase);
         if (json.Length > 2000)
             json = json[..2000];
         return json;

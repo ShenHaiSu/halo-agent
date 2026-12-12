@@ -7,6 +7,7 @@ using Host.Desktop.LlmGateway;
 using Host.Desktop.Plugins;
 using Host.Desktop.Services;
 using Host.Desktop.Tools;
+using Host.Desktop.Tools.Adapters;
 using Host.Desktop.Tools.BuiltIn;
 
 namespace Host.Desktop.Startup;
@@ -100,6 +101,12 @@ public static class ServiceRegistration
 
     public static void AddTools(HaloServiceProvider p)
     {
+        // Stage 5.1：Tools 消费端接口的宿主适配器注入。
+        // ToolRegistry 以 Activator.CreateInstance 无参构造反射创建 GoalTool/ViewImageTool，
+        // 故用静态工厂/属性注入而非改构造函数，17 工具注册计数不受影响。
+        GoalTool.DefaultServiceFactory = (ws, sess, dataRoot) =>
+            new HostGoalServiceAdapter(new GoalService(dataRoot));
+        ViewImageTool.Store = new HostImageAttachmentStoreAdapter();
         p.AddSingleton(sp => new ToolRegistry());
     }
 
