@@ -4,8 +4,8 @@ using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using HaloAgent.Core.Models;
+using HaloAgent.Infrastructure.Network;
 using Host.Desktop.Core.Models;
-using Host.Desktop.Infrastructure.Network;
 
 namespace Host.Desktop.LlmGateway.Models;
 

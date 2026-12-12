@@ -6,8 +6,8 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using HaloAgent.Infrastructure.Logging;
+using HaloAgent.Infrastructure.Network;
 using Host.Desktop.Core.Models;
-using Host.Desktop.Infrastructure.Network;
 using Host.Desktop.Infrastructure.Storage;
 using Host.Desktop.LlmGateway.Models;
 

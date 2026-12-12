@@ -3,8 +3,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
+using HaloAgent.Infrastructure.Network;
 using Host.Desktop.Core.Models;
-using Host.Desktop.Infrastructure.Network;
 using Host.Desktop.Services;
 using Xunit;
 

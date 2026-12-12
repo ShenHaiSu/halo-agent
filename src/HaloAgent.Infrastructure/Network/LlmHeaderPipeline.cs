@@ -1,9 +1,8 @@
 using System.Text;
 using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Logging;
-using Host.Desktop.Core.Models;
 
-namespace Host.Desktop.Infrastructure.Network;
+namespace HaloAgent.Infrastructure.Network;
 
 /// <summary>
 /// P0-1 唯一 Header 装配线：清洗 → 去重 → 上限 → 注入。

@@ -209,7 +209,7 @@ public sealed class Stage06PromptTests : IDisposable
             MaxContextTokens = 128000,
             MaxOutputTokens = 4096
         };
-        var headerCtx = new Host.Desktop.Infrastructure.Network.HeaderResolutionContext(
+        var headerCtx = new HaloAgent.Infrastructure.Network.HeaderResolutionContext(
             "ws",
             "n",
             "p",

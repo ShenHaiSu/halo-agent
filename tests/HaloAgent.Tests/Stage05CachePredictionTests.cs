@@ -1,8 +1,8 @@
 #nullable enable
 using System.Collections.Generic;
 using HaloAgent.Core.Models;
+using HaloAgent.Infrastructure.Network;
 using Host.Desktop.Core.Models;
-using Host.Desktop.Infrastructure.Network;
 using Host.Desktop.LlmGateway.Models;
 using Host.Desktop.Services;
 using Xunit;

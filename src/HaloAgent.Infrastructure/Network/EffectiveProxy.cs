@@ -8,10 +8,8 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using HaloAgent.Infrastructure.Logging;
-using Host.Desktop.Core.Models;
-using Host.Desktop.Infrastructure.Storage;
 
-namespace Host.Desktop.Infrastructure.Network;
+namespace HaloAgent.Infrastructure.Network;
 
 /// <summary>
 /// 最终生效的代理类别

@@ -8,9 +8,9 @@ using System.Threading;
 using System.Threading.Tasks;
 using HaloAgent.Core.Models;
 using HaloAgent.Core.Results;
+using HaloAgent.Infrastructure.Network;
 using Host.Desktop.Core.Models;
 using Host.Desktop.Infrastructure.Config;
-using Host.Desktop.Infrastructure.Network;
 using Host.Desktop.Infrastructure.Storage;
 using Host.Desktop.LlmGateway;
 using Host.Desktop.LlmGateway.Adapters;
@@ -385,7 +385,7 @@ public sealed class Stage11ToolImageWiringTests : IDisposable
             RequestId = "req-fix",
             Provider = provider,
             Model = model,
-            HeaderContext = new Host.Desktop.Infrastructure.Network.HeaderResolutionContext(
+            HeaderContext = new HaloAgent.Infrastructure.Network.HeaderResolutionContext(
                 "ws",
                 "ws",
                 "/tmp",

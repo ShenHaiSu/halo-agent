@@ -1,6 +1,6 @@
+using HaloAgent.Infrastructure.Network;
 using Host.Desktop.Core.Models;
 using Host.Desktop.Infrastructure.Config;
-using Host.Desktop.Infrastructure.Network;
 using Host.Desktop.LlmGateway;
 using Host.Desktop.LlmGateway.Models;
 

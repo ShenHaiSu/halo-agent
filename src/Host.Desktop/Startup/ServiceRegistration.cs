@@ -1,6 +1,6 @@
+using HaloAgent.Infrastructure.Network;
 using Host.Desktop.Bridge;
 using Host.Desktop.Infrastructure.Config;
-using Host.Desktop.Infrastructure.Network;
 using Host.Desktop.Infrastructure.Storage;
 using Host.Desktop.LlmGateway;
 using Host.Desktop.Plugins;

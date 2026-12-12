@@ -1,7 +1,7 @@
 using System.Net.Http;
 using HaloAgent.Core.Models;
+using HaloAgent.Infrastructure.Network;
 using Host.Desktop.Core.Models;
-using Host.Desktop.Infrastructure.Network;
 using Host.Desktop.LlmGateway;
 using Host.Desktop.LlmGateway.Models;
 using Host.Desktop.Services;

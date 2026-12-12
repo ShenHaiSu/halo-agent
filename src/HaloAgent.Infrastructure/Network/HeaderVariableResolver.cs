@@ -3,9 +3,8 @@ using System.Text;
 using System.Text.RegularExpressions;
 using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure;
-using Host.Desktop.Core.Models;
 
-namespace Host.Desktop.Infrastructure.Network;
+namespace HaloAgent.Infrastructure.Network;
 
 /// <summary>
 /// 自定义请求头预设变量解析上下文

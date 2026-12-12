@@ -1,5 +1,5 @@
 using System.Collections.Concurrent;
-using Host.Desktop.Infrastructure.Network;
+using HaloAgent.Infrastructure.Network;
 
 namespace Host.Desktop.LlmGateway;
 

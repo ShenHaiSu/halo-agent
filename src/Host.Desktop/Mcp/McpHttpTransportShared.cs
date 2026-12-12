@@ -1,8 +1,8 @@
 using System.Net.Http.Headers;
 using System.Text.Json;
 using HaloAgent.Infrastructure.Logging;
+using HaloAgent.Infrastructure.Network;
 using HaloAgent.Infrastructure.Storage;
-using Host.Desktop.Infrastructure.Network;
 using Host.Desktop.Infrastructure.Storage;
 
 namespace Host.Desktop.Mcp;

@@ -1,7 +1,7 @@
 using System.Net;
 using Microsoft.Win32;
 
-namespace Host.Desktop.Infrastructure.Network;
+namespace HaloAgent.Infrastructure.Network;
 
 /// <summary>
 /// 操作系统代理状态实时快照

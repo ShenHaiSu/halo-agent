@@ -11,10 +11,8 @@ using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure;
 using HaloAgent.Infrastructure.Logging;
 using HaloAgent.Infrastructure.Storage;
-using Host.Desktop.Core.Models;
-using Host.Desktop.Infrastructure.Storage;
 
-namespace Host.Desktop.Infrastructure.Network;
+namespace HaloAgent.Infrastructure.Network;
 
 /// <summary>
 /// 全局唯一网络请求入口与代理连接池中枢（ProxyHub）。
