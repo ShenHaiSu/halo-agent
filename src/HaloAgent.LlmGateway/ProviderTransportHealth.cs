@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
-using HaloAgent.Infrastructure.Network;
 
-namespace Host.Desktop.LlmGateway;
+namespace HaloAgent.LlmGateway;
 
 /// <summary>P0-2 传输健康：同 origin 连续 2 次无响应才判死；30s 节流重建，先装新后关旧。</summary>
 public static class ProviderTransportHealth

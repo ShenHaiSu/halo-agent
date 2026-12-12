@@ -1,6 +1,4 @@
-using HaloAgent.Infrastructure.Logging;
-
-namespace Host.Desktop.LlmGateway;
+namespace HaloAgent.LlmGateway;
 
 /// <summary>
 /// P0-2 重试分池：429 与 transient 分池、服务端 delay 优先、全局封顶、可取消 sleep。
