@@ -7,9 +7,9 @@ using System.Threading.Tasks;
 using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Storage;
 using HaloAgent.LlmGateway.Models;
+using HaloAgent.Services;
 using Host.Desktop.Infrastructure.Storage;
 using Host.Desktop.LlmGateway.Models;
-using Host.Desktop.Services;
 using Xunit;
 
 namespace HaloAgent.Tests;

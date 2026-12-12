@@ -1,5 +1,6 @@
 using System.Text.Json;
 using HaloAgent.Core.Models;
+using HaloAgent.Services;
 using HaloAgent.Tools;
 using Host.Desktop.Services;
 

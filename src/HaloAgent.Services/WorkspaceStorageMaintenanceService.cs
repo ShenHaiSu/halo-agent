@@ -2,9 +2,8 @@ using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Logging;
 using HaloAgent.Infrastructure.Storage;
 using HaloAgent.Services;
-using Host.Desktop.Infrastructure.Storage;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services;
 
 /// <summary>
 /// 工作区历史库空间治理领域服务：手动压实与备份清理的唯一编排入口。
@@ -12,14 +11,14 @@ namespace Host.Desktop.Services;
 /// </summary>
 public sealed class WorkspaceStorageMaintenanceService
 {
-    private readonly StoragePathManager _storage;
+    private readonly IStoragePathProvider _storage;
     private readonly ISessionRepository _sessions;
     private readonly SessionOperationCoordinator _coordinator;
     private readonly WorkspaceLifecycleGate _gate;
     private readonly WorkspaceDatabaseMaintenance _maintenance;
 
     public WorkspaceStorageMaintenanceService(
-        StoragePathManager storage,
+        IStoragePathProvider storage,
         ISessionRepository? sessions = null,
         SessionOperationCoordinator? coordinator = null,
         WorkspaceLifecycleGate? gate = null

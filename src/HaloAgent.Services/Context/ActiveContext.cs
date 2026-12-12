@@ -1,6 +1,6 @@
 using HaloAgent.Core.Models;
 
-namespace Host.Desktop.Services.Context;
+namespace HaloAgent.Services.Context;
 
 /// <summary>
 /// P007：活跃切片（真正进模型上下文的那段）。唯一定义处——

@@ -11,9 +11,8 @@ using HaloAgent.Infrastructure.Network;
 using HaloAgent.Infrastructure.Storage;
 using HaloAgent.LlmGateway.Models;
 using HaloAgent.Services;
-using Host.Desktop.Infrastructure.Storage;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services;
 
 public sealed partial class WorkspaceSessionService : IWorkspaceSessionService
 {
@@ -496,7 +495,7 @@ public sealed partial class WorkspaceSessionService : IWorkspaceSessionService
     /// 纯函数：重建愈合后的历史。缺回包的 assistant tool_call 在其后原地补 synthetic cancelled tool；
     /// 找不到归属 assistant 的 tool 消息直接丢弃（否则下轮发模型必 400）。
     /// </summary>
-    internal static (
+    public static (
         List<UnifiedChatMessage> Fixed,
         int Synthetic,
         int RemovedOrphans

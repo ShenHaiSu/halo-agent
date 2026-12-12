@@ -12,7 +12,7 @@ using HaloAgent.Infrastructure.Storage;
 using HaloAgent.LlmGateway.Models;
 using HaloAgent.Services;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services;
 
 public sealed partial class WorkspaceSessionService : IWorkspaceSessionService
 {
@@ -140,7 +140,7 @@ public sealed partial class WorkspaceSessionService : IWorkspaceSessionService
     /// need05-03：Append 后半段“存 meta+刷 index”抽取，供压缩重写复用（纯搬代码，不改语义）。
     /// 注意：调用方须已持有会话级互斥（Append 持 _sessionAppendLocks[sessionId]，压缩持同一把锁）。
     /// </summary>
-    internal async Task RefreshMetaIndexAsync(
+    public async Task RefreshMetaIndexAsync(
         string workspaceId,
         string sessionId,
         SessionMetadata meta,
@@ -173,7 +173,7 @@ public sealed partial class WorkspaceSessionService : IWorkspaceSessionService
     }
 
     /// <summary>need05-03：供压缩服务持有追加锁（与 AppendSessionMessageAsync 同一把锁，天然互斥）。</summary>
-    internal SemaphoreSlim GetSessionAppendLock(string sessionId) =>
+    public SemaphoreSlim GetSessionAppendLock(string sessionId) =>
         _sessionAppendLocks.GetOrAdd(sessionId, _ => new SemaphoreSlim(1, 1));
 
     public async Task<bool> UpdateSessionTitleAsync(

@@ -12,7 +12,7 @@ using HaloAgent.Infrastructure.Storage;
 using HaloAgent.LlmGateway.Models;
 using HaloAgent.Services;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services;
 
 /// <summary>
 /// 工作区与会话领域服务实现
@@ -62,7 +62,7 @@ public sealed partial class WorkspaceSessionService : IWorkspaceSessionService
     }
 
     /// <summary>need05-03：供压缩服务做备份/原子重写（调用方须持有追加锁）。</summary>
-    internal ISessionRepository SessionRepository => _sessionRepository;
+    public ISessionRepository SessionRepository => _sessionRepository;
 
     public static string NormalizePath(string path)
     {

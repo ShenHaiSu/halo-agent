@@ -2,7 +2,7 @@ using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Logging;
 using HaloAgent.Infrastructure.Storage;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services;
 
 public sealed record CompactCommitResult(long TurnSeq, string? MetadataWarning);
 
@@ -201,7 +201,7 @@ public sealed partial class WorkspaceSessionService
         return null;
     }
 
-    internal async Task<(long? FromSeq, long? ToSeq)> GetMessageSequenceRangeAsync(
+    public async Task<(long? FromSeq, long? ToSeq)> GetMessageSequenceRangeAsync(
         string workspaceId,
         string sessionId,
         string fromMessageId,

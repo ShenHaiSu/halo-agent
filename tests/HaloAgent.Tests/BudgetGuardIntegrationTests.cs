@@ -1,3 +1,4 @@
+using HaloAgent.Services;
 using HaloAgent.Services.Agent;
 using Host.Desktop.Services;
 using Xunit;

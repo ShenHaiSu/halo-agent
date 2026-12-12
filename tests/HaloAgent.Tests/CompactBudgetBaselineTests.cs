@@ -4,7 +4,6 @@ using System.Collections.Generic;
 using HaloAgent.Core.Models;
 using HaloAgent.LlmGateway.Models;
 using HaloAgent.Services;
-using Host.Desktop.Services;
 using Xunit;
 
 namespace HaloAgent.Tests;

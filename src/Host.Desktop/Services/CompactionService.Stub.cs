@@ -4,6 +4,9 @@ using HaloAgent.Infrastructure.Logging;
 using HaloAgent.Infrastructure.Network;
 using HaloAgent.Infrastructure.Storage;
 using HaloAgent.LlmGateway.Models;
+using HaloAgent.Services;
+using HaloAgent.Services.Context;
+using Context = HaloAgent.Services.Context;
 
 namespace Host.Desktop.Services;
 

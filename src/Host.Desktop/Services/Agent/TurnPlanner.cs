@@ -11,8 +11,10 @@ using HaloAgent.LlmGateway;
 using HaloAgent.LlmGateway.Models;
 using HaloAgent.Services;
 using HaloAgent.Services.Agent;
+using HaloAgent.Services.Context;
 using HaloAgent.Tools;
 using Host.Desktop.Infrastructure.Config;
+using Context = HaloAgent.Services.Context;
 
 namespace Host.Desktop.Services;
 

@@ -641,7 +641,7 @@ public sealed partial class HostBridgeFacade
                     "SUB_READONLY",
                     "子会话不可操作"
                 );
-            if (_workspaceSessionService is not Services.WorkspaceSessionService concrete)
+            if (_workspaceSessionService is not WorkspaceSessionService concrete)
                 return HaloAgent.Bridge.Contracts.BridgeResponse<CompactionRepairReport>.Fail(
                     "UNSUPPORTED_SERVICE",
                     "当前会话服务不支持压缩历史修复"
@@ -690,7 +690,7 @@ public sealed partial class HostBridgeFacade
                 );
             using (lease)
             {
-                if (_workspaceSessionService is not Services.WorkspaceSessionService concrete)
+                if (_workspaceSessionService is not WorkspaceSessionService concrete)
                     return HaloAgent.Bridge.Contracts.BridgeResponse<HistoryRestoreResult>.Fail(
                         "UNSUPPORTED_SERVICE",
                         "当前会话服务不支持恢复"

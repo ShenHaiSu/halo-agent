@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
 using HaloAgent.Core.Models;
+using HaloAgent.Services;
 using HaloAgent.Tools;
 using HaloAgent.Tools.Validation;
 using Host.Desktop.Services;

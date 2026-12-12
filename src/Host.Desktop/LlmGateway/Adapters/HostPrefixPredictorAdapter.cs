@@ -5,7 +5,6 @@ using HaloAgent.Core.Models;
 using HaloAgent.LlmGateway;
 using HaloAgent.LlmGateway.Models;
 using HaloAgent.Services;
-using Host.Desktop.Services;
 
 namespace Host.Desktop.LlmGateway.Adapters;
 

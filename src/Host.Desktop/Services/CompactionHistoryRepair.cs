@@ -2,6 +2,7 @@ using System.Text.Json;
 using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Logging;
 using HaloAgent.Infrastructure.Storage;
+using HaloAgent.Services;
 
 namespace Host.Desktop.Services;
 

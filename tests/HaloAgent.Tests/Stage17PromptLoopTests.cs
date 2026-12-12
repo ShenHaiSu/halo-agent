@@ -9,7 +9,6 @@ using HaloAgent.LlmGateway.Models;
 using HaloAgent.Services;
 using HaloAgent.Tools;
 using HaloAgent.Tools.Hooks;
-using Host.Desktop.Services;
 using Xunit;
 
 namespace HaloAgent.Tests;

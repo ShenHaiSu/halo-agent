@@ -1,7 +1,8 @@
 using System.Text.Json;
 using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Storage;
-using Host.Desktop.Services.Context;
+using HaloAgent.Services;
+using HaloAgent.Services.Context;
 
 namespace Host.Desktop.Services;
 
