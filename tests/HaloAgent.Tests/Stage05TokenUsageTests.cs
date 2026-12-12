@@ -12,7 +12,6 @@ using HaloAgent.LlmGateway.Models;
 using HaloAgent.Services;
 using HaloAgent.Tools;
 using Host.Desktop.Infrastructure.Storage;
-using Host.Desktop.Services;
 using Xunit;
 
 namespace HaloAgent.Tests;

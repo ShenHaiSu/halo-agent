@@ -12,10 +12,8 @@ using HaloAgent.LlmGateway.Models;
 using HaloAgent.Services;
 using HaloAgent.Services.Agent;
 using HaloAgent.Tools;
-using Host.Desktop.Infrastructure.Config;
-using Host.Desktop.Infrastructure.Storage;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services;
 
 public interface IAgentOrchestrator
 {
@@ -47,17 +45,19 @@ public sealed partial class AgentOrchestrator : IAgentOrchestrator
     private readonly ITokenBudgetService _budgetService;
     private readonly ILlmGatewayClient _gatewayClient;
     private readonly ToolRegistry _toolRegistry;
-    private readonly StoragePathManager? _storageManager;
+    private readonly IStoragePathProvider? _storageManager;
 
     /// <summary>need22-B02：技能记忆服务（可选注入；为 null 时回退 new SkillMemoryService(_storageManager)）。</summary>
     private readonly SkillMemoryService? _skillMemoryService;
 
     /// <summary>need22-B02：回退构造的技能记忆服务缓存（避免每次取正文重复初始化目录）。</summary>
     private SkillMemoryService? _fallbackSkillMemoryService;
-    private readonly ProviderConfigService? _providerConfigService;
-    private readonly PromptConfigService? _promptConfigService;
-    private readonly AgentConfigService? _agentConfigService;
+    private readonly IProviderConfigService? _providerConfigService;
+    private readonly IPromptConfigService? _promptConfigService;
+    private readonly IAgentConfigService? _agentConfigService;
     private readonly UsageMetricsService? _usageMetrics;
+    private readonly IGoalService? _goalService;
+
     private readonly SubAgentCoordinator? _coordinator;
     private readonly IAgentEventSink _sink;
 
@@ -77,17 +77,18 @@ public sealed partial class AgentOrchestrator : IAgentOrchestrator
         ITokenBudgetService budgetService,
         ILlmGatewayClient gatewayClient,
         ToolRegistry? toolRegistry = null,
-        StoragePathManager? storageManager = null,
-        ProviderConfigService? providerConfigService = null,
-        PromptConfigService? promptConfigService = null,
+        IStoragePathProvider? storageManager = null,
+        IProviderConfigService? providerConfigService = null,
+        IPromptConfigService? promptConfigService = null,
         int maxIterations = 25,
-        AgentConfigService? agentConfigService = null,
+        IAgentConfigService? agentConfigService = null,
         UsageMetricsService? usageMetrics = null,
         SubAgentCoordinator? coordinator = null,
         SubPolicySnapshot? subPolicy = null,
         IAgentEventSink? sink = null,
         string agentRole = "main",
-        SkillMemoryService? skillMemoryService = null
+        SkillMemoryService? skillMemoryService = null,
+        IGoalService? goalService = null
     )
     {
         _sessionService = sessionService ?? throw new ArgumentNullException(nameof(sessionService));
@@ -96,6 +97,7 @@ public sealed partial class AgentOrchestrator : IAgentOrchestrator
         _toolRegistry = toolRegistry ?? new ToolRegistry();
         _storageManager = storageManager;
         _skillMemoryService = skillMemoryService;
+        _goalService = goalService;
         _providerConfigService = providerConfigService;
         _promptConfigService = promptConfigService;
         _agentConfigService = agentConfigService;

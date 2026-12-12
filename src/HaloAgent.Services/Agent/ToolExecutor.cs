@@ -12,9 +12,8 @@ using HaloAgent.LlmGateway.Models;
 using HaloAgent.Services;
 using HaloAgent.Services.Agent;
 using HaloAgent.Tools;
-using Host.Desktop.Infrastructure.Config;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services;
 
 /// <summary>need21-B03: 工具执行阶段（原 RunAgentTurnCore 调度块整体搬迁）。</summary>
 public sealed partial class AgentOrchestrator

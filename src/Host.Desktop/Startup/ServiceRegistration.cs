@@ -198,12 +198,15 @@ public static class ServiceRegistration
             sp.GetRequiredService<ILlmGatewayClient>(),
             sp.GetRequiredService<ToolRegistry>(),
             sp.GetRequiredService<StoragePathManager>(),
-            sp.GetRequiredService<ProviderConfigService>(),
+            sp.GetRequiredService<IProviderConfigService>(),
             sp.GetRequiredService<PromptConfigService>(),
             agentConfigService: sp.GetRequiredService<AgentConfigService>(),
             usageMetrics: sp.GetRequiredService<UsageMetricsService>(),
             coordinator: sp.GetRequiredService<SubAgentCoordinator>(),
-            sink: new CefAgentEventSink()
+            sink: new CefAgentEventSink(),
+            goalService: new HostGoalServiceAdapter(
+                new GoalService(sp.GetRequiredService<StoragePathManager>().CurrentDataRoot)
+            )
         ));
         p.AddSingleton<ICompactionService>(sp => new CompactionService(
             sp.GetRequiredService<IWorkspaceSessionService>(),

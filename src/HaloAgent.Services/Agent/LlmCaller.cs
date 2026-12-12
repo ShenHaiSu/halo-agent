@@ -12,9 +12,8 @@ using HaloAgent.LlmGateway.Models;
 using HaloAgent.Services;
 using HaloAgent.Services.Agent;
 using HaloAgent.Tools;
-using Host.Desktop.Infrastructure.Config;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services;
 
 /// <summary>need21-B03: LLM 调用辅助（落盘/截断/采样）。</summary>
 public sealed partial class AgentOrchestrator

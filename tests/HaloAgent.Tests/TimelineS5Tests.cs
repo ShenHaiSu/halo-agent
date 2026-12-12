@@ -10,7 +10,6 @@ using HaloAgent.Infrastructure.Storage;
 using HaloAgent.Services;
 using HaloAgent.Services.Agent;
 using Host.Desktop.Infrastructure.Storage;
-using Host.Desktop.Services;
 using Microsoft.Data.Sqlite;
 using Xunit;
 

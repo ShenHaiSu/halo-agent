@@ -1,6 +1,6 @@
 using HaloAgent.Core.Models;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services;
 
 /// <summary>
 /// 轮次终态统一落盘：缺失展示轮时只使用真实用户消息补建，已有轮只更新终态。

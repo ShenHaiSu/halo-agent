@@ -8,7 +8,6 @@ using HaloAgent.Services;
 using HaloAgent.Tools;
 using Host.Desktop.Infrastructure.Config;
 using Host.Desktop.Infrastructure.Storage;
-using Host.Desktop.Services;
 
 namespace Host.Desktop.Infrastructure.Adapters;
 
@@ -51,13 +50,18 @@ public sealed class HostSubAgentOrchestratorFactory : ISubAgentOrchestratorFacto
                 gateway,
                 toolRegistry,
                 storage as StoragePathManager,
-                providers is HostProviderConfigServiceAdapter hpcsa ? hpcsa.Inner : null,
+                providers,
                 prompts as PromptConfigService,
                 maxIterations: maxIterations,
                 agentConfigService: agentConfig as AgentConfigService,
                 usageMetrics: usage,
                 subPolicy: policy,
-                agentRole: "sub"
+                agentRole: "sub",
+                goalService: storage == null
+                    ? null
+                    : new Host.Desktop.Tools.Adapters.HostGoalServiceAdapter(
+                        new Host.Desktop.Services.GoalService(storage.CurrentDataRoot)
+                    )
             )
         );
 }

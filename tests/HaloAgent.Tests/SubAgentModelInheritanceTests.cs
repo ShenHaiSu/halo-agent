@@ -17,7 +17,6 @@ using Host.Desktop.Core.Models;
 using Host.Desktop.Infrastructure.Adapters;
 using Host.Desktop.Infrastructure.Config;
 using Host.Desktop.Infrastructure.Storage;
-using Host.Desktop.Services;
 using Xunit;
 
 namespace HaloAgent.Tests;
@@ -135,7 +134,7 @@ public sealed class SubAgentModelInheritanceTests : IDisposable
             gateway,
             ToolRoleRegistries.ForMainRole(policy),
             _storage,
-            providerConfigService: _providers,
+            providerConfigService: new HostProviderConfigServiceAdapter(_providers),
             agentConfigService: _agentService,
             coordinator: coordinator,
             subPolicy: policy,

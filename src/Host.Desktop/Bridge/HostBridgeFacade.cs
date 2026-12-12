@@ -12,7 +12,6 @@ using Host.Desktop.Infrastructure.Storage;
 using Host.Desktop.LlmGateway;
 using Host.Desktop.ModelCatalog;
 using Host.Desktop.Plugins;
-using Host.Desktop.Services;
 
 namespace Host.Desktop.Bridge;
 
@@ -48,11 +47,16 @@ public sealed partial class HostBridgeFacade : IHostBridgeFacade
             _llmGatewayClient,
             ToolRegistryInternal,
             _storageManager,
-            _providerConfigService,
+            new Host.Desktop.Infrastructure.Adapters.HostProviderConfigServiceAdapter(
+                _providerConfigService
+            ),
             _promptConfigService,
             agentConfigService: _agentConfigService,
             usageMetrics: UsageMetricsServiceInternal,
-            coordinator: _subCoordinator
+            coordinator: _subCoordinator,
+            goalService: new Host.Desktop.Tools.Adapters.HostGoalServiceAdapter(
+                new Host.Desktop.Services.GoalService(_storageManager.CurrentDataRoot)
+            )
         );
 
     private ICompactionService CompactionService =>

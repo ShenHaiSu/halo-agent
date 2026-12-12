@@ -3,9 +3,8 @@ using HaloAgent.Core.Results;
 using HaloAgent.LlmGateway.Models;
 using HaloAgent.Services;
 using HaloAgent.Services.Agent;
-using Host.Desktop.Core.Models;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services;
 
 /// <summary>
 /// need21-B03: 单轮流水线上下文。承载 PreTurn  setup 与循环携带状态，
@@ -24,7 +23,7 @@ public sealed class TurnContext
     public WorkspaceInfo? Workspace { get; set; }
     public SessionMetadata? Session { get; set; }
     public UnifiedChatMessage? UserMessage { get; set; }
-    public ProviderConfig Provider { get; set; } = null!;
+    public ProviderConfigView Provider { get; set; } = null!;
     public ModelConfig Model { get; set; } = null!;
     public string? SkillIndexBlock { get; set; }
     public string? MemoryPinnedBlock { get; set; }
@@ -125,10 +124,7 @@ public sealed class LlmStreamState
     public UnifiedLlmRequest Request { get; init; } = null!;
     public System.Text.StringBuilder TextAcc { get; } = new();
     public System.Text.StringBuilder ReasoningAcc { get; } = new();
-    public Dictionary<
-        string,
-        Host.Desktop.Services.AgentOrchestrator.PendingToolCall
-    > PendingTools { get; set; } = new();
+    public Dictionary<string, AgentOrchestrator.PendingToolCall> PendingTools { get; set; } = new();
     public List<string> ToolOrder { get; set; } = new();
     public UnifiedTokenUsage? Usage { get; set; }
     public bool StreamCancelled { get; set; }

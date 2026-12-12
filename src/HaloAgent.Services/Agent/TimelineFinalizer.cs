@@ -1,7 +1,7 @@
 using HaloAgent.Core.Models;
 using HaloAgent.Services.Agent;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services;
 
 /// <summary>
 /// Turn finalization: pending drafts are resolved to process or final in a single transaction.

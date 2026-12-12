@@ -12,17 +12,15 @@ using HaloAgent.LlmGateway.Models;
 using HaloAgent.Services;
 using HaloAgent.Services.Agent;
 using HaloAgent.Tools;
-using Host.Desktop.Core.Models;
-using Host.Desktop.Infrastructure.Config;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services;
 
 /// <summary>need21-B03: 历史落盘/用量刷新。</summary>
 public sealed partial class AgentOrchestrator
 {
     private void CollectUsageRow(
         List<PendingUsageRow> rows,
-        ProviderConfig provider,
+        ProviderConfigView provider,
         ModelConfig model,
         UnifiedTokenUsage? usage,
         string status,

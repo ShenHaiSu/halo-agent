@@ -13,9 +13,8 @@ using HaloAgent.Services;
 using HaloAgent.Services.Agent;
 using HaloAgent.Tools;
 using HaloAgent.Tools.BuiltIn;
-using Host.Desktop.Infrastructure.Config;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services;
 
 /// <summary>need21-B03: 调度器（超时包装 + 流水线装配：Setup→Request→Call→Persist→Decide→Exec）。</summary>
 public sealed partial class AgentOrchestrator

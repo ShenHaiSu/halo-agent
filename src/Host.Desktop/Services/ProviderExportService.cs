@@ -7,7 +7,6 @@ using HaloAgent.Services;
 using Host.Desktop.Core.Models;
 using Host.Desktop.Infrastructure.Config;
 using Host.Desktop.Infrastructure.Storage;
-using Host.Desktop.Services;
 
 namespace Host.Desktop.Services;
 

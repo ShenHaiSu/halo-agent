@@ -10,10 +10,8 @@ using HaloAgent.Infrastructure.Storage;
 using HaloAgent.Services;
 using HaloAgent.Tools;
 using HaloAgent.Tools.BuiltIn;
-using Host.Desktop.Core.Models;
-using Host.Desktop.Infrastructure.Config;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services;
 
 /// <summary>
 /// need21-B03: 轮首准备阶段（原 RunAgentTurnCoreAsync 顶部 214-573 行整体搬迁）。
@@ -230,7 +228,8 @@ public sealed partial class AgentOrchestrator
         );
         try
         {
-            if (_storageManager != null)
+            // 装配点由宿主注入 IGoalService（HostGoalServiceAdapter），与原 _storageManager 门控在当前装配下同进退。
+            if (_goalService != null)
             {
                 string mainId = sessionId;
                 try
@@ -242,8 +241,7 @@ public sealed partial class AgentOrchestrator
                         mainId = ctx.Session.ParentSessionId!;
                 }
                 catch { }
-                var goalSvc = new GoalService(_storageManager);
-                var (g, _) = goalSvc.TryLoadGoal(workspaceId, mainId);
+                var (g, _) = _goalService.TryLoadGoal(workspaceId, mainId);
                 ctx.GoalBlock = SystemPromptBuilder.BuildGoalBlock(g);
                 if (
                     string.Equals(AgentRole, "sub", StringComparison.OrdinalIgnoreCase)
@@ -367,13 +365,13 @@ public sealed partial class AgentOrchestrator
         return new TurnPrepared { Ctx = ctx };
     }
 
-    private (ProviderConfig Provider, ModelConfig Model) ResolveProviderAndModel(
+    private (ProviderConfigView Provider, ModelConfig Model) ResolveProviderAndModel(
         string? providerId,
         string? modelId,
         SessionMetadata session
     )
     {
-        ProviderConfig? provider = null;
+        ProviderConfigView? provider = null;
         if (_providerConfigService != null)
         {
             try
@@ -399,7 +397,7 @@ public sealed partial class AgentOrchestrator
             }
         }
 
-        provider ??= new ProviderConfig
+        provider ??= new ProviderConfigView
         {
             Id = string.IsNullOrWhiteSpace(providerId) ? "provider_default" : providerId!,
             Name = "DefaultProvider",

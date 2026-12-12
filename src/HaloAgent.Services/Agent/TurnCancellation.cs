@@ -1,6 +1,6 @@
 using System.Threading;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services;
 
 /// <summary>
 /// 单轮取消源载体：把「用户取消」与「本轮超时」两个语义分开。

@@ -13,10 +13,9 @@ using HaloAgent.Services;
 using HaloAgent.Services.Agent;
 using HaloAgent.Services.Context;
 using HaloAgent.Tools;
-using Host.Desktop.Infrastructure.Config;
 using Context = HaloAgent.Services.Context;
 
-namespace Host.Desktop.Services;
+namespace HaloAgent.Services;
 
 /// <summary>need21-B03: 轮次规划/提示构造。</summary>
 public sealed partial class AgentOrchestrator

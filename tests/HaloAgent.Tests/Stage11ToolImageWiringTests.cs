@@ -16,9 +16,9 @@ using HaloAgent.LlmGateway.Models;
 using HaloAgent.Services;
 using HaloAgent.Tools;
 using Host.Desktop.Core.Models;
+using Host.Desktop.Infrastructure.Adapters;
 using Host.Desktop.Infrastructure.Config;
 using Host.Desktop.Infrastructure.Storage;
-using Host.Desktop.Services;
 using Xunit;
 
 namespace HaloAgent.Tests;
@@ -142,7 +142,7 @@ public sealed class Stage11ToolImageWiringTests : IDisposable
             gateway,
             new ToolRegistry(),
             _storageManager,
-            providerConfigService: pcs,
+            providerConfigService: new HostProviderConfigServiceAdapter(pcs),
             agentConfigService: cfgSvc
         );
         AgentTurnResult result = await orchestrator.RunAgentTurnAsync(
@@ -232,7 +232,7 @@ public sealed class Stage11ToolImageWiringTests : IDisposable
             gateway2,
             new ToolRegistry(),
             _storageManager,
-            providerConfigService: pcs2,
+            providerConfigService: new HostProviderConfigServiceAdapter(pcs2),
             agentConfigService: cfgSvc2
         );
         AgentTurnResult result = await orchestrator.RunAgentTurnAsync(
