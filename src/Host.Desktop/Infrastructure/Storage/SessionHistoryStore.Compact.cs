@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Text.Json;
 using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Logging;
-using Host.Desktop.Core.Models;
 using Microsoft.Data.Sqlite;
 
 namespace Host.Desktop.Infrastructure.Storage;

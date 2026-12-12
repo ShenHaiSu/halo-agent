@@ -1,4 +1,4 @@
-namespace Host.Desktop.Core.Models;
+namespace HaloAgent.Core.Models;
 
 /// <summary>消息语义 kind（DB messages.kind / UnifiedChatMessage.Kind）。NULL / 'chat' 视为普通消息。</summary>
 public static class MessageKind

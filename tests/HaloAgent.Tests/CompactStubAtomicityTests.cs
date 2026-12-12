@@ -1,4 +1,4 @@
-using Host.Desktop.Core.Models;
+using HaloAgent.Core.Models;
 using Host.Desktop.Infrastructure.Storage;
 using Host.Desktop.Services;
 using Host.Desktop.Services.Context;

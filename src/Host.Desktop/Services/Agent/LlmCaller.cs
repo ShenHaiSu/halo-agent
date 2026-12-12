@@ -10,7 +10,6 @@ using HaloAgent.LlmGateway;
 using HaloAgent.LlmGateway.Models;
 using HaloAgent.Services.Agent;
 using HaloAgent.Tools;
-using Host.Desktop.Core.Models;
 using Host.Desktop.Infrastructure.Config;
 using Host.Desktop.Infrastructure.Storage;
 
@@ -191,7 +190,7 @@ public sealed partial class AgentOrchestrator
                                 evt.TextDelta,
                                 curR?.BlockId,
                                 evt.Sequence,
-                                curR?.Tag ?? Host.Desktop.Core.Models.TimelineBlockTag.Process
+                                curR?.Tag ?? HaloAgent.Core.Models.TimelineBlockTag.Process
                             );
                         }
                         break;
@@ -216,7 +215,7 @@ public sealed partial class AgentOrchestrator
                                 evt.TextDelta,
                                 curT?.BlockId,
                                 evt.Sequence,
-                                curT?.Tag ?? Host.Desktop.Core.Models.TimelineBlockTag.Pending
+                                curT?.Tag ?? HaloAgent.Core.Models.TimelineBlockTag.Pending
                             );
                         }
                         break;

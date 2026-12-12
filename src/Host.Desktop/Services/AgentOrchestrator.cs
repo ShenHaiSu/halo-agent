@@ -3,13 +3,13 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using HaloAgent.Core.Models;
 using HaloAgent.Core.Results;
 using HaloAgent.Infrastructure.Network;
 using HaloAgent.LlmGateway;
 using HaloAgent.LlmGateway.Models;
 using HaloAgent.Services.Agent;
 using HaloAgent.Tools;
-using Host.Desktop.Core.Models;
 using Host.Desktop.Infrastructure.Config;
 using Host.Desktop.Infrastructure.Storage;
 

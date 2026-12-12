@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
@@ -10,7 +10,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Logging;
-using Host.Desktop.Core.Models;
 
 namespace Host.Desktop.Infrastructure.Storage;
 

@@ -1,7 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using HaloAgent.Core.Models;
-using Host.Desktop.Core.Models;
 
 namespace Host.Desktop.Infrastructure.Storage;
 

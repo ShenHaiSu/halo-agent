@@ -3,7 +3,6 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Logging;
-using Host.Desktop.Core.Models;
 
 namespace Host.Desktop.Infrastructure.Storage;
 

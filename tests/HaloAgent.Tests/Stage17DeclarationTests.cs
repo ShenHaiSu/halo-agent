@@ -8,7 +8,6 @@ using System.Threading.Tasks;
 using HaloAgent.Core.Models;
 using HaloAgent.Tools;
 using HaloAgent.Tools.Validation;
-using Host.Desktop.Core.Models;
 using Xunit;
 
 namespace HaloAgent.Tests;

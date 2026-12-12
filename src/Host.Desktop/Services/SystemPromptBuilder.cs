@@ -6,9 +6,9 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
+using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Network;
 using HaloAgent.Tools.Process;
-using Host.Desktop.Core.Models;
 using Host.Desktop.Mcp;
 
 namespace Host.Desktop.Services;

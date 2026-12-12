@@ -1,4 +1,4 @@
-using Host.Desktop.Core.Models;
+using HaloAgent.Core.Models;
 using Microsoft.Data.Sqlite;
 
 namespace Host.Desktop.Services;

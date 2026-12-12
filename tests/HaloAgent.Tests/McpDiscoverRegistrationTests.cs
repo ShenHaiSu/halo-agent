@@ -1,7 +1,7 @@
 using System.IO;
+using HaloAgent.Core.Models;
 using HaloAgent.Tools;
 using HaloAgent.Tools.Validation;
-using Host.Desktop.Core.Models;
 using Host.Desktop.Mcp;
 using Xunit;
 

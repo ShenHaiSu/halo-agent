@@ -1,7 +1,6 @@
 using HaloAgent.Core.Models;
-using Host.Desktop.Core.Models;
 
-namespace Host.Desktop.Core.Models;
+namespace HaloAgent.Core.Models;
 
 /// <summary>
 /// 配置迁移文档的业务根对象（序列化后再整体加密）。

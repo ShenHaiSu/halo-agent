@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
+using HaloAgent.Core.Models;
 using HaloAgent.LlmGateway.Models;
-using Host.Desktop.Core.Models;
 
 namespace Host.Desktop.Services;
 

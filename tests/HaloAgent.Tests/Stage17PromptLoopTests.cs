@@ -4,10 +4,10 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using HaloAgent.Core.Models;
 using HaloAgent.LlmGateway.Models;
 using HaloAgent.Tools;
 using HaloAgent.Tools.Hooks;
-using Host.Desktop.Core.Models;
 using Host.Desktop.Services;
 using Xunit;
 

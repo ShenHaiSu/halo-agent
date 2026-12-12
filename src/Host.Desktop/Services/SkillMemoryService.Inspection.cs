@@ -2,7 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using Host.Desktop.Core.Models;
+using HaloAgent.Core.Models;
 using Host.Desktop.Infrastructure.Storage;
 
 namespace Host.Desktop.Services;

@@ -1,5 +1,4 @@
 using HaloAgent.Core.Models;
-using Host.Desktop.Core.Models;
 
 namespace Host.Desktop.Infrastructure.Storage;
 

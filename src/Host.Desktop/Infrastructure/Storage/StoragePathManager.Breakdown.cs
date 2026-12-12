@@ -1,5 +1,5 @@
 using System.Linq;
-using Host.Desktop.Core.Models;
+using HaloAgent.Core.Models;
 
 namespace Host.Desktop.Infrastructure.Storage;
 

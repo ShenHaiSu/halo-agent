@@ -155,8 +155,8 @@ public sealed class Stage17PythonFallbackTests : IDisposable
         PythonAvailabilitySnapshot.OverrideForTests(NoPy());
         try
         {
-            var cfg = Host.Desktop.Core.Models.PromptDefaults.CreateDefault();
-            var ws = new Host.Desktop.Core.Models.WorkspaceInfo
+            var cfg = HaloAgent.Core.Models.PromptDefaults.CreateDefault();
+            var ws = new HaloAgent.Core.Models.WorkspaceInfo
             {
                 Id = "w",
                 Name = "w",

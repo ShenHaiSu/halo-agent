@@ -3,7 +3,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
-using Host.Desktop.Core.Models;
+using HaloAgent.Core.Models;
 using Host.Desktop.Infrastructure.Storage;
 using Host.Desktop.Services;
 using Xunit;

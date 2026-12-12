@@ -1,4 +1,4 @@
-namespace Host.Desktop.Core.Models;
+namespace HaloAgent.Core.Models;
 
 /// <summary>时间轴块展示类型：四值封闭，后端终裁，前端只做展示。</summary>
 public static class TimelineBlockKind

@@ -4,7 +4,7 @@ using System.IO;
 using System.Text.Json.Serialization;
 using HaloAgent.Core.Models;
 
-namespace Host.Desktop.Core.Models;
+namespace HaloAgent.Core.Models;
 
 /// <summary>
 /// 工作区信息模型（对应多项目工作路径）

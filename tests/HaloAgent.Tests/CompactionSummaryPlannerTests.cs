@@ -1,6 +1,5 @@
 using HaloAgent.Core.Models;
 using HaloAgent.LlmGateway.Models;
-using Host.Desktop.Core.Models;
 using Host.Desktop.Services;
 using Xunit;
 

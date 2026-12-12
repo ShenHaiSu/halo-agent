@@ -10,7 +10,6 @@ using HaloAgent.LlmGateway;
 using HaloAgent.LlmGateway.Models;
 using HaloAgent.Services.Agent;
 using HaloAgent.Tools;
-using Host.Desktop.Core.Models;
 using Host.Desktop.Infrastructure.Config;
 using Host.Desktop.Infrastructure.Storage;
 
@@ -217,14 +216,14 @@ public sealed partial class AgentOrchestrator
                     var historyStore = new Infrastructure.Storage.SessionHistoryStore(
                         _storageManager
                     );
-                    var resultBlock = new Core.Models.TimelineBlock
+                    var resultBlock = new HaloAgent.Core.Models.TimelineBlock
                     {
                         BlockId = toolBlockId,
                         TurnId = toolTurnId,
                         Iteration = iteration,
                         Sequence = HaloAgent.LlmGateway.LlmGatewayClient.AllocateTimelineSequence(),
-                        Kind = Core.Models.TimelineBlockKind.ToolResult,
-                        Tag = Core.Models.TimelineBlockTag.Process,
+                        Kind = HaloAgent.Core.Models.TimelineBlockKind.ToolResult,
+                        Tag = HaloAgent.Core.Models.TimelineBlockTag.Process,
                         CallId = call.CallId,
                         FunctionName = call.FunctionName,
                         Success = toolResult.Success,
@@ -299,8 +298,8 @@ public sealed partial class AgentOrchestrator
                     new
                     {
                         blockId = toolBlockId,
-                        tag = Core.Models.TimelineBlockTag.Process,
-                        reason = Core.Models.TimelineTagReason.Demote
+                        tag = HaloAgent.Core.Models.TimelineBlockTag.Process,
+                        reason = HaloAgent.Core.Models.TimelineTagReason.Demote
                     }
                 );
             }

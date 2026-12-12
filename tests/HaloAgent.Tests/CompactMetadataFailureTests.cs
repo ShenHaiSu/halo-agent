@@ -1,5 +1,4 @@
 using HaloAgent.Core.Models;
-using Host.Desktop.Core.Models;
 using Host.Desktop.Services;
 using Host.Desktop.Services.Context;
 using Xunit;

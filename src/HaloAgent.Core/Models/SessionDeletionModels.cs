@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace Host.Desktop.Core.Models;
+namespace HaloAgent.Core.Models;
 
 /// <summary>会话树删除的最终状态；数据库提交后不再回退为失败。</summary>
 [JsonConverter(typeof(SessionDeletionOutcomeJsonConverter))]

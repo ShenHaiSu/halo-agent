@@ -50,7 +50,7 @@ public sealed class BridgeResponseSnapshotTests
     [Fact]
     public void SessionDeletionResult_MatchesSnapshot()
     {
-        var result = new Host.Desktop.Core.Models.SessionDeletionResultDto
+        var result = new HaloAgent.Core.Models.SessionDeletionResultDto
         {
             Outcome = "partial",
             ErrorCode = "SESSION_DELETION_PARTIAL",
@@ -70,7 +70,7 @@ public sealed class BridgeResponseSnapshotTests
     [Fact]
     public void HistoryTurnDeleteResult_MatchesSnapshot()
     {
-        var result = Host.Desktop.Core.Models.HistoryTurnDeleteResult.Ok(
+        var result = HaloAgent.Core.Models.HistoryTurnDeleteResult.Ok(
             "uturn-msg-user",
             2,
             3,
@@ -87,13 +87,13 @@ public sealed class BridgeResponseSnapshotTests
     [Fact]
     public void SessionDeletionEnumsMapToExplicitCamelCaseStrings()
     {
-        var mapped = Host.Desktop.Core.Models.SessionDeletionResultDto.FromResult(
-            new Host.Desktop.Core.Models.SessionDeletionResult
+        var mapped = HaloAgent.Core.Models.SessionDeletionResultDto.FromResult(
+            new HaloAgent.Core.Models.SessionDeletionResult
             {
-                Outcome = Host.Desktop.Core.Models.SessionDeletionOutcome.NotFound,
-                Database = Host.Desktop.Core.Models.SessionDeletionStage.NotRequested,
-                Directories = Host.Desktop.Core.Models.SessionDeletionStage.Completed,
-                Index = Host.Desktop.Core.Models.SessionDeletionStage.Failed,
+                Outcome = HaloAgent.Core.Models.SessionDeletionOutcome.NotFound,
+                Database = HaloAgent.Core.Models.SessionDeletionStage.NotRequested,
+                Directories = HaloAgent.Core.Models.SessionDeletionStage.Completed,
+                Index = HaloAgent.Core.Models.SessionDeletionStage.Failed,
             }
         );
 

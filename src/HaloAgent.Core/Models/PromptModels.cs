@@ -1,6 +1,6 @@
 using System;
 
-namespace Host.Desktop.Core.Models;
+namespace HaloAgent.Core.Models;
 
 /// <summary>need06-02：前置提示词配置文档（全局 config/prompt.json，唯一事实源）。</summary>
 public class PromptConfigDocument

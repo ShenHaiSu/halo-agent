@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using HaloAgent.Core.Models;
 
-namespace Host.Desktop.Core.Models;
+namespace HaloAgent.Core.Models;
 
 /// <summary>轻量消息引用：仅含锚点投影所需字段，不携带正文、工具调用或图片字节。</summary>
 public sealed record HistoryMessageRef(string Id, string Role, string? Kind);

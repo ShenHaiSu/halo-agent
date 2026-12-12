@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using Host.Desktop.Core.Models;
+using HaloAgent.Core.Models;
 
 namespace Host.Desktop.Services;
 

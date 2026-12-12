@@ -1,4 +1,5 @@
 using System.Text.Json;
+using HaloAgent.Core.Models;
 using Host.Desktop.Core.Models;
 
 namespace Host.Desktop.ModelCatalog.ModelsDev;

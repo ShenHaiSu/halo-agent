@@ -1,5 +1,5 @@
 using System.Text.Json;
-using Host.Desktop.Core.Models;
+using HaloAgent.Core.Models;
 using Host.Desktop.Infrastructure.Storage;
 using Host.Desktop.ModelCatalog;
 using Xunit;

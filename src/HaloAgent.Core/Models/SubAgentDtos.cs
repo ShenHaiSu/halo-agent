@@ -1,4 +1,4 @@
-namespace Host.Desktop.Core.Models;
+namespace HaloAgent.Core.Models;
 
 /// <summary>need16 子会话详情 DTO。</summary>
 public sealed class SubSessionDetailDto

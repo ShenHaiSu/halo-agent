@@ -277,7 +277,7 @@ public sealed partial class AgentOrchestrator
             UsageRecorder.Flush(_usageMetrics, ctx.UsageRows, sessionId, workspaceId);
             await MarkTimelineTurnEndedAsync(
                     ctx,
-                    Core.Models.TimelineTurnStatus.Error,
+                    HaloAgent.Core.Models.TimelineTurnStatus.Error,
                     "TIMELINE_PERSIST_FAILED",
                     ex.Message,
                     null
@@ -331,7 +331,7 @@ public sealed partial class AgentOrchestrator
                 }
                 bool isFinal = string.Equals(
                     b.Tag,
-                    Core.Models.TimelineBlockTag.Final,
+                    HaloAgent.Core.Models.TimelineBlockTag.Final,
                     StringComparison.Ordinal
                 );
                 PublishTurnEvent(
@@ -342,8 +342,8 @@ public sealed partial class AgentOrchestrator
                         blockId = b.BlockId,
                         tag = b.Tag,
                         reason = isFinal
-                            ? Core.Models.TimelineTagReason.Finalize
-                            : Core.Models.TimelineTagReason.Demote
+                            ? HaloAgent.Core.Models.TimelineTagReason.Finalize
+                            : HaloAgent.Core.Models.TimelineTagReason.Demote
                     }
                 );
             }
@@ -435,7 +435,10 @@ public sealed partial class AgentOrchestrator
                     }
                 );
                 UsageRecorder.Flush(_usageMetrics, ctx.UsageRows, sessionId, workspaceId);
-                await MarkTimelineTurnEndedAsync(ctx, Core.Models.TimelineTurnStatus.Truncated)
+                await MarkTimelineTurnEndedAsync(
+                        ctx,
+                        HaloAgent.Core.Models.TimelineTurnStatus.Truncated
+                    )
                     .ConfigureAwait(false);
                 return PhaseOutcome.End(AgentTurnResult.Truncated(iteration, ctx.ToolExecutions));
             }

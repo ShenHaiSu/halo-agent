@@ -2,7 +2,6 @@ using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Network;
 using HaloAgent.LlmGateway;
 using HaloAgent.LlmGateway.Models;
-using Host.Desktop.Core.Models;
 using Host.Desktop.Infrastructure.Config;
 
 namespace Host.Desktop.Services;

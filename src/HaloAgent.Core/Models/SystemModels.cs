@@ -1,4 +1,4 @@
-namespace Host.Desktop.Core.Models;
+namespace HaloAgent.Core.Models;
 
 /// <summary>
 /// 固定在 %LocalAppData%\HaloAgent\bootstrap.json 的引导指针配置。

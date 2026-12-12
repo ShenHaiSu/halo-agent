@@ -1,4 +1,4 @@
-namespace Host.Desktop.Core.Models;
+namespace HaloAgent.Core.Models;
 
 /// <summary>
 /// 标题链路首轮取数 DTO（后端直读摘要层，与消息门无关；自动/手动标题共用）。

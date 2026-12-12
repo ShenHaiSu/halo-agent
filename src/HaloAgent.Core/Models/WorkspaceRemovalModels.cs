@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace Host.Desktop.Core.Models;
+namespace HaloAgent.Core.Models;
 
 /// <summary>工作区移除模式：解绑保留物理数据，彻底删除清理两个明确根目录。</summary>
 [JsonConverter(typeof(WorkspaceRemovalModeJsonConverter))]
@@ -115,7 +115,8 @@ public static class WorkspaceRemovalModeParser
 /// <summary>项目域检查原因码；不承载正文等敏感信息。</summary>
 public static class ProjectDomainReasons
 {
-    public const string NotFound = HaloAgent.Bridge.Contracts.HaloErrorCodes.NotFound;
+    // Core 零依赖：原常量引用 HaloAgent.Bridge.Contracts.HaloErrorCodes.NotFound 的值逐字内联，避免 Core→Bridge 反向引用（D5）。
+    public const string NotFound = "NOT_FOUND";
     public const string Empty = "EMPTY";
     public const string ValidEntries = "VALID_ENTRIES";
     public const string UnknownContent = "UNKNOWN_CONTENT";

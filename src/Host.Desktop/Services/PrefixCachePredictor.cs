@@ -5,7 +5,6 @@ using System.Linq;
 using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Network;
 using HaloAgent.LlmGateway.Models;
-using Host.Desktop.Core.Models;
 
 namespace Host.Desktop.Services;
 
