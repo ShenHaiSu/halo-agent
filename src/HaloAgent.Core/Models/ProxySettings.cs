@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace Host.Desktop.Core.Models;
+namespace HaloAgent.Core.Models;
 
 /// <summary>
 /// 全局代理模式枚举

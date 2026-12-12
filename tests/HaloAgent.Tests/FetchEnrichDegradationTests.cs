@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using HaloAgent.Core.Models;
 using Host.Desktop.Core.Models;
 using Host.Desktop.Infrastructure.Config;
 using Host.Desktop.Infrastructure.Network;
