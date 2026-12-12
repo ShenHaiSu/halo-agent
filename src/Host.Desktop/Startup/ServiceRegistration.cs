@@ -1,8 +1,11 @@
 using HaloAgent.Infrastructure.Network;
+using HaloAgent.Infrastructure.Storage;
 using HaloAgent.LlmGateway;
+using HaloAgent.Services;
 using HaloAgent.Tools;
 using HaloAgent.Tools.BuiltIn;
 using Host.Desktop.Bridge;
+using Host.Desktop.Infrastructure.Adapters;
 using Host.Desktop.Infrastructure.Config;
 using Host.Desktop.Infrastructure.Storage;
 using Host.Desktop.LlmGateway;
@@ -40,6 +43,8 @@ public static class ServiceRegistration
     public static void AddStorage(HaloServiceProvider p, StoragePathManager storage)
     {
         p.AddSingleton(storage);
+        // Stage 6 Step 0.2：存储路径根消费端接口 → 宿主 StoragePathManager（直接实现）。
+        p.AddSingleton<IStoragePathProvider>(storage);
         p.AddSingleton<ISessionRepository>(sp => new SessionRepository(
             sp.GetRequiredService<StoragePathManager>()
         ));
@@ -73,6 +78,12 @@ public static class ServiceRegistration
             sp.GetRequiredService<ProviderConfigService>(),
             sp.GetRequiredService<UsageMetricsService>()
         ));
+        // Stage 6 Step 0.2：配置消费端接口 → 宿主适配器/直接实现（不改动现有业务注册）。
+        p.AddSingleton<IProviderConfigService>(sp => new HostProviderConfigServiceAdapter(
+            sp.GetRequiredService<ProviderConfigService>()
+        ));
+        p.AddSingleton<IPromptConfigService>(sp => sp.GetRequiredService<PromptConfigService>());
+        p.AddSingleton<IAgentConfigService>(sp => sp.GetRequiredService<AgentConfigService>());
     }
 
     public static void AddGateway(HaloServiceProvider p)
@@ -127,6 +138,13 @@ public static class ServiceRegistration
             transportFactory: null,
             httpClientFactory: () => sp.GetRequiredService<HaloHttpClientFactory>().CreateClient(),
             auditRoot: (storage ?? sp.GetRequiredService<StoragePathManager>()).CurrentDataRoot
+        ));
+        // Stage 6 Step 0.3：MCP 消费端接口 → 宿主适配器（转发 McpClientManager）。
+        p.AddSingleton<IMcpPromptSource>(sp => new HostMcpPromptSourceAdapter(
+            sp.GetRequiredService<Host.Desktop.Mcp.McpClientManager>()
+        ));
+        p.AddSingleton<IMcpClientBridge>(sp => new HostMcpClientBridgeAdapter(
+            sp.GetRequiredService<Host.Desktop.Mcp.McpClientManager>()
         ));
     }
 

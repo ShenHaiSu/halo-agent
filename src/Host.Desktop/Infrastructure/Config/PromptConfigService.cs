@@ -1,6 +1,7 @@
 using System.Text.Json;
 using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Logging;
+using HaloAgent.Services;
 using Host.Desktop.Infrastructure.Storage;
 
 namespace Host.Desktop.Infrastructure.Config;
@@ -9,7 +10,7 @@ namespace Host.Desktop.Infrastructure.Config;
 /// need06-02：全局前置提示词配置服务（config/prompt.json + 原子写 + 启动初始化）。
 /// 对标 ProviderConfigService 范式；本配置无密钥，无需 DPAPI。
 /// </summary>
-public sealed class PromptConfigService
+public sealed class PromptConfigService : IPromptConfigService
 {
     private readonly StoragePathManager _storagePathManager;
     private readonly object _syncLock = new();

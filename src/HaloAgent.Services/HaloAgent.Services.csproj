@@ -1,3 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- need21-B01: 继承 仓库根 Directory.Build.props (net6.0-windows/Nullable/Version)，此处不重复定义 -->
+  <!-- Stage 6 Step 0.2：消费端接口依赖 Core DTO（PromptConfigDocument/AgentConfigDocument/ProviderModelTypes）与 Tools（ToolRegistry）。 -->
+  <ItemGroup>
+    <ProjectReference Include="..\HaloAgent.Core\HaloAgent.Core.csproj" />
+    <ProjectReference Include="..\HaloAgent.Tools\HaloAgent.Tools.csproj" />
+  </ItemGroup>
 </Project>

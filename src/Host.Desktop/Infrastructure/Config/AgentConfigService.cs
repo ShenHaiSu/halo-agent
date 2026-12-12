@@ -1,6 +1,7 @@
 using System.Text.Json;
 using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Logging;
+using HaloAgent.Services;
 using Host.Desktop.Infrastructure.Storage;
 
 namespace Host.Desktop.Infrastructure.Config;
@@ -9,7 +10,7 @@ namespace Host.Desktop.Infrastructure.Config;
 /// need08：智能体行为配置服务（config/agent.json + 原子写 + 启动初始化）。
 /// 逐行对标 PromptConfigService.cs；失败回默认不断会话。
 /// </summary>
-public sealed class AgentConfigService
+public sealed class AgentConfigService : IAgentConfigService
 {
     private readonly StoragePathManager _storagePathManager;
     private readonly object _syncLock = new();
