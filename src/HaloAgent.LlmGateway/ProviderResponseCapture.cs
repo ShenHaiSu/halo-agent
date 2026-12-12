@@ -2,7 +2,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 
-namespace Host.Desktop.LlmGateway;
+namespace HaloAgent.LlmGateway;
 
 /// <summary>P0-1 观测层：包住 SendAsync，记录 requestBytes/status/headers/errno，原样抛出。</summary>
 public sealed class ProviderResponseCapture

@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 
-namespace Host.Desktop.LlmGateway.Adapters;
+namespace HaloAgent.LlmGateway.Adapters;
 
 /// <summary>
 /// 正文通道内嵌 <c>&lt;think&gt;…&lt;/think&gt;</c> 的流式提取器。

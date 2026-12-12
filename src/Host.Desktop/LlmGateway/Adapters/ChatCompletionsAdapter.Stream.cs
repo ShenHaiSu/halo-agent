@@ -6,10 +6,11 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
+using HaloAgent.LlmGateway.Adapters;
+using HaloAgent.LlmGateway.Sse;
 using Host.Desktop.Core.Models;
 using Host.Desktop.Infrastructure.Network;
 using Host.Desktop.LlmGateway.Models;
-using Host.Desktop.LlmGateway.Sse;
 
 namespace Host.Desktop.LlmGateway.Adapters;
 
@@ -411,7 +412,7 @@ public sealed partial class ChatCompletionsAdapter : ILlmProtocolAdapter
     /// 空段直接丢弃（下游按 kind 切时间线块，空事件会造成无意义切块）。
     /// </summary>
     private static IEnumerable<UnifiedStreamEvent> ToStreamEvents(
-        IReadOnlyList<ThinkTagSegment> segments
+        IReadOnlyList<HaloAgent.LlmGateway.Adapters.ThinkTagSegment> segments
     )
     {
         foreach (var segment in segments)

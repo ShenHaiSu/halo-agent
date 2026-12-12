@@ -5,7 +5,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace Host.Desktop.LlmGateway.Sse;
+namespace HaloAgent.LlmGateway.Sse;
 
 /// <summary>
 /// 标准 SSE 帧结构（事件类型 + 数据字符串）

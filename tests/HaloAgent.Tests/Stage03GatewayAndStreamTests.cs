@@ -9,6 +9,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using HaloAgent.LlmGateway.Sse;
 using Host.Desktop.Bridge;
 using Host.Desktop.Core.Models;
 using Host.Desktop.Infrastructure.Config;
@@ -17,7 +18,6 @@ using Host.Desktop.Infrastructure.Storage;
 using Host.Desktop.LlmGateway;
 using Host.Desktop.LlmGateway.Adapters;
 using Host.Desktop.LlmGateway.Models;
-using Host.Desktop.LlmGateway.Sse;
 using Xunit;
 
 namespace HaloAgent.Tests;

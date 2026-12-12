@@ -6,10 +6,10 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
+using HaloAgent.LlmGateway.Sse;
 using Host.Desktop.Core.Models;
 using Host.Desktop.Infrastructure.Network;
 using Host.Desktop.LlmGateway.Models;
-using Host.Desktop.LlmGateway.Sse;
 
 namespace Host.Desktop.LlmGateway.Adapters;
 

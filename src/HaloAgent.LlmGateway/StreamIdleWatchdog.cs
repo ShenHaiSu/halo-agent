@@ -1,4 +1,4 @@
-namespace Host.Desktop.LlmGateway;
+namespace HaloAgent.LlmGateway;
 
 /// <summary>P0-2 空闲看门狗：零事件流 180s 超时 abort + 排空，防双计费。</summary>
 public sealed class StreamIdleWatchdog : IDisposable

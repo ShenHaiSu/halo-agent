@@ -7,10 +7,10 @@ using System.Net;
 using System.Net.Http;
 using System.Text;
 using System.Threading.Tasks;
+using HaloAgent.LlmGateway.Adapters;
 using Host.Desktop.Core.Models;
 using Host.Desktop.Infrastructure.Storage;
 using Host.Desktop.LlmGateway;
-using Host.Desktop.LlmGateway.Adapters;
 using Host.Desktop.LlmGateway.Models;
 using Xunit;
 
@@ -407,7 +407,7 @@ public sealed class ThinkTagStreamFilterTests
     )
     {
         using var stream = new MemoryStream(Encoding.UTF8.GetBytes(sseStream));
-        var adapter = new ChatCompletionsAdapter();
+        var adapter = new Host.Desktop.LlmGateway.Adapters.ChatCompletionsAdapter();
         var events = new List<UnifiedStreamEvent>();
 
         await foreach (var evt in adapter.ParseStreamAsync(stream, mode))
