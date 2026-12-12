@@ -58,9 +58,8 @@ public sealed class SpawnSubAgentTool : IToolHandler
                 .AddString("providerId", "Optional provider id override for sub.")
                 .AddInteger(
                     "maxIterations",
-                    "Sub turn cap, 1..50, default 15.",
-                    minimum: 1,
-                    maximum: 50
+                    "Optional per-call turn cap; must be >= 1. Cannot exceed the configured sub-agent turn limit (see policy block); larger values are clamped to that limit. Omit to use the configured limit.",
+                    minimum: 1
                 )
                 .Build()
         );

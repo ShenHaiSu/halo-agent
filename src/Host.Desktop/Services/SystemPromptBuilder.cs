@@ -137,6 +137,7 @@ public sealed partial class SystemPromptBuilder
         "# 子代理策略（本轮快照）\n"
         + $"- 可用：{(enabled ? "是" : "否")}（否=设置已关闭，禁止 spawn，若用户问并行请引导去设置开启）\n"
         + $"- 并发上限：{maxParallel}；子轮次上限：{maxIterations}；子权限：exec={(exec ? "开" : "关")} file={(file ? "开" : "关")} skill写={(skill ? "开" : "关")} memory写={(memory ? "开" : "关")} ask=禁 套娃=禁\n"
+        + $"- 单次 spawn 可传 maxIterations 向下调（不小于 1）；省略时用上述子轮次上限；传得比上限大按上限执行，不会报错，请按需省略或传合理值，不要照抄上限数值充当任务参数。\n"
         + "- spawn 时必须把必要背景写进 task（子看不到主历史）；子以正常文本总结汇报，barrier 等全部完成才继续。";
 
     /// <summary>need13：子后缀块（仅 sub 追加）。</summary>

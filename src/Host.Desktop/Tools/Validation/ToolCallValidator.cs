@@ -399,7 +399,7 @@ public static partial class ToolCallValidator
                     S("role"),
                     S("model"),
                     S("providerId"),
-                    S("maxIterations", "integer", minimum: 1, maximum: 50)
+                    S("maxIterations", "integer", minimum: 1)
                 ),
             },
             ["goal_tool"] = new ToolSchemaSpec

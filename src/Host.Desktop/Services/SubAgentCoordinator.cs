@@ -101,7 +101,8 @@ public sealed partial class SubAgentCoordinator
             lb = lb[..20];
         if (string.IsNullOrEmpty(lb))
             lb = t2.Length > 12 ? t2[..12] : t2;
-        int? miClamped = maxIter.HasValue ? Math.Clamp(maxIter.Value, 1, 50) : null;
+        // 解析层只保下限；上限由建子阶段按本轮设置值封顶（见 CreateSubsAsync）。
+        int? miClamped = maxIter.HasValue ? Math.Max(1, maxIter.Value) : null;
         return (
             new SpawnCallSpec
             {
@@ -189,8 +190,17 @@ public sealed partial class SubAgentCoordinator
                 }
                 if (!string.IsNullOrWhiteSpace(spec.ProviderId))
                     providerId = spec.ProviderId!;
-                int subMaxIter = spec.MaxIterations ?? policy.SubMaxIterations;
-                subMaxIter = Math.Max(1, subMaxIter);
+                // 设置值为硬顶：模型单次自报只能向下调，超出按设置值执行。
+                int settingCap = Math.Max(1, policy.SubMaxIterations);
+                int subMaxIter = spec.MaxIterations.HasValue
+                    ? Math.Min(settingCap, Math.Max(1, spec.MaxIterations.Value))
+                    : settingCap;
+                if (spec.MaxIterations.HasValue && spec.MaxIterations.Value > settingCap)
+                {
+                    HaloLogger.App.Warn(
+                        $"[SubAgent] spawn 自报轮次 {spec.MaxIterations.Value} 超出设置上限 {settingCap}，已按上限执行（callId={spec.CallId}）"
+                    );
+                }
 
                 var meta = await _sessions
                     .CreateSubSessionAsync(

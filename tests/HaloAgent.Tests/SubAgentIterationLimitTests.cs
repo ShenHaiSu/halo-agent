@@ -12,6 +12,7 @@ using Host.Desktop.LlmGateway;
 using Host.Desktop.LlmGateway.Models;
 using Host.Desktop.Services;
 using Host.Desktop.Tools;
+using Host.Desktop.Tools.Validation;
 using Xunit;
 
 namespace HaloAgent.Tests;
@@ -71,7 +72,7 @@ public sealed class SubAgentIterationLimitTests : IDisposable
         catch { }
     }
 
-    private AgentConfigDocument Config(int globalMax) =>
+    private AgentConfigDocument Config(int globalMax, int subMax = 15) =>
         new()
         {
             ExecDefaultTimeoutMs = 30000,
@@ -79,7 +80,7 @@ public sealed class SubAgentIterationLimitTests : IDisposable
             MaxIterations = globalMax,
             SubAgentEnabled = true,
             SubMaxParallel = 2,
-            SubMaxIterations = 15,
+            SubMaxIterations = subMax,
         };
 
     /// <summary>
@@ -90,9 +91,9 @@ public sealed class SubAgentIterationLimitTests : IDisposable
         SessionMetadata Sub,
         SubAgentResult Result,
         int GatewayCalls
-    )> RunOneSubAsync(int globalMax, int specMax)
+    )> RunOneSubAsync(int globalMax, int? specMax, int subMax = 15)
     {
-        _agentService.SaveAgentConfig(Config(globalMax));
+        _agentService.SaveAgentConfig(Config(globalMax, subMax));
         try
         {
             var main = await _service.CreateSessionAsync(_workspace.Id, "sess-main");
@@ -206,6 +207,81 @@ public sealed class SubAgentIterationLimitTests : IDisposable
         {
             _agentService.ResetAgentConfig(null);
         }
+    }
+
+    [Fact(DisplayName = "spawn 自报大于设置上限时按设置上限截断")]
+    public async Task SpawnSelfReportAboveSettingClampedToSetting()
+    {
+        var (_, result, callCount) = await RunOneSubAsync(globalMax: 25, specMax: 50, subMax: 3);
+
+        Assert.Equal(3, result.Iterations);
+        Assert.Equal(3, callCount);
+        Assert.Equal("TURN_TRUNCATED", result.ErrorCode);
+    }
+
+    [Fact(DisplayName = "spawn 自报远大于设置上限时仍按设置上限执行")]
+    public async Task SpawnLargeSelfReportHonorsSettingCap()
+    {
+        var (_, result, callCount) = await RunOneSubAsync(globalMax: 25, specMax: 1000, subMax: 60);
+
+        Assert.Equal(60, result.Iterations);
+        Assert.Equal(60, callCount);
+        Assert.Equal("TURN_TRUNCATED", result.ErrorCode);
+    }
+
+    [Fact(DisplayName = "spawn 省略 maxIterations 时取策略快照设置值")]
+    public async Task SpawnOmittedMaxIterationsUsesSetting()
+    {
+        var (_, result, callCount) = await RunOneSubAsync(globalMax: 25, specMax: null, subMax: 4);
+
+        Assert.Equal(4, result.Iterations);
+        Assert.Equal(4, callCount);
+    }
+
+    [Fact(DisplayName = "spawn 自报小于设置上限时按自报值截断")]
+    public async Task SpawnDownwardAdjustmentStillHonored()
+    {
+        var (_, result, callCount) = await RunOneSubAsync(globalMax: 25, specMax: 3, subMax: 60);
+
+        Assert.Equal(3, result.Iterations);
+        Assert.Equal(3, callCount);
+    }
+
+    [Fact(DisplayName = "spawn 解析层不再把自报轮次钳制为固定上限")]
+    public void ParseSpawnCallKeepsLargeSelfReport()
+    {
+        var (spec, validationFail, _) = SubAgentCoordinator.ParseSpawnCall(
+            "call-x",
+            "{\"task\":\"持续工作直到被截断\",\"maxIterations\":1000}"
+        );
+
+        Assert.Null(validationFail);
+        Assert.NotNull(spec);
+        Assert.Equal(1000, spec.MaxIterations);
+    }
+
+    [Fact(DisplayName = "spawn_subagent 校验器放宽 maxIterations 上限")]
+    public void SpawnSubAgentValidatorAcceptsLargeMaxIterations()
+    {
+        var ok = ToolCallValidator.Validate(
+            "spawn_subagent",
+            "{\"task\":\"x\",\"maxIterations\":1000}"
+        );
+        Assert.True(ok.Success);
+        Assert.Null(ok.Code);
+
+        var zero = ToolCallValidator.Validate(
+            "spawn_subagent",
+            "{\"task\":\"x\",\"maxIterations\":0}"
+        );
+        Assert.False(zero.Success);
+        Assert.Equal(ToolCallValidator.Codes.ConstraintViolation, zero.Code);
+
+        var str = ToolCallValidator.Validate(
+            "spawn_subagent",
+            "{\"task\":\"x\",\"maxIterations\":\"1000\"}"
+        );
+        Assert.True(str.Success);
     }
 
     /// <summary>每轮返回同一个工具调用，逼 ReAct 循环跑到轮次上限截断；不连真模型。</summary>
