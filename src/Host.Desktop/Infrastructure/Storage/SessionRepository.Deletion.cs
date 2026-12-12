@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Logging;
+using HaloAgent.Infrastructure.Storage;
 
 namespace Host.Desktop.Infrastructure.Storage;
 
@@ -247,16 +248,16 @@ public sealed partial class SessionRepository : ISessionRepository
     }
 }
 
-internal static class SessionDirectoryDeletion
+public static class SessionDirectoryDeletion
 {
     public static bool TryResolveWorkspaceDirectory(
-        StoragePathManager storage,
+        IStoragePathProvider storage,
         string workspaceId,
         out string directory
     ) => TryResolveChildDirectory(storage.SessionsDirectory, workspaceId, out directory);
 
     public static bool TryResolveSessionDirectory(
-        StoragePathManager storage,
+        IStoragePathProvider storage,
         string workspaceId,
         string sessionId,
         out string directory

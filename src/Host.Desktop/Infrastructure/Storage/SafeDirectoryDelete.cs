@@ -2,8 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading;
-using HaloAgent.Services;
-using Host.Desktop.Services;
 
 namespace Host.Desktop.Infrastructure.Storage;
 
@@ -11,7 +9,7 @@ namespace Host.Desktop.Infrastructure.Storage;
 /// 破坏性删除的唯一路径边界：只允许删除“已验证父目录下的一层命名子目录”，
 /// 删除前复检边界与 reparse point，不存在视为幂等成功。
 /// </summary>
-internal static class SafeDirectoryDelete
+public static class SafeDirectoryDelete
 {
     internal static bool IsReparsePoint(string path)
     {
@@ -20,14 +18,14 @@ internal static class SafeDirectoryDelete
         return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
     }
 
-    internal static bool ContainsReparsePoint(string directory, CancellationToken ct) =>
+    public static bool ContainsReparsePoint(string directory, CancellationToken ct) =>
         SessionDirectoryDeletion.ContainsReparsePoint(directory, ct);
 
     /// <summary>
     /// 删除 parent/childName。recursive=true 仅用于 Purge 的两个明确根；
     /// 任一 reparse point、边界复检失败或 IO 异常都记录失败路径，不抛出。
     /// </summary>
-    internal static bool TryDeleteChild(
+    public static bool TryDeleteChild(
         string parent,
         string childName,
         bool recursive,
@@ -96,7 +94,7 @@ internal static class SafeDirectoryDelete
     /// 只删除已知的空结构：两个占位索引 + 两个空目录 + 域根（全部非递归）。
     /// 检查后若有任何新内容插入，非递归删除会失败，不会误删新内容。
     /// </summary>
-    internal static bool TryDeleteEmptyProjectDomain(
+    public static bool TryDeleteEmptyProjectDomain(
         string workspaceRoot,
         CancellationToken ct,
         out IReadOnlyList<string> failedPaths
@@ -107,7 +105,9 @@ internal static class SafeDirectoryDelete
         string haloRoot;
         try
         {
-            haloRoot = SkillMemoryService.ResolveProjectRoot(workspaceRoot);
+            haloRoot = HaloAgent.Infrastructure.Storage.ProjectDomainPaths.ResolveProjectRoot(
+                workspaceRoot
+            );
         }
         catch (Exception)
         {

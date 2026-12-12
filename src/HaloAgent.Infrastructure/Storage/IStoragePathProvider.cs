@@ -38,4 +38,13 @@ public interface IStoragePathProvider
     string AppearanceFilePath { get; }
     string McpConfigDirectory { get; }
     string McpServersFilePath { get; }
+
+    // ---- 会话/工作区路径计算（纯函数） ----
+    string GetSessionDirectory(string workspaceId, string sessionId);
+    string GetWorkspaceDbPath(string workspaceId);
+    string GetWorkspaceBackupPath(string workspaceId);
+    string GetSessionToolOutputsDir(string workspaceId, string sessionId);
+
+    /// <summary>加载应用设置（返回 Core 的 AppSettingsConfig，Infrastructure 已引用 Core，合法）。</summary>
+    HaloAgent.Core.Models.AppSettingsConfig LoadAppSettings();
 }
