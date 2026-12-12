@@ -230,9 +230,7 @@ public sealed partial class HostBridgeFacade
                         refs.Add(storedRef);
                         accepted++;
                         totalBytes += storedBytes;
-                        string storedMarker = Core.Models.ImagePlaceholder.Marker(
-                            storedRef.ImageId
-                        );
+                        string storedMarker = ImagePlaceholder.Marker(storedRef.ImageId);
                         if (storedMarker.Length > 0)
                             userText = userText.Replace("[image:" + index + "]", storedMarker);
                     }
@@ -335,7 +333,7 @@ public sealed partial class HostBridgeFacade
                     // `[图片：fileName]` 纯文本——只有保留 imageId 才能在 TurnSetup 排序、
                     // adapter 交错、转录渲染三处用同一个顺序函数对齐位置。
                     // 人类可读性由转录层换回 fileName（前端 imagesOf + orderImagesByContent）。
-                    string marker = Core.Models.ImagePlaceholder.Marker(imgRef.ImageId);
+                    string marker = ImagePlaceholder.Marker(imgRef.ImageId);
                     if (marker.Length > 0)
                         userText = userText.Replace("[image:" + index + "]", marker);
                 }

@@ -2,9 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using System.Text.RegularExpressions;
-using HaloAgent.Core.Models;
 
-namespace Host.Desktop.Core.Models;
+namespace HaloAgent.Core.Models;
 
 /// <summary>
 /// S6 §4.1/§4.2：图片位置契约的唯一事实源（纯函数，无 IO、无静态可变状态，可并行单测）。
