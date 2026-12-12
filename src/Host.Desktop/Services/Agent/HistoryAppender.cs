@@ -240,7 +240,7 @@ public sealed partial class AgentOrchestrator
             if (_storageManager != null)
             {
                 var historyStore = new Infrastructure.Storage.SessionHistoryStore(_storageManager);
-                var messagesForDb = new List<Core.Models.UnifiedChatMessage>();
+                var messagesForDb = new List<UnifiedChatMessage>();
                 if (ctx.UserMessage != null)
                     messagesForDb.Add(ctx.UserMessage);
                 messagesForDb.Add(assistantMessage);

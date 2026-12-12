@@ -5,7 +5,6 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Network;
-using Host.Desktop.Core.Models;
 
 namespace Host.Desktop.LlmGateway.Models;
 
@@ -15,7 +14,7 @@ namespace Host.Desktop.LlmGateway.Models;
 public sealed class UnifiedLlmRequest
 {
     public string RequestId { get; init; } = string.Empty;
-    public ProviderConfig Provider { get; init; } = new();
+    public Host.Desktop.Core.Models.ProviderConfig Provider { get; init; } = new();
     public ModelConfig Model { get; init; } = new();
     public HeaderResolutionContext HeaderContext { get; init; } =
         new(
@@ -559,14 +558,14 @@ public static class ChatPairingGuard
     }
 
     /// <summary>返回修好配对的内存副本（不改输入）；已配对时返回原引用拷贝。</summary>
-    public static List<Host.Desktop.Core.Models.UnifiedChatMessage> HealForSend(
-        System.Collections.Generic.IReadOnlyList<Host.Desktop.Core.Models.UnifiedChatMessage>? messages
+    public static List<UnifiedChatMessage> HealForSend(
+        System.Collections.Generic.IReadOnlyList<UnifiedChatMessage>? messages
     )
     {
-        var src = messages ?? System.Array.Empty<Host.Desktop.Core.Models.UnifiedChatMessage>();
+        var src = messages ?? System.Array.Empty<UnifiedChatMessage>();
         int n = src.Count;
         if (n == 0)
-            return new List<Host.Desktop.Core.Models.UnifiedChatMessage>();
+            return new List<UnifiedChatMessage>();
         var uncoveredByAssistant = new System.Collections.Generic.Dictionary<
             int,
             System.Collections.Generic.List<(string CallId, string? Name)>
@@ -654,10 +653,10 @@ public static class ChatPairingGuard
         }
         if (uncoveredByAssistant.Count == 0 && orphanToolIndexes.Count == 0)
         {
-            return new List<Host.Desktop.Core.Models.UnifiedChatMessage>(src);
+            return new List<UnifiedChatMessage>(src);
         }
         // 合成一律追加在存量 tool 块尾（[assistant, toolA, syntheticB]），不插在块中。
-        var fixed_ = new List<Host.Desktop.Core.Models.UnifiedChatMessage>(
+        var fixed_ = new List<UnifiedChatMessage>(
             n + uncoveredByAssistant.Values.Sum(v => v.Count)
         );
         int idx = 0;
@@ -693,13 +692,7 @@ public static class ChatPairingGuard
                 }
                 foreach (var (callId, name) in uncovered)
                 {
-                    fixed_.Add(
-                        Host.Desktop.Core.Models.UnifiedChatMessage.Tool(
-                            callId,
-                            SyntheticText(name),
-                            name
-                        )
-                    );
+                    fixed_.Add(UnifiedChatMessage.Tool(callId, SyntheticText(name), name));
                 }
                 idx = j;
             }
