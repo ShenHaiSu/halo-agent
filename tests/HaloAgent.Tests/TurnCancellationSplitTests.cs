@@ -6,6 +6,7 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
+using HaloAgent.Core.Results;
 using HaloAgent.Services.Agent;
 using Host.Desktop.Core.Models;
 using Host.Desktop.Infrastructure.Config;

@@ -7,6 +7,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
+using HaloAgent.Core.Results;
 using Host.Desktop.Core.Models;
 using Host.Desktop.Infrastructure.Config;
 using Host.Desktop.Infrastructure.Storage;

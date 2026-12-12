@@ -1,4 +1,4 @@
-namespace Host.Desktop.Services;
+namespace HaloAgent.Core.Results;
 
 /// <summary>
 /// 单轮 Agent ReAct 执行结果（need21-B03: 自 Services/AgentOrchestrator.cs 移入 Core，语义零变化）。

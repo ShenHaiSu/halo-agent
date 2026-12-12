@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using HaloAgent.Core.Results;
 using HaloAgent.Services.Agent;
 using Host.Desktop.Core.Models;
 using Host.Desktop.Infrastructure.Storage;
@@ -148,7 +149,9 @@ public sealed class TurnSchedulerTests : IDisposable
     [Fact]
     public void AgentTurnResult_LivesInCoreAssembly()
     {
-        Assert.Equal("HaloAgent.Core", typeof(AgentTurnResult).Assembly.GetName().Name);
+        var type = typeof(AgentTurnResult);
+        Assert.Equal("HaloAgent.Core", type.Assembly.GetName().Name);
+        Assert.Equal("HaloAgent.Core.Results", type.Namespace);
     }
 
     [Fact]

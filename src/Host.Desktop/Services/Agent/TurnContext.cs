@@ -1,3 +1,4 @@
+using HaloAgent.Core.Results;
 using Host.Desktop.Core.Models;
 using Host.Desktop.LlmGateway.Models;
 
