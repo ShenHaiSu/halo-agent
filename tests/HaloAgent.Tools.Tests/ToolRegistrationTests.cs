@@ -22,6 +22,7 @@ public sealed class ToolRegistrationTests
     public void Scan_RegistersCoreBuiltIns()
     {
         var reg = Scanned();
+        // 17 个核心内置工具点名强断言（去重自 HaloAgent.Tests/PipelineOrderTests，补 edit_batch）。
         string[] required =
         {
             "read_file",
@@ -30,6 +31,7 @@ public sealed class ToolRegistrationTests
             "write_file",
             "edit_file",
             "edit_lines",
+            "edit_batch",
             "exec_command",
             "view_image",
             "ask_user",
@@ -41,6 +43,7 @@ public sealed class ToolRegistrationTests
             "edit",
             "delete_file",
         };
+        Assert.Equal(17, required.Length);
         foreach (string name in required)
             Assert.Contains(name, reg.ToolNames);
     }
