@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Network;
+using HaloAgent.LlmGateway;
 using HaloAgent.LlmGateway.Models;
 using HaloAgent.Services;
 
@@ -461,4 +462,64 @@ public static class PrefixCachePredictor
 
     /// <summary>测试清理。</summary>
     public static void ClearForTests() => Store.Clear();
+}
+
+/// <summary>
+/// 前缀缓存预测的网关接口实现：Predict 组合快照构建与请求追踪，
+/// 其余方法直转静态实现。
+/// </summary>
+public sealed class PrefixCachePredictorAdapter : IPrefixPredictor
+{
+    public (double? predictedHit, int predictedCached, string divergenceBlock) Predict(
+        string? systemPrompt,
+        IReadOnlyList<UnifiedChatMessage>? messages,
+        IReadOnlyList<GatewayToolDefinition>? tools,
+        string? sessionHash,
+        string? sessionId
+    )
+    {
+        double? predictedHit = null;
+        int predictedCached = 0;
+        string divergenceBlock = "-";
+        try
+        {
+            var snapshot = PrefixCachePredictor.BuildSnapshot(
+                systemPrompt,
+                messages,
+                ToUnifiedTools(tools)
+            );
+            (predictedHit, predictedCached, divergenceBlock) = PrefixCachePredictor.TrackRequest(
+                sessionHash,
+                sessionId,
+                snapshot
+            );
+        }
+        catch
+        {
+            /* 预测永不阻塞主链路 */
+        }
+        return (predictedHit, predictedCached, divergenceBlock);
+    }
+
+    public (string stable, string ephemeral) SplitSystem(string? prompt) =>
+        PrefixCachePredictor.SplitSystem(prompt);
+
+    public (string pre, string skill, string memory) SplitStableSystem(string? stable) =>
+        PrefixCachePredictor.SplitStableSystem(stable);
+
+    public void RecordActual(
+        string? sessionHash,
+        string? sessionId,
+        int inputTokens,
+        int cachedTokens
+    ) => PrefixCachePredictor.RecordActual(sessionHash, sessionId, inputTokens, cachedTokens);
+
+    private static IReadOnlyList<UnifiedToolDefinition>? ToUnifiedTools(
+        IReadOnlyList<GatewayToolDefinition>? tools
+    ) =>
+        tools
+            ?.Select(t =>
+                UnifiedToolDefinition.Create(t.Name, t.Description, t.ParametersSchemaJson)
+            )
+            .ToList();
 }

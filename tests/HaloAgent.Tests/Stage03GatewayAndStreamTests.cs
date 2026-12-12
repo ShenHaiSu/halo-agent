@@ -420,9 +420,9 @@ public sealed class Stage03GatewayAndStreamTests : IDisposable
         using var customHttp = new HttpClient(fakeHandler);
         var gateway = new LlmGatewayClient(
             new Host.Desktop.LlmGateway.Adapters.HostLogDirectoryAdapter(_storageManager),
-            new Host.Desktop.LlmGateway.Adapters.HostPrefixPredictorAdapter(),
-            new Host.Desktop.LlmGateway.Adapters.HostPromptLastSentStoreAdapter(),
-            new Host.Desktop.LlmGateway.Adapters.HostTokenBudgetAdapter(),
+            new HaloAgent.Services.PrefixCachePredictorAdapter(),
+            new HaloAgent.Services.PromptLastSentStoreAdapter(),
+            new HaloAgent.Services.TokenBudgetService(),
             customHttpClient: customHttp
         );
 
@@ -518,9 +518,9 @@ public sealed class Stage03GatewayAndStreamTests : IDisposable
         using var customHttp = new HttpClient(fakeHandler);
         var gateway = new LlmGatewayClient(
             new Host.Desktop.LlmGateway.Adapters.HostLogDirectoryAdapter(_storageManager),
-            new Host.Desktop.LlmGateway.Adapters.HostPrefixPredictorAdapter(),
-            new Host.Desktop.LlmGateway.Adapters.HostPromptLastSentStoreAdapter(),
-            new Host.Desktop.LlmGateway.Adapters.HostTokenBudgetAdapter(),
+            new HaloAgent.Services.PrefixCachePredictorAdapter(),
+            new HaloAgent.Services.PromptLastSentStoreAdapter(),
+            new HaloAgent.Services.TokenBudgetService(),
             customHttpClient: customHttp
         );
 
@@ -577,9 +577,9 @@ public sealed class Stage03GatewayAndStreamTests : IDisposable
         using var customHttp = new HttpClient(fakeHandler);
         var gateway = new LlmGatewayClient(
             new Host.Desktop.LlmGateway.Adapters.HostLogDirectoryAdapter(_storageManager),
-            new Host.Desktop.LlmGateway.Adapters.HostPrefixPredictorAdapter(),
-            new Host.Desktop.LlmGateway.Adapters.HostPromptLastSentStoreAdapter(),
-            new Host.Desktop.LlmGateway.Adapters.HostTokenBudgetAdapter(),
+            new HaloAgent.Services.PrefixCachePredictorAdapter(),
+            new HaloAgent.Services.PromptLastSentStoreAdapter(),
+            new HaloAgent.Services.TokenBudgetService(),
             customHttpClient: customHttp
         );
 

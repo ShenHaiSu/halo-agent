@@ -8,7 +8,6 @@ using Host.Desktop.Bridge;
 using Host.Desktop.Infrastructure.Adapters;
 using Host.Desktop.Infrastructure.Config;
 using Host.Desktop.Infrastructure.Storage;
-using Host.Desktop.LlmGateway;
 using Host.Desktop.Plugins;
 using Host.Desktop.Services;
 using Host.Desktop.Tools.Adapters;
@@ -92,9 +91,9 @@ public static class ServiceRegistration
             new Host.Desktop.LlmGateway.Adapters.HostLogDirectoryAdapter(
                 sp.GetRequiredService<StoragePathManager>()
             ),
-            new Host.Desktop.LlmGateway.Adapters.HostPrefixPredictorAdapter(),
-            new Host.Desktop.LlmGateway.Adapters.HostPromptLastSentStoreAdapter(),
-            new Host.Desktop.LlmGateway.Adapters.HostTokenBudgetAdapter(),
+            new PrefixCachePredictorAdapter(),
+            new PromptLastSentStoreAdapter(),
+            new TokenBudgetService(),
             sp.GetRequiredService<HaloHttpClientFactory>()
         ));
     }

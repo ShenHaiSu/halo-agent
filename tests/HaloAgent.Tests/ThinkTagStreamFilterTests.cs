@@ -488,9 +488,9 @@ public sealed class ThinkTagGatewayWiringTests : IDisposable
         using var http = new HttpClient(new SingleResponseHandler(ThinkSse));
         var gateway = new LlmGatewayClient(
             new Host.Desktop.LlmGateway.Adapters.HostLogDirectoryAdapter(_storage),
-            new Host.Desktop.LlmGateway.Adapters.HostPrefixPredictorAdapter(),
-            new Host.Desktop.LlmGateway.Adapters.HostPromptLastSentStoreAdapter(),
-            new Host.Desktop.LlmGateway.Adapters.HostTokenBudgetAdapter(),
+            new HaloAgent.Services.PrefixCachePredictorAdapter(),
+            new HaloAgent.Services.PromptLastSentStoreAdapter(),
+            new HaloAgent.Services.TokenBudgetService(),
             customHttpClient: http
         );
 

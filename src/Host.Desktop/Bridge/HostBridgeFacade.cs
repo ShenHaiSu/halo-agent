@@ -9,7 +9,6 @@ using HaloAgent.Services;
 using HaloAgent.Tools;
 using Host.Desktop.Infrastructure.Config;
 using Host.Desktop.Infrastructure.Storage;
-using Host.Desktop.LlmGateway;
 using Host.Desktop.ModelCatalog;
 using Host.Desktop.Plugins;
 
@@ -117,9 +116,9 @@ public sealed partial class HostBridgeFacade : IHostBridgeFacade
             llmGatewayClient
             ?? new LlmGatewayClient(
                 new Host.Desktop.LlmGateway.Adapters.HostLogDirectoryAdapter(_storageManager),
-                new Host.Desktop.LlmGateway.Adapters.HostPrefixPredictorAdapter(),
-                new Host.Desktop.LlmGateway.Adapters.HostPromptLastSentStoreAdapter(),
-                new Host.Desktop.LlmGateway.Adapters.HostTokenBudgetAdapter(),
+                new PrefixCachePredictorAdapter(),
+                new PromptLastSentStoreAdapter(),
+                new TokenBudgetService(),
                 _httpClientFactory
             );
         _sessionRepository = sessionRepository ?? new SessionRepository(_storageManager);

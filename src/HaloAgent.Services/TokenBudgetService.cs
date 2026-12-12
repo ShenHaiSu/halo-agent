@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using HaloAgent.Core.Models;
+using HaloAgent.LlmGateway;
 using HaloAgent.LlmGateway.Models;
 
 namespace HaloAgent.Services;
@@ -12,7 +13,7 @@ namespace HaloAgent.Services;
 /// <summary>
 /// 基于模型配额与滑动窗口的 Token 预算与成对裁剪服务
 /// </summary>
-public sealed partial class TokenBudgetService : ITokenBudgetService
+public sealed partial class TokenBudgetService : ITokenBudgetService, ITokenBudgetEstimator
 {
     public const string TruncationNotice = "[注：为适配当前模型最大上下文限制，较早的历史对话已自动折叠省略]";
 
@@ -78,6 +79,14 @@ public sealed partial class TokenBudgetService : ITokenBudgetService
 
     int ITokenBudgetService.EstimateMessageTokens(UnifiedChatMessage message) =>
         EstimateMessageTokens(message);
+
+    int ITokenBudgetEstimator.EstimateTokens(string? text) => EstimateTokens(text);
+
+    int ITokenBudgetEstimator.EstimateMessageTokens(UnifiedChatMessage message) =>
+        EstimateMessageTokens(message);
+
+    (int live, int omitted) ITokenBudgetEstimator.CountMessageImages(UnifiedChatMessage? message) =>
+        CountMessageImages(message);
 
     /// <summary>
     /// need04-05：纯启发式估算（不再消费 InputTokens/OutputTokens 快照，避免总量被当增量累加）。

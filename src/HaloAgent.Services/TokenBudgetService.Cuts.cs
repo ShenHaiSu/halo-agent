@@ -5,12 +5,13 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using HaloAgent.Core.Models;
+using HaloAgent.LlmGateway;
 using HaloAgent.LlmGateway.Models;
 using HaloAgent.Services.Agent;
 
 namespace HaloAgent.Services;
 
-public sealed partial class TokenBudgetService : ITokenBudgetService
+public sealed partial class TokenBudgetService : ITokenBudgetService, ITokenBudgetEstimator
 {
     /// <summary>need09-02：存量原子组裁剪内核（行为与老 BuildWithinBudget 完全一致）。</summary>
     private List<UnifiedChatMessage> BuildWithinBudgetAtomic(

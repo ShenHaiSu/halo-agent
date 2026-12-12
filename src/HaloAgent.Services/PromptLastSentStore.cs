@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using HaloAgent.Core.Models;
+using HaloAgent.LlmGateway;
 
 namespace HaloAgent.Services;
 
@@ -78,4 +79,26 @@ public static class PromptLastSentStore
     }
 
     public static void ClearForTests() => Store.Clear();
+}
+
+/// <summary>
+/// 上轮发送快照存储的网关接口实现：快照字段映射后转调静态存储。
+/// </summary>
+public sealed class PromptLastSentStoreAdapter : IPromptLastSentStore
+{
+    public void Record(string sessionId, GatewayLastSentPromptSnapshot snapshot) =>
+        PromptLastSentStore.Record(
+            sessionId,
+            new LastSentPromptSnapshot
+            {
+                ReqId = snapshot.ReqId,
+                SessionId = snapshot.SessionId,
+                WorkspaceId = snapshot.WorkspaceId,
+                PrefixHash = snapshot.PrefixHash,
+                StableHash = snapshot.StableHash,
+                FullHash = snapshot.FullHash,
+                CharLength = snapshot.CharLength,
+                SentAtUtc = snapshot.SentAtUtc,
+            }
+        );
 }
