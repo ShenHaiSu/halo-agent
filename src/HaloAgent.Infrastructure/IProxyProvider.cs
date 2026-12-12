@@ -12,6 +12,7 @@ public interface IProxyProvider
 {
     ProviderProxyMode ProxyMode { get; }
     ManualProxyConfig? CustomProxy { get; }
+    string? BaseUrl { get; }
 
     /// <summary>解密后的明文 API Key（由实现方负责 DPAPI 解密等平台细节）。</summary>
     string? GetEffectiveApiKey();

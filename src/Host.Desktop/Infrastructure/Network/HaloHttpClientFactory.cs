@@ -8,6 +8,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using HaloAgent.Core.Models;
+using HaloAgent.Infrastructure;
 using HaloAgent.Infrastructure.Logging;
 using HaloAgent.Infrastructure.Storage;
 using Host.Desktop.Core.Models;
@@ -69,12 +70,12 @@ public sealed class HaloHttpClientFactory : IDisposable
     /// 全局唯一获取 HttpClient 的标准入口
     /// </summary>
     public HttpClient CreateClient(
-        ProviderConfig? provider = null,
+        IProxyProvider? proxyProvider = null,
         GlobalNetworkSettings? overrideGlobalSettings = null
     )
     {
         var global = overrideGlobalSettings ?? GetGlobalSettings();
-        var effectiveProxy = ResolveEffectiveProxy(provider, global);
+        var effectiveProxy = ResolveEffectiveProxy(proxyProvider, global);
         string fingerprint = effectiveProxy.ComputeFingerprint();
 
         var entry = _handlerPool.GetOrAdd(fingerprint, _ => CreateHandlerEntry(effectiveProxy));
@@ -92,7 +93,7 @@ public sealed class HaloHttpClientFactory : IDisposable
     /// 计算指定 Provider 在当前全局网络设置下最终生效的代理描述符（严格遵循级联代理解析决策矩阵）
     /// </summary>
     public EffectiveProxyDescriptor ResolveEffectiveProxy(
-        ProviderConfig? provider = null,
+        IProxyProvider? proxyProvider = null,
         GlobalNetworkSettings? overrideGlobalSettings = null
     )
     {
@@ -101,16 +102,16 @@ public sealed class HaloHttpClientFactory : IDisposable
 
         // 1. Provider 显式指定 Custom 独立代理
         if (
-            provider != null
-            && provider.ProxyMode == ProviderProxyMode.Custom
-            && provider.CustomProxy != null
+            proxyProvider != null
+            && proxyProvider.ProxyMode == ProviderProxyMode.Custom
+            && proxyProvider.CustomProxy != null
         )
         {
-            return BuildCustomDescriptor(provider.CustomProxy, connectTimeout);
+            return BuildCustomDescriptor(proxyProvider.CustomProxy, connectTimeout);
         }
 
         // 2. Provider 显式指定 None 强制直连（如本地 Ollama / 内网 vLLM）
-        if (provider != null && provider.ProxyMode == ProviderProxyMode.None)
+        if (proxyProvider != null && proxyProvider.ProxyMode == ProviderProxyMode.None)
         {
             return new EffectiveProxyDescriptor(
                 Kind: EffectiveProxyKind.None,
@@ -129,7 +130,7 @@ public sealed class HaloHttpClientFactory : IDisposable
 
             GlobalProxyMode.Custom => BuildCustomDescriptor(global.CustomProxy, connectTimeout),
 
-            _ => ResolveSystemProxyDescriptor(provider?.BaseUrl, connectTimeout)
+            _ => ResolveSystemProxyDescriptor(proxyProvider?.BaseUrl, connectTimeout)
         };
     }
 
@@ -139,21 +140,24 @@ public sealed class HaloHttpClientFactory : IDisposable
     public async Task<ProxyConnectivityTestResult> TestProxyConnectivityAsync(
         string? targetUrl = null,
         GlobalNetworkSettings? overrideGlobalSettings = null,
-        ProviderConfig? provider = null,
+        IProxyProvider? proxyProvider = null,
+        string? providerId = null,
+        string? providerName = null,
+        string? modelId = null,
         string? sessionId = null,
         string? workspacePath = null,
         CancellationToken cancellationToken = default
     )
     {
-        string resolvedTargetUrl = ResolveProbeTargetUrl(targetUrl, provider);
+        string resolvedTargetUrl = ResolveProbeTargetUrl(targetUrl, proxyProvider?.BaseUrl);
         var global = overrideGlobalSettings ?? GetGlobalSettings();
-        var descriptor = ResolveEffectiveProxy(provider, global);
+        var descriptor = ResolveEffectiveProxy(proxyProvider, global);
         string effectiveSummary = descriptor.ToDisplaySummary();
 
         var sw = Stopwatch.StartNew();
         try
         {
-            using var client = CreateClient(provider, global);
+            using var client = CreateClient(proxyProvider, global);
             client.Timeout = TimeSpan.FromSeconds(
                 Math.Clamp(global.DefaultConnectTimeoutSeconds, 5, 30)
             );
@@ -162,9 +166,9 @@ public sealed class HaloHttpClientFactory : IDisposable
             request.Headers.UserAgent.ParseAdd("HaloAgent/1.0 (Win7-Win11; CefSharp109)");
 
             // 若传入了 Provider，自动附带 Authorization 与自定义请求头，以便同时验证自定义 Header 与上游网关
-            if (provider != null)
+            if (proxyProvider != null)
             {
-                string apiKey = provider.ResolveActivePlaintext();
+                string? apiKey = proxyProvider.GetEffectiveApiKey();
 
                 if (!string.IsNullOrWhiteSpace(apiKey))
                 {
@@ -174,12 +178,12 @@ public sealed class HaloHttpClientFactory : IDisposable
                 var headerCtx = HeaderVariableResolver.CreateContext(
                     workspacePath: workspacePath ?? Environment.CurrentDirectory,
                     sessionId: sessionId ?? "probe-session",
-                    providerId: provider.Id,
-                    providerName: provider.Name,
-                    modelId: provider.Models.FirstOrDefault()?.Id ?? "probe-model"
+                    providerId: providerId,
+                    providerName: providerName,
+                    modelId: modelId
                 );
 
-                HeaderVariableResolver.ApplyCustomHeaders(request, provider, headerCtx);
+                HeaderVariableResolver.ApplyCustomHeaders(request, proxyProvider, headerCtx);
             }
 
             using var response = await client
@@ -237,7 +241,7 @@ public sealed class HaloHttpClientFactory : IDisposable
         }
     }
 
-    private static string ResolveProbeTargetUrl(string? targetUrl, ProviderConfig? provider)
+    private static string ResolveProbeTargetUrl(string? targetUrl, string? baseUrl)
     {
         if (!string.IsNullOrWhiteSpace(targetUrl))
         {
@@ -245,9 +249,9 @@ public sealed class HaloHttpClientFactory : IDisposable
             return trimmed.Contains("://") ? trimmed : $"https://{trimmed}";
         }
 
-        if (provider != null && !string.IsNullOrWhiteSpace(provider.BaseUrl))
+        if (!string.IsNullOrWhiteSpace(baseUrl))
         {
-            return HeaderVariableResolver.ResolveModelsEndpointUrl(provider.BaseUrl);
+            return HeaderVariableResolver.ResolveModelsEndpointUrl(baseUrl);
         }
 
         return "https://api.openai.com/v1/models";

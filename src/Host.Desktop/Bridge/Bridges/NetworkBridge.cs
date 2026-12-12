@@ -193,7 +193,7 @@ public sealed partial class HostBridgeFacade
                 .TestProxyConnectivityAsync(
                     targetUrl: targetUrl,
                     overrideGlobalSettings: overrideSettings,
-                    provider: provider
+                    proxyProvider: provider
                 )
                 .ConfigureAwait(false);
 

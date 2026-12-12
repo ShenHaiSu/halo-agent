@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using HaloAgent.Core.Models;
+using HaloAgent.Infrastructure;
 using Host.Desktop.Core.Models;
 
 namespace Host.Desktop.Infrastructure.Network;
@@ -158,7 +159,7 @@ public static class HeaderVariableResolver
     /// </summary>
     public static Dictionary<string, string> ApplyCustomHeaders(
         HttpRequestMessage request,
-        ProviderConfig provider,
+        IProxyProvider provider,
         HeaderResolutionContext ctx
     )
     {
