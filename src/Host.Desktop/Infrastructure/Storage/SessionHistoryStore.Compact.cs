@@ -275,9 +275,10 @@ public sealed partial class SessionHistoryStore
             {
                 try
                 {
-                    msg.ToolCalls = JsonSerializer.Deserialize<
-                        List<LlmGateway.Models.UnifiedToolCall>
-                    >(toolsJson, HaloJsonOptions.CompactCamelCase);
+                    msg.ToolCalls = JsonSerializer.Deserialize<List<UnifiedToolCall>>(
+                        toolsJson,
+                        HaloJsonOptions.CompactCamelCase
+                    );
                 }
                 catch { }
             }

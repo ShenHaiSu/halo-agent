@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text.Json.Serialization;
 using HaloAgent.Core.Models;
-using Host.Desktop.LlmGateway.Models;
 
 namespace Host.Desktop.Core.Models;
 

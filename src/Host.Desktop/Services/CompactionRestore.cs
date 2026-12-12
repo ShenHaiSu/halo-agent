@@ -216,9 +216,10 @@ public sealed class CompactionRestore
                     {
                         try
                         {
-                            msg.ToolCalls = JsonSerializer.Deserialize<
-                                List<LlmGateway.Models.UnifiedToolCall>
-                            >(reader.GetString(4), HaloJsonOptions.CompactCamelCase);
+                            msg.ToolCalls = JsonSerializer.Deserialize<List<UnifiedToolCall>>(
+                                reader.GetString(4),
+                                HaloJsonOptions.CompactCamelCase
+                            );
                         }
                         catch { }
                     }
