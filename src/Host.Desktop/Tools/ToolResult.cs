@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using HaloAgent.Core.Models;
 
 namespace Host.Desktop.Tools;
 
@@ -40,7 +41,7 @@ public sealed class ToolResult
     [System.Text.Json.Serialization.JsonIgnore(
         Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull
     )]
-    public List<Host.Desktop.Core.Models.ChatImageRef>? Images { get; set; }
+    public List<ChatImageRef>? Images { get; set; }
 
     /// <summary>need15 P0-5：结构化错误码（如 OLD_STRING_NOT_FOUND），成功时为 null。</summary>
     [System.Text.Json.Serialization.JsonIgnore(
@@ -71,7 +72,7 @@ public sealed class ToolResult
         int exitCode = 0,
         long durationMs = 0,
         string? spilledFile = null,
-        List<Host.Desktop.Core.Models.ChatImageRef>? images = null
+        List<ChatImageRef>? images = null
     ) =>
         new()
         {

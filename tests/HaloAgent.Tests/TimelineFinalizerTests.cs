@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using HaloAgent.Core.Models;
 using Host.Desktop.Core.Models;
 using Host.Desktop.Services;
 using Xunit;

@@ -1,3 +1,4 @@
+using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Logging;
 using Host.Desktop.Core.Models;
 using Host.Desktop.Infrastructure.Config;
@@ -171,14 +172,14 @@ public sealed partial class HostBridgeFacade
 
     /// <summary>need09-05：startAgentTurn 附件落盘 + 占位符重写。attachmentsJson: [{fileName,mime?,base64|dataUrl}]；
     /// S6 起 userText 内 `[image:i]` 按下标重写为机器可解析形态 `[image:<短id>]`（保留位置与 imageId，不再整体展平为纯文本）。</summary>
-    internal List<Core.Models.ChatImageRef> SaveTurnAttachments(
+    internal List<ChatImageRef> SaveTurnAttachments(
         string workspaceId,
         string sessionId,
         string? attachmentsJson,
         ref string userText
     )
     {
-        var refs = new List<Core.Models.ChatImageRef>();
+        var refs = new List<ChatImageRef>();
         if (string.IsNullOrWhiteSpace(attachmentsJson))
             return refs;
         try

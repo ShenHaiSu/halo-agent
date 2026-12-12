@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using HaloAgent.Core.Models;
 using Host.Desktop.Core.Models;
 using Host.Desktop.Infrastructure.Storage;
 using Host.Desktop.LlmGateway;

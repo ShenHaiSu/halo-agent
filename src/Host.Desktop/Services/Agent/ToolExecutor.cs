@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using HaloAgent.Core.Models;
 using HaloAgent.Core.Results;
 using HaloAgent.Services.Agent;
 using Host.Desktop.Core.Models;
@@ -179,9 +180,7 @@ public sealed partial class AgentOrchestrator
             // need11-fix: view_image 等工具返回的 Images 必须挂到 tool 消息上，否则下一轮 PlanTurn 读不到，静默丢图（仅文本上游）。
             if (toolResult.Success && toolResult.Images != null && toolResult.Images.Count > 0)
             {
-                toolMessage.Images = new List<Host.Desktop.Core.Models.ChatImageRef>(
-                    toolResult.Images
-                );
+                toolMessage.Images = new List<ChatImageRef>(toolResult.Images);
             }
 
             try
