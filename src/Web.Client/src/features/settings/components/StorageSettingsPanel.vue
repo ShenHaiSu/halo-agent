@@ -102,6 +102,21 @@
           <div class="text-[11px] text-secondary font-mono">合计：{{ formatBytes(breakdown.totalBytes) }}</div>
           <div v-if="databaseDetails.length > 0" class="space-y-1.5 border-t border-subtle pt-2" data-testid="storage-database-details">
             <div class="text-xs font-medium text-secondary">历史库双口径（物理总量不变，仅解释“删会话后文件为何没立刻缩小”）</div>
+            <div class="flex items-center gap-2 flex-wrap pt-0.5" data-testid="storage-list-search-bar">
+              <n-input
+                v-model:value="storageSearchQuery"
+                size="small"
+                placeholder="搜索工作区名称或 ID"
+                clearable
+                class="font-mono text-xs min-w-52 flex-1"
+                data-testid="storage-list-search"
+              >
+                <template #prefix><Search class="w-3.5 h-3.5 text-secondary" /></template>
+              </n-input>
+              <span v-if="hasQuery" class="text-[11px] text-secondary font-mono" data-testid="storage-list-match-count">
+                命中 {{ matchCount }} 个
+              </span>
+            </div>
             <div class="text-[11px] text-secondary font-mono" data-testid="storage-database-summary">
               主库已用页 {{ formatBytes(maintenanceSummary.totalUsedPageBytes) }} · 可压缩回收
               {{ formatBytes(maintenanceSummary.totalReclaimableBytes) }} · 备份 {{ formatBytes(maintenanceSummary.totalBackupBytes) }} ·
@@ -124,7 +139,11 @@
                   :data-testid="`copy-workspace-${detail.workspaceId}`"
                   @click="handleCopyWorkspaceId(detail.workspaceId)"
                 >
-                  {{ detail.workspaceId }} </n-button
+                  {{
+                    displayNameOf(detail.workspaceId, workspaceNameMap) === detail.workspaceId
+                      ? detail.workspaceId
+                      : `${displayNameOf(detail.workspaceId, workspaceNameMap)}（${detail.workspaceId}）`
+                  }} </n-button
                 >：已用 {{ formatBytes(detail.usedPageBytes) }} / 空闲 {{ formatBytes(detail.reclaimablePageBytes) }} / 备份
                 {{ formatBytes(detail.backupBytes) }} / WAL
                 {{ formatBytes(detail.walBytes + detail.shmBytes) }}
@@ -139,12 +158,19 @@
                   :data-testid="`copy-workspace-${detail.workspaceId}`"
                   @click="handleCopyWorkspaceId(detail.workspaceId)"
                 >
-                  {{ detail.workspaceId }} </n-button
+                  {{
+                    displayNameOf(detail.workspaceId, workspaceNameMap) === detail.workspaceId
+                      ? detail.workspaceId
+                      : `${displayNameOf(detail.workspaceId, workspaceNameMap)}（${detail.workspaceId}）`
+                  }} </n-button
                 >：数据库明细不可用（{{ detail.warning || '未测量' }}），不显示 0 字节进度
               </template>
             </div>
+            <div v-if="hasQuery && matchCount === 0" class="text-[11px] text-secondary py-1" data-testid="storage-list-no-match">
+              没有匹配「{{ storageSearchQuery.trim() }}」的工作区，清空搜索可恢复列表
+            </div>
             <div
-              v-if="sortedDatabaseDetails.length > TOP_WORKSPACE_COUNT"
+              v-if="!hasQuery && sortedDatabaseDetails.length > TOP_WORKSPACE_COUNT"
               class="flex items-center gap-2 flex-wrap pt-1 text-[11px] text-secondary"
               data-testid="storage-list-fold-hint"
             >
@@ -441,8 +467,10 @@ import {
   Trash2,
   History,
   PieChart,
+  Search,
 } from 'lucide-vue-next';
 import { useSystemStore } from '@/stores/systemStore';
+import { useWorkspaceStore } from '@/stores/workspaceStore';
 import { formatSmartBytesShort } from '@shared/utils/formatSmartBytes';
 import type { StorageBreakdown, StorageValidationResult } from '@shared/bridge/hostBridge';
 import {
@@ -455,12 +483,20 @@ import {
   isLogChannelEmpty,
 } from '../composables/storageDisplay';
 import { selectDatabaseDetails, summarizeDatabaseDetails, useStorageMaintenance } from '../composables/useStorageMaintenance';
-import { TOP_WORKSPACE_COUNT, selectVisibleWorkspaceStorage, sortWorkspaceStorageByOccupancy } from '../composables/workspaceStorageList';
+import {
+  TOP_WORKSPACE_COUNT,
+  buildWorkspaceDisplayNameMap,
+  displayNameOf,
+  filterWorkspaceStorage,
+  selectVisibleWorkspaceStorage,
+  sortWorkspaceStorageByOccupancy,
+} from '../composables/workspaceStorageList';
 import { copyTextToClipboard } from '@features/session/utils/historyAnchor';
 import StorageDiagnosticCard from './StorageDiagnosticCard.vue';
 import StorageEventTimelineCard from './StorageEventTimelineCard.vue';
 
 const systemStore = useSystemStore();
+const workspaceStore = useWorkspaceStore();
 const message = useMessage();
 const dialog = useDialog();
 const maintenance = useStorageMaintenance();
@@ -477,12 +513,19 @@ const activeMaintenanceWorkspaceId = computed(() => {
   return firstMeasured?.workspaceId ?? databaseDetails.value[0]?.workspaceId ?? '';
 });
 
+const storageSearchQuery = ref('');
 const storageListExpanded = ref(false);
+const workspaceNameMap = computed(() => buildWorkspaceDisplayNameMap(workspaceStore.workspaces || []));
 const sortedDatabaseDetails = computed(() => sortWorkspaceStorageByOccupancy(databaseDetails.value));
-const visibleDatabaseDetails = computed(() =>
-  selectVisibleWorkspaceStorage(sortedDatabaseDetails.value, '', new Map(), storageListExpanded.value)
+const matchedDatabaseDetails = computed(() =>
+  filterWorkspaceStorage(sortedDatabaseDetails.value, storageSearchQuery.value, workspaceNameMap.value)
 );
-const hiddenCount = computed(() => Math.max(0, sortedDatabaseDetails.value.length - visibleDatabaseDetails.value.length));
+const visibleDatabaseDetails = computed(() =>
+  selectVisibleWorkspaceStorage(sortedDatabaseDetails.value, storageSearchQuery.value, workspaceNameMap.value, storageListExpanded.value)
+);
+const hiddenCount = computed(() => Math.max(0, matchedDatabaseDetails.value.length - visibleDatabaseDetails.value.length));
+const matchCount = computed(() => matchedDatabaseDetails.value.length);
+const hasQuery = computed(() => storageSearchQuery.value.trim().length > 0);
 
 const showMigrationDialog = ref(false);
 const pendingTargetPath = ref('');
@@ -579,6 +622,9 @@ watch(pendingTargetPath, (value) => {
 
 onMounted(() => {
   void loadBreakdown();
+  void workspaceStore.loadWorkspaces().catch(() => {
+    /* 名称映射失败不阻断存储分布：未命中回退 workspaceId */
+  });
 });
 onUnmounted(() => {
   if (validationTimer) clearTimeout(validationTimer);

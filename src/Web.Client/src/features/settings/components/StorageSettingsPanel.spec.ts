@@ -2,7 +2,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 import { createPinia, setActivePinia, type Pinia } from 'pinia';
 import naive from 'naive-ui';
-import type { WorkspaceDatabaseStorageDetail } from '@shared/bridge/hostBridge';
+import type { WorkspaceDatabaseStorageDetail, WorkspaceInfo } from '@shared/bridge/hostBridge';
 import { summarizeDatabaseDetails } from '../composables/useStorageMaintenance';
 import { formatSmartBytesShort } from '@shared/utils/formatSmartBytes';
 
@@ -20,6 +20,8 @@ const { bridgeStub, messageStub, dialogStub, supportsStub } = vi.hoisted(() => (
     validateStoragePath: vi.fn(),
     getStorageConfig: vi.fn(),
     getSystemInfo: vi.fn(),
+    getWorkspaces: vi.fn(),
+    getLastActive: vi.fn(),
   },
   dialogStub: {
     warning: vi.fn(),
@@ -53,6 +55,7 @@ vi.mock('@shared/bridge/hostBridge', async (importOriginal) => {
 
 import StorageSettingsPanel from './StorageSettingsPanel.vue';
 import { useSystemStore } from '@/stores/systemStore';
+import { useWorkspaceStore } from '@/stores/workspaceStore';
 
 const baseConfig = {
   dataRootPath: 'D:\\HaloAgentData',
@@ -133,6 +136,31 @@ function breakdownWith(details: WorkspaceDatabaseStorageDetail[]) {
   };
 }
 
+function makeWorkspace(partial: Partial<WorkspaceInfo> & { id: string }): WorkspaceInfo {
+  return {
+    name: partial.id,
+    alias: null,
+    displayName: undefined,
+    rootPath: `D:\\HaloAgentData\\sessions\\${partial.id}`,
+    workspaceHash: partial.id,
+    defaultProviderId: null,
+    defaultModelId: null,
+    isPinned: false,
+    createdAtUtc: '2026-12-13T00:00:00Z',
+    lastOpenedAtUtc: '2026-12-13T00:00:00Z',
+    directoryExists: true,
+    ...partial,
+  };
+}
+
+const workspaceFixtures: WorkspaceInfo[] = [
+  makeWorkspace({ id: 'ws_low', name: 'Low Priority', displayName: '低占用库' }),
+  makeWorkspace({ id: 'ws_top', name: 'Top Priority', alias: '最高占用' }),
+  makeWorkspace({ id: 'ws_mid', name: 'Middle Priority' }),
+  makeWorkspace({ id: 'ws_second', name: 'Second Priority', displayName: 'SECOND Workspace' }),
+  // ws_unmeasured 故意不注入映射，验证未命中回退 id
+];
+
 async function mountPanel(pinia: Pinia) {
   const wrapper = mount(StorageSettingsPanel, { global: { plugins: [naive, pinia] } });
   await flushPromises();
@@ -189,6 +217,8 @@ describe('StorageSettingsPanel（存储与日志面板展示增强）', () => {
     });
     bridgeStub.getStorageConfig.mockReset().mockResolvedValue({ ok: true, data: baseConfig });
     bridgeStub.getSystemInfo.mockReset().mockResolvedValue({ ok: true, data: { logsDirectory: 'D:\\HaloAgentData\\logs' } });
+    bridgeStub.getWorkspaces.mockReset().mockResolvedValue({ ok: true, data: workspaceFixtures });
+    bridgeStub.getLastActive.mockReset().mockResolvedValue({ ok: true, data: { workspaceId: null, sessionId: null } });
     dialogStub.warning.mockReset().mockImplementation((opts: { onPositiveClick?: () => void | Promise<void> }) => opts.onPositiveClick?.());
     bridgeStub.compactWorkspaceHistory.mockReset().mockResolvedValue({
       ok: true,
@@ -606,5 +636,107 @@ describe('StorageSettingsPanel（存储与日志面板展示增强）', () => {
     expect(wrapper.find('[data-testid="database-detail-ws_low"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="database-detail-ws_top"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="storage-database-summary"]').text()).toContain('可压缩回收');
+  });
+
+  it('有映射行显示展示名（id），无映射行只显示 id，复制按钮文案同步', async () => {
+    bridgeStub.getStorageBreakdown.mockResolvedValue({ ok: true, data: breakdownWith(fiveWorkspaceDetails) });
+    const wrapper = await mountPanel(pinia);
+    const top = wrapper.find('[data-testid="database-detail-ws_top"]');
+    expect(top.text()).toContain('最高占用（ws_top）');
+    expect(top.find('[data-testid="copy-workspace-ws_top"]').text()).toContain('最高占用（ws_top）');
+
+    await wrapper.find('[data-testid="storage-list-toggle"]').trigger('click');
+    await flushPromises();
+    const unmeasured = wrapper.find('[data-testid="database-detail-ws_unmeasured"]');
+    expect(unmeasured.text()).toContain('ws_unmeasured');
+    expect(unmeasured.text()).not.toContain('（ws_unmeasured）');
+    expect(unmeasured.find('[data-testid="copy-workspace-ws_unmeasured"]').text()).toBe('ws_unmeasured');
+  });
+
+  it('名称映射按 displayName / alias / name 三级回退渲染', async () => {
+    bridgeStub.getStorageBreakdown.mockResolvedValue({ ok: true, data: breakdownWith(fiveWorkspaceDetails) });
+    const wrapper = await mountPanel(pinia);
+    await wrapper.find('[data-testid="storage-list-toggle"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-testid="database-detail-ws_low"]').text()).toContain('低占用库（ws_low）');
+    expect(wrapper.find('[data-testid="database-detail-ws_top"]').text()).toContain('最高占用（ws_top）');
+    expect(wrapper.find('[data-testid="database-detail-ws_mid"]').text()).toContain('Middle Priority（ws_mid）');
+    expect(wrapper.find('[data-testid="database-detail-ws_second"]').text()).toContain('SECOND Workspace（ws_second）');
+  });
+
+  it('挂载后加载工作区，加载失败静默降级并回退 id', async () => {
+    bridgeStub.getStorageBreakdown.mockResolvedValue({ ok: true, data: breakdownWith(fiveWorkspaceDetails) });
+    const store = useWorkspaceStore();
+    const spy = vi.spyOn(store, 'loadWorkspaces').mockRejectedValueOnce(new Error('bridge down'));
+    const wrapper = await mountPanel(pinia);
+    expect(spy).toHaveBeenCalled();
+    expect(wrapper.find('[data-testid="storage-database-details"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="database-detail-ws_top"]').text()).toContain('ws_top');
+    expect(wrapper.find('[data-testid="database-detail-ws_top"]').text()).not.toContain('（ws_top）');
+    spy.mockRestore();
+  });
+
+  it('搜索按名称命中，大小写不敏感并显示命中数', async () => {
+    bridgeStub.getStorageBreakdown.mockResolvedValue({ ok: true, data: breakdownWith(fiveWorkspaceDetails) });
+    const wrapper = await mountPanel(pinia);
+    await wrapper.find('[data-testid="storage-list-search"] input').setValue('second');
+    await flushPromises();
+    expect(wrapper.findAll('[data-testid^="database-detail-"]')).toHaveLength(1);
+    expect(wrapper.find('[data-testid="storage-list-match-count"]').text()).toContain('命中 1 个');
+  });
+
+  it('搜索按 workspaceId 子串命中', async () => {
+    bridgeStub.getStorageBreakdown.mockResolvedValue({ ok: true, data: breakdownWith(fiveWorkspaceDetails) });
+    const wrapper = await mountPanel(pinia);
+    await wrapper.find('[data-testid="storage-list-search"] input').setValue('ws_m');
+    await flushPromises();
+    const rows = wrapper.findAll('[data-testid^="database-detail-"]');
+    expect(rows).toHaveLength(1);
+    expect(rows[0].attributes('data-testid')).toBe('database-detail-ws_mid');
+  });
+
+  it('搜索忽略 Top 3 展示全部命中并隐藏折叠提示', async () => {
+    bridgeStub.getStorageBreakdown.mockResolvedValue({ ok: true, data: breakdownWith(fiveWorkspaceDetails) });
+    const wrapper = await mountPanel(pinia);
+    await wrapper.find('[data-testid="storage-list-search"] input').setValue('ws_');
+    await flushPromises();
+    expect(wrapper.findAll('[data-testid^="database-detail-"]')).toHaveLength(5);
+    expect(wrapper.find('[data-testid="storage-list-match-count"]').text()).toContain('命中 5 个');
+    expect(wrapper.find('[data-testid="storage-list-fold-hint"]').exists()).toBe(false);
+  });
+
+  it('搜索无命中显示空态，清空后恢复 Top 3', async () => {
+    bridgeStub.getStorageBreakdown.mockResolvedValue({ ok: true, data: breakdownWith(fiveWorkspaceDetails) });
+    const wrapper = await mountPanel(pinia);
+    const search = wrapper.find('[data-testid="storage-list-search"] input');
+    await search.setValue('zzzz');
+    await flushPromises();
+    expect(wrapper.find('[data-testid="storage-list-no-match"]').exists()).toBe(true);
+    expect(wrapper.findAll('[data-testid^="database-detail-"]')).toHaveLength(0);
+
+    await search.setValue('');
+    await flushPromises();
+    expect(wrapper.find('[data-testid="storage-list-no-match"]').exists()).toBe(false);
+    expect(wrapper.findAll('[data-testid^="database-detail-"]')).toHaveLength(3);
+    expect(wrapper.find('[data-testid="storage-list-fold-hint"]').exists()).toBe(true);
+  });
+
+  it('搜索前后统计汇总文本一致，仍为全量口径', async () => {
+    bridgeStub.getStorageBreakdown.mockResolvedValue({ ok: true, data: breakdownWith(fiveWorkspaceDetails) });
+    const wrapper = await mountPanel(pinia);
+    const normalize = (s: string) => s.replace(/\s+/g, ' ').trim();
+    const before = normalize(wrapper.find('[data-testid="storage-database-summary"]').text());
+    await wrapper.find('[data-testid="storage-list-search"] input').setValue('ws_m');
+    await flushPromises();
+    expect(normalize(wrapper.find('[data-testid="storage-database-summary"]').text())).toBe(before);
+  });
+
+  it('无工作区映射时明细行保持纯 id，既有断言口径不回归', async () => {
+    bridgeStub.getWorkspaces.mockResolvedValue({ ok: true, data: [] });
+    bridgeStub.getStorageBreakdown.mockResolvedValue({ ok: true, data: breakdownWith(fiveWorkspaceDetails.slice(0, 2)) });
+    const wrapper = await mountPanel(pinia);
+    const row = wrapper.find('[data-testid="database-detail-ws_low"]');
+    expect(row.text()).toContain('ws_low');
+    expect(row.text()).not.toContain('（ws_low）');
   });
 });
