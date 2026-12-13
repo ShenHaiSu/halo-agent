@@ -61,34 +61,16 @@
           <div>没有匹配「{{ searchText.trim() }}」的子代理</div>
           <n-button size="tiny" data-testid="sub-switcher-clear-search" @click="clearSearch">清空搜索</n-button>
         </div>
-        <button
+        <SubSessionRow
           v-for="sub in filtered"
           :key="sub.id"
-          type="button"
-          :data-sub-id="sub.id"
-          data-testid="sub-switcher-row"
-          class="w-full text-left p-2 rounded-md border transition-colors cursor-pointer"
-          :class="rowClass(sub.id)"
-          :title="`${displayName(sub)} (${String(sub.id).slice(-6)}) · ${metaOf(sub).label}`"
-          @click="pickSub(sub.id)"
-          @mouseenter="highlightId = sub.id"
-        >
-          <span class="flex items-center gap-1.5 min-w-0">
-            <span
-              class="w-1.5 h-1.5 rounded-full shrink-0"
-              :class="[metaOf(sub).dotClass, metaOf(sub).status === 'running' ? 'animate-pulse' : '']"
-            />
-            <n-tag size="tiny" :type="metaOf(sub).tagType" :bordered="false">{{ metaOf(sub).label }}</n-tag>
-            <span class="text-xs font-medium truncate flex-1 min-w-0">{{ displayName(sub) }}</span>
-            <Check v-if="sub.id === props.activeSubId" class="w-3.5 h-3.5 text-accent shrink-0" />
-            <span class="font-mono text-[10px] text-secondary shrink-0">{{ String(sub.id).slice(-6) }}</span>
-            <span class="text-[10px] text-secondary shrink-0 whitespace-nowrap">{{ createdText(sub) }}</span>
-          </span>
-          <span class="flex items-center gap-1.5 mt-1 min-w-0">
-            <span class="text-[11px] text-secondary truncate flex-1 min-w-0">{{ taskPreview(sub) }}</span>
-            <span class="text-[10px] text-secondary font-mono shrink-0">{{ sub.messageCount ?? 0 }} 条</span>
-          </span>
-        </button>
+          :sub="sub"
+          :active-sub-id="props.activeSubId"
+          test-id="sub-switcher-row"
+          :highlight-id="highlightId"
+          @select="pickSub"
+          @hover="highlightId = $event"
+        />
       </div>
 
       <div class="shrink-0 px-3 py-1.5 border-t border-subtle text-[10px] text-secondary">↑↓ 选择 · Enter 打开 · Esc 关闭</div>
@@ -98,10 +80,11 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
-import { Check, Search } from 'lucide-vue-next';
+import { Search } from 'lucide-vue-next';
+import SubSessionRow from './SubSessionRow.vue';
 import type { SessionMetadata } from '@shared/bridge/hostBridge';
 import { filterSubSessions, getSubSessionShortId, getSubSessionStatusMeta, sortSubSessionsNewestFirst } from '@shared/ui/subSessionStatus';
-import { formatRelativeTime, isBadTime } from '@shared/utils/timeFormat';
+import { isBadTime } from '@shared/utils/timeFormat';
 
 interface SubSessionSwitcherProps {
   /** 子会话列表（后端已按创建时间倒序；组件仅做同口径兜底排序与搜索过滤）。 */
@@ -166,31 +149,6 @@ const triggerText = computed(() => {
   const shortId = getSubSessionShortId(props.activeSubId);
   return shortId ? `${label}(${shortId})` : label;
 });
-
-function metaOf(sub: SessionMetadata) {
-  return getSubSessionStatusMeta(sub.subStatus);
-}
-
-function displayName(sub: SessionMetadata): string {
-  return String(sub.subLabel || sub.title || '').trim() || getSubSessionShortId(String(sub.id));
-}
-
-function taskPreview(sub: SessionMetadata): string {
-  const task = String(sub.taskPrompt || '').trim();
-  if (task) return task;
-  return String(sub.title || '').trim();
-}
-
-function createdText(sub: SessionMetadata): string {
-  if (isBadTime(sub.createdAtUtc)) return '时间未知';
-  return formatRelativeTime(sub.createdAtUtc);
-}
-
-function rowClass(id: string): string[] {
-  if (id === props.activeSubId) return ['bg-elevated', 'border-accent/40'];
-  if (id === highlightId.value) return ['border-transparent', 'bg-surface'];
-  return ['border-transparent', 'hover:bg-surface'];
-}
 
 function focusSearch(): void {
   nextTick(() => {
