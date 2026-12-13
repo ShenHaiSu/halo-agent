@@ -69,6 +69,8 @@ export interface TimelineViewModel {
   noticeInTurn: boolean;
   turnNotice: string;
   lastError: string;
+  lastErrorInfo: { code: string; message: string; retry: boolean; httpStatus?: number | null } | null;
+  lastRequestId: string;
   showRetry: boolean;
   liveTelemetry: TimelineLiveTelemetry | null;
   /** 截断已提交但尚未发送的恢复项（仅目标会话展示）。 */
@@ -125,6 +127,8 @@ export function timelineViewFallback(): TimelineViewModel {
     noticeInTurn: false,
     turnNotice: '',
     lastError: '',
+    lastErrorInfo: null,
+    lastRequestId: '',
     showRetry: false,
     liveTelemetry: null,
     pendingReplay: null,

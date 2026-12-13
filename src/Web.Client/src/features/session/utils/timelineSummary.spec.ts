@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { flatBlocks, processBoxLabel, statusBadge, summaryAnchorKeys, toFlatTurn } from './timelineSummary';
 import type { TurnSummary } from '@shared/bridge/hostBridge';

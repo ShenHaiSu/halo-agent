@@ -1,12 +1,16 @@
-using Host.Desktop.Core.Models;
+using HaloAgent.Bridge.Contracts;
+using HaloAgent.Core.Models;
+using HaloAgent.Infrastructure.Logging;
+using HaloAgent.Infrastructure.Network;
+using HaloAgent.Infrastructure.Storage;
+using HaloAgent.LlmGateway;
+using HaloAgent.LlmGateway.Models;
+using HaloAgent.Services;
+using HaloAgent.Tools;
 using Host.Desktop.Infrastructure.Config;
-using Host.Desktop.Infrastructure.Logging;
-using Host.Desktop.Infrastructure.Network;
 using Host.Desktop.Infrastructure.Storage;
-using Host.Desktop.LlmGateway;
-using Host.Desktop.LlmGateway.Models;
-using Host.Desktop.Services;
-using Host.Desktop.Tools;
+using Host.Desktop.ModelCatalog;
+using Host.Desktop.Plugins;
 
 namespace Host.Desktop.Bridge;
 
@@ -17,6 +21,8 @@ public sealed partial class HostBridgeFacade : IHostBridgeFacade
     private readonly StoragePathManager _storageManager;
     private readonly HaloHttpClientFactory _httpClientFactory;
     private readonly ProviderConfigService _providerConfigService;
+    private ModelCatalogIgnoreStore? _modelCatalogIgnoreStore;
+    private ProviderModelCatalogService? _modelCatalogService;
     private readonly PromptConfigService _promptConfigService;
     private readonly AgentConfigService _agentConfigService;
     private readonly ILlmGatewayClient _llmGatewayClient;
@@ -40,11 +46,16 @@ public sealed partial class HostBridgeFacade : IHostBridgeFacade
             _llmGatewayClient,
             ToolRegistryInternal,
             _storageManager,
-            _providerConfigService,
+            new Host.Desktop.Infrastructure.Adapters.HostProviderConfigServiceAdapter(
+                _providerConfigService
+            ),
             _promptConfigService,
             agentConfigService: _agentConfigService,
             usageMetrics: UsageMetricsServiceInternal,
-            coordinator: _subCoordinator
+            coordinator: _subCoordinator,
+            goalService: new Host.Desktop.Tools.Adapters.HostGoalServiceAdapter(
+                new Host.Desktop.Services.GoalService(_storageManager.CurrentDataRoot)
+            )
         );
 
     private ICompactionService CompactionService =>
@@ -52,7 +63,9 @@ public sealed partial class HostBridgeFacade : IHostBridgeFacade
             _workspaceSessionService,
             _tokenBudgetService,
             _llmGatewayClient,
-            _providerConfigService,
+            new Host.Desktop.Infrastructure.Adapters.HostProviderConfigServiceAdapter(
+                _providerConfigService
+            ),
             UsageMetricsServiceInternal
         );
 
@@ -83,7 +96,11 @@ public sealed partial class HostBridgeFacade : IHostBridgeFacade
         SkillMemoryService? skillMemoryService = null,
         SubAgentCoordinator? subCoordinator = null,
         ToolRegistry? toolRegistry = null,
-        SessionOperationCoordinator? sessionOperationCoordinator = null
+        SessionOperationCoordinator? sessionOperationCoordinator = null,
+        ModelCatalogIgnoreStore? modelCatalogIgnoreStore = null,
+        ProviderModelCatalogService? modelCatalogService = null,
+        PluginLoader? pluginLoader = null,
+        Host.Desktop.Mcp.McpClientManager? mcpManager = null
     )
     {
         _mainForm = mainForm ?? Application.OpenForms.Cast<Form>().FirstOrDefault();
@@ -91,10 +108,19 @@ public sealed partial class HostBridgeFacade : IHostBridgeFacade
         _gpuDisabled = gpuDisabled;
         _httpClientFactory = httpClientFactory ?? new HaloHttpClientFactory();
         _providerConfigService = providerConfigService!;
+        _modelCatalogIgnoreStore = modelCatalogIgnoreStore;
+        _modelCatalogService = modelCatalogService;
         _promptConfigService = promptConfigService ?? new PromptConfigService(_storageManager);
         _agentConfigService = agentConfigService ?? new AgentConfigService(_storageManager);
         _llmGatewayClient =
-            llmGatewayClient ?? new LlmGatewayClient(_storageManager, _httpClientFactory);
+            llmGatewayClient
+            ?? new LlmGatewayClient(
+                new Host.Desktop.LlmGateway.Adapters.HostLogDirectoryAdapter(_storageManager),
+                new PrefixCachePredictorAdapter(),
+                new PromptLastSentStoreAdapter(),
+                new TokenBudgetService(),
+                _httpClientFactory
+            );
         _sessionRepository = sessionRepository ?? new SessionRepository(_storageManager);
         _sessionOperations = sessionOperationCoordinator ?? SessionOperationCoordinator.Shared;
         _workspaceSessionService =
@@ -107,12 +133,21 @@ public sealed partial class HostBridgeFacade : IHostBridgeFacade
             );
         _tokenBudgetService =
             tokenBudgetService
-            ?? new TokenBudgetService(_providerConfigService, _workspaceSessionService);
+            ?? new TokenBudgetService(
+                providerConfigService is null
+                    ? null
+                    : new Host.Desktop.Infrastructure.Adapters.HostProviderConfigServiceAdapter(
+                        providerConfigService
+                    ),
+                _workspaceSessionService
+            );
         _agentOrchestrator = agentOrchestrator;
         _compactionService = compactionService;
         _subCoordinator = subCoordinator;
         _toolRegistry = toolRegistry;
         _skillMemoryServiceOpt = skillMemoryService;
+        _pluginLoader = pluginLoader;
+        _mcpManager = mcpManager;
     }
 
     /// <summary>need21-B01: DI 路径回填宿主窗体。</summary>

@@ -14,6 +14,7 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "prebuild": "node scripts/clean-assets.mjs",
+    "pretest": "node scripts/assert-test-node-version.mjs",
     "test": "vitest run",
     "postbuild": "node scripts/assert-no-mock.mjs",
     "lint:components": "node scripts/assert-no-unresolved-components.mjs",

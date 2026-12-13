@@ -1,6 +1,8 @@
 using System.Text.Json;
-using Host.Desktop.Core.Models;
-using Host.Desktop.Infrastructure.Logging;
+using HaloAgent.Core.Models;
+using HaloAgent.Infrastructure.Logging;
+using HaloAgent.Infrastructure.Storage;
+using HaloAgent.Services;
 using Host.Desktop.Infrastructure.Storage;
 
 namespace Host.Desktop.Infrastructure.Config;
@@ -9,7 +11,7 @@ namespace Host.Desktop.Infrastructure.Config;
 /// need08：智能体行为配置服务（config/agent.json + 原子写 + 启动初始化）。
 /// 逐行对标 PromptConfigService.cs；失败回默认不断会话。
 /// </summary>
-public sealed class AgentConfigService
+public sealed class AgentConfigService : IAgentConfigService
 {
     private readonly StoragePathManager _storagePathManager;
     private readonly object _syncLock = new();
@@ -151,7 +153,7 @@ public sealed class AgentConfigService
                 case "stricttoolsmode":
                 case "strict":
                 case "strict-tools":
-                    current.StrictToolsMode = Host.Desktop.Core.Models.StrictToolsMode.Prefer;
+                    current.StrictToolsMode = HaloAgent.Core.Models.StrictToolsMode.Prefer;
                     break;
                 case "toolspreset":
                 case "tools":
@@ -399,7 +401,7 @@ public sealed class AgentConfigService
                 $"Barrier 超时余量非法：{doc.SubBarrierBufferMs}（允许 0..{AgentDefaults.HardTimeoutCeilMs} 毫秒）"
             );
         }
-        // need13：子代理校验（老文件缺字段已在上回默认；此处只判显式超限）
+        // need13：子代理并发校验（保持现有上限，不在本次取消范围内）。
         if (doc.SubMaxParallel < 1 || doc.SubMaxParallel > AgentDefaults.SubHardParallelCeil)
         {
             throw new AgentConfigValidationException(
@@ -407,11 +409,12 @@ public sealed class AgentConfigService
                 $"子代理并发非法：{doc.SubMaxParallel}（允许 1..{AgentDefaults.SubHardParallelCeil}）"
             );
         }
-        if (doc.SubMaxIterations < 1 || doc.SubMaxIterations > AgentDefaults.SubHardIterationsCeil)
+        // need13：子代理轮次校验（老文件缺字段已在上回默认；后端不再设硬上限，仅保留下限 1 保护）。
+        if (doc.SubMaxIterations < 1)
         {
             throw new AgentConfigValidationException(
                 "subMaxIterations",
-                $"子代理轮次非法：{doc.SubMaxIterations}（允许 1..{AgentDefaults.SubHardIterationsCeil}）"
+                $"子代理轮次非法：{doc.SubMaxIterations}（允许 1..任意正整数）"
             );
         }
         // v1 锁定：true 归一为 false + Warn（不抛错，保证手改不炸会话）
@@ -421,7 +424,7 @@ public sealed class AgentConfigService
             HaloLogger.App.Warn("[Agent] subAllowAskUser=true 已归一为 false（v1 锁定子禁问）");
         }
         // need17-01：strict/tools 校验（读时非法回默认由 LoadInternal 兜底；存时抛错阻断）。
-        if (!Enum.IsDefined(typeof(Host.Desktop.Core.Models.StrictToolsMode), doc.StrictToolsMode))
+        if (!Enum.IsDefined(typeof(HaloAgent.Core.Models.StrictToolsMode), doc.StrictToolsMode))
         {
             if (forSave)
             {
@@ -430,10 +433,10 @@ public sealed class AgentConfigService
                     $"网关 strict 模式非法：{(int)doc.StrictToolsMode}（可选值：Prefer | Require | Off）。请修正 agent.json 后重试。"
                 );
             }
-            doc.StrictToolsMode = Host.Desktop.Core.Models.StrictToolsMode.Prefer;
+            doc.StrictToolsMode = HaloAgent.Core.Models.StrictToolsMode.Prefer;
         }
         // need17-01：preset/allowlist/denylist 互斥校验（非法抛错；读时由 LoadInternal 回默认，存时阻断）。
-        Host.Desktop.Tools.ToolPreset.ValidateOrThrow(
+        HaloAgent.Tools.ToolPreset.ValidateOrThrow(
             doc.ToolsPreset,
             doc.ToolsAllowlist,
             doc.ToolsDenylist

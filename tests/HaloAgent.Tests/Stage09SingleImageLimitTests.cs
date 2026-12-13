@@ -2,10 +2,10 @@
 using System;
 using System.IO;
 using System.Threading.Tasks;
-using Host.Desktop.Core.Models;
-using Host.Desktop.Infrastructure.Storage;
-using Host.Desktop.Tools;
-using Host.Desktop.Tools.BuiltIn;
+using HaloAgent.Core.Models;
+using HaloAgent.Infrastructure.Storage;
+using HaloAgent.Tools;
+using HaloAgent.Tools.BuiltIn;
 using Xunit;
 
 namespace HaloAgent.Tests;

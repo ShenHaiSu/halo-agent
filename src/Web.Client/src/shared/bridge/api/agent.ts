@@ -16,7 +16,13 @@ export function createAgentApi(
   t: BridgeTransport
 ): Pick<
   HostBridgeApi,
-  'startAgentTurn' | 'cancelAgentTurn' | 'startSessionRun' | 'cancelSessionRun' | 'getImageThumbnail' | 'resolveAskUser'
+  | 'startAgentTurn'
+  | 'cancelAgentTurn'
+  | 'startSessionRun'
+  | 'cancelSessionRun'
+  | 'getImageThumbnail'
+  | 'resolveAskUser'
+  | 'resolveMcpConfirm'
 > {
   return {
     // HostBridgeApi 位置参签名（内部转对象参走 compat 唯一收敛；调用方如 agentStore 无需改动）。
@@ -71,6 +77,19 @@ export function createAgentApi(
         console.warn('[bridge] native call failed, fallback empty state:', (e as Error)?.message ?? e);
       }
       return { ok: false, code: 'ASK_UNSUPPORTED', message: '问询提交通道不可用' };
+    },
+    // MCP 调用前确认提交（老后端无此方法时报 MCP_CONFIRM_UNSUPPORTED，不挂起）
+    async resolveMcpConfirm(sessionId: string, ticketId: string, approved: boolean) {
+      try {
+        if (t.supports('resolveMcpConfirm')) {
+          return normalizeBridgePayload<BridgeResponse<boolean>>(
+            await t.call('resolveMcpConfirm', sessionId ?? '', ticketId ?? '', approved)
+          );
+        }
+      } catch (e) {
+        console.warn('[bridge] native call failed, fallback empty state:', (e as Error)?.message ?? e);
+      }
+      return { ok: false, code: 'MCP_CONFIRM_UNSUPPORTED', message: 'MCP 确认提交通道不可用' };
     },
   };
 }

@@ -1,3 +1,4 @@
+// @vitest-environment node
 /** 主链退役完成守卫：V1 投影整组已删除，禁止回潮；子会话只读链豁免。 */
 import { describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';

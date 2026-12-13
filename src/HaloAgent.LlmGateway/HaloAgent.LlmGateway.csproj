@@ -1,3 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- need21-B01: 继承 develop/Directory.Build.props (net6.0-windows/Nullable/Version)，此处不重复定义 -->
+  <PropertyGroup>
+    <!-- Stage 3.4 预计 net6.0-windows（迁入后若无平台 API 调用，Stage 门禁下可试降 net6.0，不强求） -->
+    <TargetFramework>net6.0-windows</TargetFramework>
+  </PropertyGroup>
+  <!-- need21-B01: 继承 仓库根 Directory.Build.props，此处不重复定义。 -->
+  <!-- Stage 3：依赖按实际 using 补（2.1 禁止预加空边）。模型先行阶段引用 Core（net6.0）供 UnifiedLlmModels 使用。 -->
+  <ItemGroup>
+    <ProjectReference Include="..\HaloAgent.Core\HaloAgent.Core.csproj" />
+    <ProjectReference Include="..\HaloAgent.Infrastructure\HaloAgent.Infrastructure.csproj" />
+  </ItemGroup>
 </Project>

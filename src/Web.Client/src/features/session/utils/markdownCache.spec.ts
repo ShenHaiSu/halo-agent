@@ -1,3 +1,4 @@
+// @vitest-environment node
 // need02-P4：Markdown 渲染缓存单测（p4-md：输出一致 + 命中 + LRU 有界）。
 import { beforeEach, describe, expect, it } from 'vitest';
 import { clearMarkdownCache, markdownCacheStats, renderMarkdown, renderMarkdownCached } from './markdownRender';

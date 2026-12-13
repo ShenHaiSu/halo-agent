@@ -4,7 +4,7 @@
     :mask-closable="false"
     :close-on-esc="false"
     preset="card"
-    title="需要你的确认"
+    :title="modalTitle"
     style="width: 560px; max-width: 94vw"
     data-testid="ask-user-modal"
     @close="handleDismiss"
@@ -21,6 +21,11 @@
         class="rounded-md border border-subtle bg-surface p-3 space-y-2.5 max-h-[50vh] overflow-y-auto"
       >
         <div class="text-xs font-semibold text-primary">{{ q.question }}</div>
+
+        <!-- 200 轮阈值倒计时 -->
+        <div v-if="isSub200IterDecision()" class="text-[11px] text-secondary mb-2">
+          剩余 {{ countdownSeconds }} 秒，无人值守将自动选择：中断，总结收尾
+        </div>
 
         <!-- 单选（同值再点可取消；有自定义输入时禁用互斥） -->
         <n-radio-group
@@ -129,7 +134,6 @@ import { storeToRefs } from 'pinia';
 import { getHostBridge, haloEventBus } from '@shared/bridge/hostBridge';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
 import { useAskUserStore, type AskUserPending } from '@/stores/askUserStore';
-
 const message = useMessage();
 const workspaceStore = useWorkspaceStore();
 const askUserStore = useAskUserStore();
@@ -137,6 +141,47 @@ const { modalVisible, modalSessionId, draftBySession } = storeToRefs(askUserStor
 
 const step = ref(1);
 const submitting = ref(false);
+
+// 子代理 200 轮阈值询问倒计时
+const countdownSeconds = ref(30);
+let countdownTimer: number | null = null;
+
+function isSub200IterDecision(): boolean {
+  const p = displayPending.value;
+  return !!p && p.questions.some((q) => q.id === 'sub_200_iter_decision');
+}
+
+function startCountdown(): void {
+  if (!isSub200IterDecision()) return;
+  countdownSeconds.value = 30;
+  if (countdownTimer !== null) window.clearInterval(countdownTimer);
+  countdownTimer = window.setInterval(() => {
+    countdownSeconds.value--;
+    if (countdownSeconds.value <= 0) {
+      window.clearInterval(countdownTimer!);
+      countdownTimer = null;
+      void autoSelectDefaultOption();
+    }
+  }, 1000);
+}
+
+function stopCountdown(): void {
+  if (countdownTimer !== null) {
+    window.clearInterval(countdownTimer);
+    countdownTimer = null;
+  }
+}
+
+function autoSelectDefaultOption(): void {
+  const p = displayPending.value;
+  if (!p || p.questions.length === 0) return;
+  const q = p.questions[0];
+  const defaultLabel = typeof q.default === 'string' ? q.default : (q.options?.[1]?.label ?? '');
+  if (defaultLabel) {
+    setSingle(q.id, defaultLabel);
+  }
+  void handleSubmit();
+}
 
 const activeSessionId = computed(() => workspaceStore.activeSessionId || '');
 
@@ -156,6 +201,11 @@ const visible = computed<boolean>({
 });
 
 const totalCount = computed(() => displayPending.value?.questions.length || 0);
+
+const modalTitle = computed(() => {
+  if (isSub200IterDecision()) return '子代理轮次阈值确认';
+  return '需要你的确认';
+});
 
 function draftSessionId(): string {
   return displayPending.value?.sessionId || '';
@@ -325,12 +375,14 @@ async function handleSubmit(): Promise<void> {
     message.error(err instanceof Error ? err.message : '提交回答失败');
   } finally {
     submitting.value = false;
+    stopCountdown();
   }
 }
 
 function handleDismiss(): void {
   const p = pending.value;
   const sid = p?.sessionId || modalSessionId.value || '';
+  stopCountdown();
   askUserStore.closeModal();
   haloEventBus.emitLocal('agent:ask-user-dismissed', { sessionId: sid });
   message.info('问询已收起（稍后可从顶栏红点继续回答），本轮继续等待');
@@ -338,6 +390,7 @@ function handleDismiss(): void {
 
 async function handleCancel(): Promise<void> {
   const p = pending.value;
+  stopCountdown();
   if (p) {
     try {
       await getHostBridge().cancelAgentTurn(p.sessionId);
@@ -374,6 +427,7 @@ onMounted(() => {
       // 后台只红点不弹窗，禁止抢焦点
       if (sid !== (workspaceStore.activeSessionId || '')) return;
       askUserStore.openModal(sid);
+      startCountdown();
     } catch (err) {
       console.error('[AskUserModal] ask-user-requested handler failed:', err);
     }

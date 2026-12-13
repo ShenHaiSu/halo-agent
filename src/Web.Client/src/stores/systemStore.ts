@@ -139,6 +139,16 @@ export const useSystemStore = defineStore('system', () => {
     return getHostBridge().deleteWorkspaceBackup(workspaceId);
   }
 
+  async function cleanupAllToolBackups() {
+    return getHostBridge().cleanupAllToolBackups();
+  }
+
+  async function cleanupExpiredToolBackups(retentionDays = 14) {
+    const res = await getHostBridge().cleanupExpiredToolBackups(retentionDays);
+    if (res.ok) await refreshAll();
+    return res;
+  }
+
   async function getUsageDbStatus() {
     return getHostBridge().getUsageDbStatus();
   }
@@ -212,6 +222,8 @@ export const useSystemStore = defineStore('system', () => {
     getStorageBreakdown,
     compactWorkspaceHistory,
     deleteWorkspaceBackup,
+    cleanupAllToolBackups,
+    cleanupExpiredToolBackups,
     getUsageDbStatus,
     getRecentHostEvents,
     setLogRetentionDays,

@@ -1,6 +1,6 @@
-using Host.Desktop.Core.Models;
-using Host.Desktop.Infrastructure.Logging;
-using Host.Desktop.Services;
+using HaloAgent.Bridge.Contracts;
+using HaloAgent.Core.Models;
+using HaloAgent.Infrastructure.Logging;
 
 namespace Host.Desktop.Bridge;
 

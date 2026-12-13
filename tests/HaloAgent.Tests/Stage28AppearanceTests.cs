@@ -2,6 +2,7 @@
 using System;
 using System.IO;
 using System.Threading.Tasks;
+using HaloAgent.Infrastructure.Storage;
 using Host.Desktop.Bridge;
 using Host.Desktop.Infrastructure.Storage;
 using Xunit;

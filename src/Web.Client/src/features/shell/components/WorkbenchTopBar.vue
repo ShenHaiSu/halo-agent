@@ -3,15 +3,11 @@
     class="h-[40px] shrink-0 px-3 border-b border-subtle bg-sidebar flex items-center justify-between select-none"
     data-testid="workbench-top-bar"
   >
-    <!-- 左侧：工作区 / 会话 路径指示 -->
-    <div class="flex items-center gap-2 min-w-0">
-      <div class="flex items-center gap-1.5 text-xs text-primary font-medium min-w-0">
-        <span class="text-secondary truncate max-w-[140px]" :title="wsLabel">
-          {{ wsLabel || 'Halo' }}
-        </span>
-        <span class="text-secondary/60">/</span>
+    <!-- 左侧：会话路径（工作区名由侧边栏明文展示，顶栏不再堆叠，避免挤压右侧） -->
+    <div class="flex items-center gap-2 flex-1 min-w-0 overflow-hidden">
+      <div class="flex items-center gap-1.5 text-xs text-primary font-medium min-w-0 flex-1 overflow-hidden">
         <button
-          class="truncate max-w-[200px]"
+          class="truncate max-w-[200px] shrink-0"
           :class="{ link: subStore.mode === 'sub' }"
           :title="activeSession?.title"
           @click="onCrumbMain"
@@ -19,148 +15,159 @@
           {{ activeSession?.title || '未选择会话' }}
         </button>
         <template v-if="subStore.mode === 'sub'">
-          <span class="text-secondary/60">/</span>
+          <span class="text-secondary/60 shrink-0">/</span>
           <n-dropdown :options="subOptions" trigger="click" data-testid="topbar-sub-dropdown" @select="onSelectSub">
-            <span data-testid="topbar-sub-crumb" class="truncate max-w-[200px] cursor-pointer"
+            <span data-testid="topbar-sub-crumb" class="truncate max-w-[260px] cursor-pointer text-accent" :title="subCrumbTitle"
               >{{ subStore.activeSubLabel }}({{ subStore.shortId }}) ▾</span
             >
           </n-dropdown>
-          <n-button size="tiny" data-testid="topbar-back-main" @click="onBackMain">← 返回主会话</n-button>
         </template>
       </div>
     </div>
 
-    <!-- 右侧：模型与协议选择器 + 上下文水位仪 + 设置与主题 -->
-    <div class="flex items-center gap-2.5">
-      <!-- 1. 模型与协议选择器 (NSelect 带 CHAT/RESP 徽标) -->
-      <div class="w-[280px]">
-        <n-select
-          :value="selectedModelKey"
-          size="small"
-          :options="groupedModelOptions"
-          :render-label="renderModelOptionLabel"
-          placeholder="选择推理模型与协议"
-          data-testid="topbar-model-select"
-          @update:value="handleSelectModel"
-        />
-      </div>
+    <!-- 右侧：主会话=模型+预算；子会话=专注模式（状态胶囊+返回，模型/预算在子会话无意义故隐藏） -->
+    <div class="flex items-center gap-2.5 shrink-0 ml-2">
+      <template v-if="subStore.mode === 'sub'">
+        <n-tag size="small" :type="subStatusType" :bordered="false" data-testid="topbar-sub-status" :title="subStatusTitle">
+          {{ subStatusText }}
+        </n-tag>
+        <span v-if="subTokenText" class="font-mono text-[11px] text-secondary tabular-nums whitespace-nowrap" :title="subTokenText">
+          {{ subTokenText }}
+        </span>
+        <n-button size="tiny" data-testid="topbar-back-main" @click="onBackMain">← 返回主会话</n-button>
+      </template>
+      <template v-else>
+        <!-- 1. 模型与协议选择器 (NSelect 带 CHAT/RESP 徽标) -->
+        <div class="w-[280px]">
+          <n-select
+            :value="selectedModelKey"
+            size="small"
+            :options="groupedModelOptions"
+            :render-label="renderModelOptionLabel"
+            :menu-props="{ style: { width: '420px' } }"
+            placeholder="选择推理模型与协议"
+            data-testid="topbar-model-select"
+            @update:value="handleSelectModel"
+          />
+        </div>
 
-      <!-- 2. 上下文预算水位仪 (Context Quota Meter) -->
-      <n-popover trigger="hover" placement="bottom-end" style="width: 420px; padding: 0">
-        <template #trigger>
-          <div
-            class="flex items-center gap-2 px-2.5 py-1 rounded bg-surface hover:bg-elevated border border-subtle transition-colors cursor-pointer text-xs"
-            data-testid="context-quota-meter-badge"
-          >
-            <span
-              v-if="budgetWarnText"
-              data-testid="budget-warn-badge"
-              class="text-amber-500 font-bold"
-              :title="budgetWarnText"
-              @click.stop="onBudgetWarnClick"
-              >⚠</span
+        <!-- 2. 上下文预算水位仪 (Context Quota Meter) -->
+        <n-popover trigger="hover" placement="bottom-end" style="width: 420px; padding: 0">
+          <template #trigger>
+            <div
+              class="flex items-center gap-2 px-2.5 py-1 rounded bg-surface hover:bg-elevated border border-subtle transition-colors cursor-pointer text-xs"
+              data-testid="context-quota-meter-badge"
             >
-            <n-progress
-              type="circle"
-              :percentage="progressPercentage"
-              :stroke-width="12"
-              :color="statusColor"
-              :show-indicator="false"
-              :title="`${usagePercentage}% 已用`"
-              style="width: 16px; height: 16px; flex-shrink: 0"
-            />
-            <span class="font-mono text-[11px] font-medium tabular-nums" :class="statusTextColor">
-              {{ usedDisplay }} / {{ formatTokens(totalTokens) }}
-              <span class="opacity-80">({{ percentDisplay }})</span>
-            </span>
-          </div>
-        </template>
+              <span
+                v-if="budgetWarnText"
+                data-testid="budget-warn-badge"
+                class="text-amber-500 font-bold"
+                :title="budgetWarnText"
+                @click.stop="onBudgetWarnClick"
+                >⚠</span
+              >
+              <n-progress
+                type="circle"
+                :percentage="progressPercentage"
+                :stroke-width="12"
+                :color="statusColor"
+                :show-indicator="false"
+                :title="`${usagePercentage}% 已用`"
+                style="width: 16px; height: 16px; flex-shrink: 0"
+              />
+              <span class="font-mono text-[11px] font-medium tabular-nums" :class="statusTextColor">
+                {{ usedDisplay }} / {{ formatTokens(totalTokens) }}
+                <span class="opacity-80">({{ percentDisplay }})</span>
+              </span>
+            </div>
+          </template>
 
-        <!-- 悬停详情卡片 -->
-        <div class="p-3 space-y-3">
-          <div class="flex items-center justify-between border-b border-subtle pb-2">
-            <span class="text-xs font-semibold text-primary flex items-center gap-1.5">
-              <Layers class="w-3.5 h-3.5 text-accent" />
-              <span>上下文预算监控 (Context Budget)</span>
-            </span>
-            <n-tag size="tiny" :type="usageTagType" :bordered="false" class="font-mono"> {{ percentDisplay }} 已用 </n-tag>
-          </div>
+          <!-- 悬停详情卡片 -->
+          <div class="p-3 space-y-3">
+            <div class="flex items-center justify-between border-b border-subtle pb-2">
+              <span class="text-xs font-semibold text-primary flex items-center gap-1.5">
+                <Layers class="w-3.5 h-3.5 text-accent" />
+                <span>上下文预算监控 (Context Budget)</span>
+              </span>
+              <n-tag size="tiny" :type="usageTagType" :bordered="false" class="font-mono"> {{ percentDisplay }} 已用 </n-tag>
+            </div>
 
-          <!-- 水位进度条 -->
-          <div class="space-y-1">
-            <n-progress type="line" :percentage="progressPercentage" :color="statusColor" :height="8" :show-indicator="false" />
-            <div class="flex items-center justify-between text-[10px] text-secondary font-mono">
-              <span>0</span>
-              <span>安全上限: {{ formatTokens(totalTokens) }}</span>
-            </div>
-          </div>
-
-          <!-- 指标详情条目 -->
-          <div class="space-y-1.5 text-xs bg-surface/60 rounded p-2 border border-subtle/50 font-mono text-[11px]">
-            <div class="flex items-center justify-between">
-              <span class="text-secondary">已用上下文 (Used)</span>
-              <span class="text-primary font-medium">{{ usedDisplayLong }}</span>
-            </div>
-            <div class="flex items-center justify-between gap-3">
-              <span class="text-secondary shrink-0">计费累计 in/out/Σ</span>
-              <span class="text-primary font-medium whitespace-nowrap">{{ billedDisplay }}</span>
-            </div>
-            <div class="flex items-center justify-between" :title="hitRateTitle">
-              <span class="text-secondary">命中率 cache/input</span>
-              <span class="font-medium" :class="hitRateIsPredicted ? 'text-secondary' : 'text-primary'">{{ hitRateDisplay }}</span>
-            </div>
-            <div class="flex items-center justify-between">
-              <span class="text-secondary">最大输出预留 (Reserve)</span>
-              <span class="text-secondary">{{ maxOutputTokens.toLocaleString() }} tokens</span>
-            </div>
-            <div class="flex items-center justify-between">
-              <span class="text-secondary">安全缓冲区 (Safety)</span>
-              <span class="text-secondary">{{ safetyBuffer.toLocaleString() }} tokens</span>
-            </div>
-            <div class="flex items-center justify-between border-t border-subtle/40 pt-1">
-              <span class="text-secondary">剩余安全可用 (Available)</span>
-              <span class="text-success font-medium">{{ availableTokens.toLocaleString() }} tokens</span>
-            </div>
-          </div>
-
-          <!-- 会话与协议路由审计 -->
-          <div class="space-y-1 text-[11px] pt-1">
-            <div class="flex items-center justify-between">
-              <span class="text-secondary">当前会话 Hash:</span>
-              <div class="flex items-center gap-1">
-                <span class="font-mono text-primary font-medium">{{ activeSession?.sessionHash || '-' }}</span>
-                <n-button v-if="activeSession?.sessionHash" quaternary circle size="tiny" title="复制 Hash" @click="copySessionHash">
-                  <template #icon>
-                    <Copy class="w-3 h-3" />
-                  </template>
-                </n-button>
+            <!-- 水位进度条 -->
+            <div class="space-y-1">
+              <n-progress type="line" :percentage="progressPercentage" :color="statusColor" :height="8" :show-indicator="false" />
+              <div class="flex items-center justify-between text-[10px] text-secondary font-mono">
+                <span>0</span>
+                <span>安全上限: {{ formatTokens(totalTokens) }}</span>
               </div>
             </div>
 
-            <div class="flex items-center justify-between">
-              <span class="text-secondary">前缀算法：稳定前缀 · 高92%/低70%块淘汰</span>
-            </div>
-            <div class="flex items-center justify-between pt-1">
-              <n-button
-                size="tiny"
-                :disabled="isCompacting"
-                :loading="isCompacting"
-                data-testid="compact-session-btn"
-                @click="handleCompact"
-              >
-                {{ isCompacting ? '压缩中…不可中断' : '压缩上下文 (/compact)' }}
-              </n-button>
+            <!-- 指标详情条目 -->
+            <div class="space-y-1.5 text-xs bg-surface/60 rounded p-2 border border-subtle/50 font-mono text-[11px]">
+              <div class="flex items-center justify-between">
+                <span class="text-secondary">已用上下文 (Used)</span>
+                <span class="text-primary font-medium">{{ usedDisplayLong }}</span>
+              </div>
+              <div class="flex items-center justify-between gap-3">
+                <span class="text-secondary shrink-0">计费累计 in/out/Σ</span>
+                <span class="text-primary font-medium whitespace-nowrap">{{ billedDisplay }}</span>
+              </div>
+              <div class="flex items-center justify-between" :title="hitRateTitle">
+                <span class="text-secondary">命中率 cache/input</span>
+                <span class="font-medium" :class="hitRateIsPredicted ? 'text-secondary' : 'text-primary'">{{ hitRateDisplay }}</span>
+              </div>
+              <div class="flex items-center justify-between">
+                <span class="text-secondary">最大输出预留 (Reserve)</span>
+                <span class="text-secondary">{{ maxOutputTokens.toLocaleString() }} tokens</span>
+              </div>
+              <div class="flex items-center justify-between">
+                <span class="text-secondary">安全缓冲区 (Safety)</span>
+                <span class="text-secondary">{{ safetyBuffer.toLocaleString() }} tokens</span>
+              </div>
+              <div class="flex items-center justify-between border-t border-subtle/40 pt-1">
+                <span class="text-secondary">剩余安全可用 (Available)</span>
+                <span class="text-success font-medium">{{ availableTokens.toLocaleString() }} tokens</span>
+              </div>
             </div>
 
-            <div class="flex items-center justify-between">
-              <span class="text-secondary">推理协议标识:</span>
-              <n-tag size="tiny" :type="activeModel?.protocol === 'resp' ? 'warning' : 'info'" :bordered="false" class="font-mono">
-                {{ activeModel?.protocol === 'resp' ? 'RESP (Responses API)' : 'CHAT (Chat Completions)' }}
-              </n-tag>
+            <!-- 会话与协议路由审计 -->
+            <div class="space-y-1 text-[11px] pt-1">
+              <div class="flex items-center justify-between">
+                <span class="text-secondary">当前会话 Hash:</span>
+                <div class="flex items-center gap-1">
+                  <span class="font-mono text-primary font-medium">{{ activeSession?.sessionHash || '-' }}</span>
+                  <n-button v-if="activeSession?.sessionHash" quaternary circle size="tiny" title="复制 Hash" @click="copySessionHash">
+                    <template #icon>
+                      <Copy class="w-3 h-3" />
+                    </template>
+                  </n-button>
+                </div>
+              </div>
+
+              <div class="flex items-center justify-between">
+                <span class="text-secondary">前缀算法：稳定前缀 · 高92%/低70%块淘汰</span>
+              </div>
+              <div class="flex items-center justify-between pt-1">
+                <n-button
+                  size="tiny"
+                  :disabled="isCompacting"
+                  :loading="isCompacting"
+                  data-testid="compact-session-btn"
+                  @click="handleCompact"
+                >
+                  {{ isCompacting ? '压缩中…不可中断' : '压缩上下文 (/compact)' }}
+                </n-button>
+              </div>
+
+              <div class="flex items-center justify-between">
+                <span class="text-secondary">推理协议标识:</span>
+                <n-tag size="tiny" :type="activeModel?.protocol === 'resp' ? 'warning' : 'info'" :bordered="false" class="font-mono">
+                  {{ activeModel?.protocol === 'resp' ? 'RESP (Responses API)' : 'CHAT (Chat Completions)' }}
+                </n-tag>
+              </div>
             </div>
           </div>
-        </div>
-      </n-popover>
+        </n-popover>
+      </template>
 
       <!-- need22-P2 F4：非当前会话问询 badge（红点+计数，点击跳回归属会话） -->
       <n-badge v-if="askBadgeCount > 0" :value="askBadgeCount" :max="9" data-testid="ask-pending-badge" @click="onJumpToAsk">
@@ -217,10 +224,60 @@ const workspaceStore = useWorkspaceStore();
 const agentTurn = useAgentTurn();
 const agentTelemetry = useAgentTelemetry();
 const subStore = useSubSessionStore();
-const { activeWorkspace, activeSession, budgetStatus, budgetError } = storeToRefs(workspaceStore);
+const { activeSession, budgetStatus, budgetError } = storeToRefs(workspaceStore);
 
-/** 工作区展示名：alias 优先（纯视觉，不进提示词/请求头），空则回退 name。 */
-const wsLabel = computed(() => workspaceStore.workspaceLabel(activeWorkspace.value));
+// 子会话专注模式：状态胶囊（detail 优先，列表 subStatus 兜底）
+const subRawStatus = computed(() => {
+  const d = String(subStore.detail?.status || '').toLowerCase();
+  if (d) return d;
+  const hit = subStore.subs.find((s) => s.id === subStore.activeSubId);
+  return String(hit?.subStatus || 'unknown').toLowerCase();
+});
+const subStatusText = computed(() => {
+  switch (subRawStatus.value) {
+    case 'running':
+      return '子会话运行中';
+    case 'pending':
+      return '子会话排队中';
+    case 'succeeded':
+      return '子会话已完成';
+    case 'failed':
+      return '子会话失败';
+    case 'cancelled':
+      return '子会话已取消';
+    case 'truncated':
+      return '子会话截断停止';
+    default:
+      return '子会话';
+  }
+});
+const subStatusType = computed<'info' | 'warning' | 'success' | 'error' | 'default'>(() => {
+  switch (subRawStatus.value) {
+    case 'running':
+      return 'info';
+    case 'pending':
+    case 'truncated':
+      return 'warning';
+    case 'succeeded':
+      return 'success';
+    case 'failed':
+      return 'error';
+    default:
+      return 'default';
+  }
+});
+const subStatusTitle = computed(() => {
+  const d = subStore.detail;
+  const bits = [`status=${d?.status || subRawStatus.value}`, `label=${d?.label || subStore.activeSubLabel || '-'}`];
+  if (d?.errorMessage) bits.push(`原因:${d.errorMessage}`);
+  return bits.join(' · ');
+});
+const subTokenText = computed(() => {
+  const d = subStore.detail;
+  if (!d) return '';
+  return `IN ${d.inputTokens} / OUT ${d.outputTokens}`;
+});
+const subCrumbTitle = computed(() => `${subStore.activeSubLabel} (${subStore.shortId})`);
 // need22-P3 G6：budget/refreshAll 失败顶栏⚠角标（统一 {code,message}，点击重试）
 const budgetWarnText = computed(() => {
   const b = budgetError.value;
@@ -394,13 +451,11 @@ const groupedModelOptions = computed(() => {
       type: 'group',
       label: p.name,
       key: `grp_${p.id}`,
-      children: p.models
-        .filter((m) => m.enabled)
-        .map((m) => ({
-          label: m.displayName || m.id,
-          value: `${p.id}::${m.id}`,
-          model: m,
-        })),
+      children: p.models.map((m) => ({
+        label: m.displayName || m.id,
+        value: `${p.id}::${m.id}`,
+        model: m,
+      })),
     }));
 });
 
@@ -411,25 +466,40 @@ function renderModelOptionLabel(option: any): VNode {
   }
 
   const isResp = model.protocol === 'resp';
-  const maxCtx = `${Math.round(model.maxContextTokens / 1000)}K`;
-  const maxOut = `Out ${Math.round(model.maxOutputTokens / 1000)}K`;
+  const maxCtx = formatCompactTokens(model.maxContextTokens);
+  const maxOut = formatCompactTokens(model.maxOutputTokens);
 
   return h('div', { class: 'flex items-center justify-between w-full gap-2' }, [
     h('span', { class: 'truncate font-medium' }, option.label),
-    h('div', { class: 'flex items-center gap-1.5 shrink-0' }, [
+    h('div', { class: 'flex items-center gap-1 shrink-0' }, [
       h(
         NTag,
         {
           size: 'tiny',
           bordered: false,
           type: isResp ? 'warning' : 'info',
-          class: 'font-mono text-[9px] px-1',
+          class: 'font-mono topbar-proto-tag',
         },
         () => (isResp ? 'RESP' : 'CHAT')
       ),
       h('span', { class: 'text-[10px] text-secondary font-mono' }, `${maxCtx}/${maxOut}`),
     ]),
   ]);
+}
+
+/** token 紧凑展示：≥1M 显示 x.xM（如 1M、1.5M），≥1K 显示 xK（如 128K、66K），否则原值。 */
+function formatCompactTokens(n: number | null | undefined): string {
+  const v = Number(n ?? 0);
+  if (!Number.isFinite(v) || v <= 0) return '0';
+  if (v >= 1_000_000) {
+    const m = v / 1_000_000;
+    return `${Number.isInteger(m) ? m : m.toFixed(1)}M`;
+  }
+  if (v >= 1000) {
+    const k = Math.round(v / 1000);
+    return `${k}K`;
+  }
+  return String(Math.round(v));
 }
 
 async function handleSelectModel(value: string): Promise<void> {
@@ -475,3 +545,13 @@ async function copySessionHash(): Promise<void> {
   }
 }
 </script>
+
+<style scoped>
+/* 模型选择器协议徽标紧凑态：保留 RESP/CHAT 文字，压 padding 与字号，给长模型名让位 */
+.topbar-proto-tag {
+  font-size: 8px;
+  line-height: 14px;
+  padding: 0 3px;
+  height: 16px;
+}
+</style>

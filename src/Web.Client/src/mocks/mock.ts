@@ -35,6 +35,8 @@ export function shouldShowMockBanner(): boolean {
 
 import type { HostBridgeApi } from '@shared/bridge/protocol/types';
 import { createMockState } from './mockState';
+import { mockModelCatalogMethods } from './mockModelCatalog';
+import { mockProviderTransferMethods } from './mockProviderTransfer';
 import { mockSystemMethods } from './mockSystem';
 import { mockWorkspaceMethods } from './mockWorkspace';
 
@@ -43,7 +45,59 @@ export function createBrowserMockBridge(): HostBridgeApi {
   const s = createMockState();
   const bridge = {
     ...mockSystemMethods(s),
+    ...mockModelCatalogMethods(s),
+    ...mockProviderTransferMethods(s),
     ...mockWorkspaceMethods(s),
+    // 插件系统 Mock：空列表 + 无操作成功信封，显式空态（不静默伪造数据）。
+    async listPlugins() {
+      return { ok: true, data: [] };
+    },
+    async getPluginDetail() {
+      return { ok: false, code: 'PLUGIN_NOT_FOUND', message: 'Mock 模式无插件详情' };
+    },
+    async setPluginEnabled() {
+      return { ok: true, data: { ok: true } };
+    },
+    async uninstallPlugin() {
+      return { ok: true, data: { ok: true } };
+    },
+    async listPluginMethods() {
+      return { ok: true, data: [] };
+    },
+    async invokePluginMethod() {
+      return { ok: false, code: 'PLUGIN_UNSUPPORTED', message: 'Mock 模式无插件方法' };
+    },
+    async selectPluginPackageDialog() {
+      return { ok: true, data: 'C:\\HaloAgentData\\plugins\\demo-plugin.zip' };
+    },
+    async previewPluginInstall() {
+      return { ok: false, code: 'PLUGIN_UNSUPPORTED', message: 'Mock 模式无插件安装' };
+    },
+    async installPlugin() {
+      return { ok: false, code: 'PLUGIN_UNSUPPORTED', message: 'Mock 模式无插件安装' };
+    },
+    // MCP 服务器管理 Mock：空列表 + 显式空态（不静默伪造数据）。
+    async listMcpServers() {
+      return { ok: true, data: [] };
+    },
+    async getMcpServerDetail() {
+      return { ok: false, code: 'MCP_SERVER_NOT_FOUND', message: 'Mock 模式无 MCP 服务器详情' };
+    },
+    async upsertMcpServer() {
+      return { ok: false, code: 'MCP_UNSUPPORTED', message: 'Mock 模式无 MCP 配置' };
+    },
+    async removeMcpServer() {
+      return { ok: false, code: 'MCP_UNSUPPORTED', message: 'Mock 模式无 MCP 配置' };
+    },
+    async setMcpServerEnabled() {
+      return { ok: false, code: 'MCP_UNSUPPORTED', message: 'Mock 模式无 MCP 配置' };
+    },
+    async listMcpTools() {
+      return { ok: true, data: [] };
+    },
+    async refreshMcpServer() {
+      return { ok: false, code: 'MCP_UNSUPPORTED', message: 'Mock 模式无 MCP 配置' };
+    },
   } as HostBridgeApi;
   s.self = bridge;
   return bridge;

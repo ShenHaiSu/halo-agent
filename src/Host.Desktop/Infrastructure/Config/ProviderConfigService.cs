@@ -1,6 +1,8 @@
+using HaloAgent.Core.Models;
+using HaloAgent.Infrastructure.Logging;
+using HaloAgent.Infrastructure.Network;
+using HaloAgent.Infrastructure.Storage;
 using Host.Desktop.Core.Models;
-using Host.Desktop.Infrastructure.Logging;
-using Host.Desktop.Infrastructure.Network;
 using Host.Desktop.Infrastructure.Storage;
 
 namespace Host.Desktop.Infrastructure.Config;
@@ -363,22 +365,13 @@ public sealed partial class ProviderConfigService
             return string.Empty;
         }
 
-        if (
-            !string.IsNullOrWhiteSpace(provider.ApiKey)
-            && !provider.ApiKey.Contains("****", StringComparison.Ordinal)
-        )
+        string active = provider.ResolveActivePlaintext();
+        if (!string.IsNullOrWhiteSpace(active))
         {
-            return provider.ApiKey.Trim();
-        }
-
-        if (!string.IsNullOrWhiteSpace(provider.ApiKeyEncrypted))
-        {
-            return SecretProtector.Unprotect(provider.ApiKeyEncrypted);
+            return active;
         }
 
         var persisted = GetProviderById(provider.Id);
-        return persisted != null
-            ? SecretProtector.Unprotect(persisted.ApiKeyEncrypted)
-            : string.Empty;
+        return persisted != null ? persisted.ResolveActivePlaintext() : string.Empty;
     }
 }

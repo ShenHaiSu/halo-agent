@@ -4,11 +4,12 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
+using HaloAgent.Core.Models;
+using HaloAgent.Infrastructure.Network;
+using HaloAgent.LlmGateway.Adapters;
+using HaloAgent.LlmGateway.Models;
+using HaloAgent.Services;
 using Host.Desktop.Core.Models;
-using Host.Desktop.Infrastructure.Network;
-using Host.Desktop.LlmGateway.Adapters;
-using Host.Desktop.LlmGateway.Models;
-using Host.Desktop.Services;
 using Xunit;
 
 namespace HaloAgent.Tests;

@@ -1,3 +1,4 @@
+// @vitest-environment node
 /** need21-F05: 纯函数单测（estTokens / formatSmartBytes / sessionTitle）。 */
 import { describe, expect, it } from 'vitest';
 import { estTokens, estimateUtf8Bytes } from '@shared/utils/tokenEstimate';

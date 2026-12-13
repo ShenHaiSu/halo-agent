@@ -297,9 +297,10 @@ export const useAgentTurn = defineStore('agent-turn', () => {
         touch(t);
         return false;
       }
-      // 乐观回显用户消息，等待 TurnCompleted 后与 jsonl 对账
-      // 发送链保留旧预算，切会话仍清空
-      await rt.loadSessionMessages(sessionId, { preserveBudget: true });
+      // 发送成功后静默确认：新消息靠乐观表示，历史保留等回包原子替换，轮末对账转正。
+      // 乐观关闭时保留全量重拉，否则新消息在轮末前不可见。
+      if (p1On) await rt.loadSessionMessages(sessionId, { background: true, preserveBudget: true });
+      else await rt.loadSessionMessages(sessionId, { preserveBudget: true });
       return true;
     } catch (err) {
       console.error('[agent-turn] sendPrompt failed:', err);

@@ -1,3 +1,4 @@
+// @vitest-environment node
 /** need22-F01：marker 语法单测（frontend/01 §3.4 M1~M12）。 */
 import { describe, expect, it } from 'vitest';
 import {

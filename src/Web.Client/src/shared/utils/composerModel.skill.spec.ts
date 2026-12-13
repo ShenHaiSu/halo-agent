@@ -1,3 +1,4 @@
+// @vitest-environment node
 /** need22-F02：草稿模型 skill 段单测（frontend/02 §2.7 C1~C10）。 */
 import { describe, expect, it } from 'vitest';
 import {

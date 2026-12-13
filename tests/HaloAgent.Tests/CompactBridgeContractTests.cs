@@ -1,10 +1,16 @@
 using System.Text.Json;
+using HaloAgent.Services;
 using Host.Desktop.Bridge;
-using Host.Desktop.Services;
 using Xunit;
 
 namespace HaloAgent.Tests;
 
+/// <summary>
+/// 桥契约测试依赖 JsEventDispatcher 的进程级静态队列，
+/// 因此与任何会起子进程的测试类互斥（同一 Collection 串行执行），
+/// 避免并发清空/抢占队列导致的 10s 轮询超时。
+/// </summary>
+[Collection("HostBridgeEventQueue")]
 public sealed class CompactBridgeContractTests
 {
     [Fact]
@@ -120,7 +126,8 @@ public sealed class CompactBridgeContractTests
     )
     {
         var events = new List<JsonElement>();
-        for (int attempt = 0; attempt < 200; attempt++)
+        var seenKinds = new List<string>();
+        for (int attempt = 0; attempt < 500; attempt++)
         {
             string? batch = JsEventDispatcher.DequeueBatchJson(128);
             if (!string.IsNullOrWhiteSpace(batch))
@@ -130,6 +137,9 @@ public sealed class CompactBridgeContractTests
                 {
                     if (!IsSessionEvent(item, sessionId))
                         continue;
+                    var kind = EventKind(item);
+                    if (!seenKinds.Contains(kind))
+                        seenKinds.Add(kind);
                     events.Add(item.Clone());
                 }
                 if (events.Any(item => EventKind(item) == terminalKind))
@@ -137,7 +147,9 @@ public sealed class CompactBridgeContractTests
             }
             await Task.Delay(10).ConfigureAwait(false);
         }
-        throw new InvalidOperationException("compact terminal event was not published");
+        throw new InvalidOperationException(
+            $"compact terminal event was not published; 期望 {terminalKind}，已收到: {string.Join(", ", seenKinds)}"
+        );
     }
 
     private static bool IsSessionEvent(JsonElement envelope, string sessionId)

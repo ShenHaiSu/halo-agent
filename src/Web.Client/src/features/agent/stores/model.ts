@@ -132,7 +132,7 @@ export interface AgentTurnState {
   turnNotice: string;
   lastError: string;
   /** need22-P2 F5：结构化错误（code/message/retry），lastError 字符串保留兼容模板 */
-  lastErrorInfo: { code: string; message: string; retry: boolean } | null;
+  lastErrorInfo: { code: string; message: string; retry: boolean; httpStatus?: number | null } | null;
   /** need22-P2 F2：本轮 requestId（uuid，去重键；空=无进行中轮） */
   requestId: string;
   /** need22-P2 F5：失败重试用原文（成功/新发后清空） */

@@ -1,3 +1,4 @@
+// @vitest-environment node
 /** S4 验收 3：前端 oversize 阈值与后端同值（十进制 10M）。 */
 import { describe, expect, it } from 'vitest';
 import { MAX_IMAGE_BYTES } from '@shared/utils/composerModel';

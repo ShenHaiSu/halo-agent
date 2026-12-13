@@ -1,12 +1,29 @@
 <template>
-  <n-card size="small" title="模型列表与协议预算配置 (Models)">
+  <n-card size="small" title="模型列表与协议预算配置 (Models)" data-testid="provider-model-list-card">
     <template #header-extra>
-      <n-button size="tiny" type="primary" secondary data-testid="add-model-btn" @click="emit('add-model')">
-        <template #icon>
-          <Plus class="w-3.5 h-3.5" />
-        </template>
-        添加模型
-      </n-button>
+      <n-space :size="8" :wrap="false">
+        <n-tag v-if="(newCount ?? 0) > 0" type="info" size="small" :bordered="false">新增 {{ newCount }}</n-tag>
+        <n-tag v-if="(ignoredCount ?? 0) > 0" type="default" size="small" :bordered="false">已忽视 {{ ignoredCount }}</n-tag>
+        <n-button
+          size="tiny"
+          secondary
+          data-testid="fetch-models-btn"
+          :disabled="fetchDisabled"
+          :title="fetchTip"
+          @click="emit('fetch-models')"
+        >
+          <template #icon>
+            <RefreshCw class="w-3.5 h-3.5" />
+          </template>
+          拉取供应商模型
+        </n-button>
+        <n-button size="tiny" type="primary" secondary data-testid="add-model-btn" @click="emit('add-model')">
+          <template #icon>
+            <Plus class="w-3.5 h-3.5" />
+          </template>
+          添加模型
+        </n-button>
+      </n-space>
     </template>
     <div class="space-y-2.5">
       <div
@@ -68,10 +85,9 @@
                 />
               </div>
               <div class="col-span-4 sm:col-span-2 space-y-1 min-w-0">
-                <label class="text-[11px] text-secondary">启用</label>
+                <label class="text-[11px] text-secondary">状态</label>
                 <div class="flex items-center gap-1.5 h-[34px]">
-                  <n-switch :value="mdl.enabled" size="small" @update:value="patchModel(mIdx, (m) => (m.enabled = $event))" />
-                  <span class="text-[11px] text-secondary">{{ mdl.enabled ? '启用' : '停用' }}</span>
+                  <span class="text-[11px] text-secondary">已知</span>
                 </div>
               </div>
               <div class="col-span-12 sm:col-span-6 space-y-1 min-w-0">
@@ -95,7 +111,6 @@
                 <n-input-number
                   :value="mdl.maxContextTokens"
                   :min="1024"
-                  :max="2000000"
                   :step="4096"
                   size="small"
                   class="font-mono text-xs w-full max-w-full"
@@ -218,7 +233,7 @@
   </n-card>
 </template>
 <script setup lang="ts">
-import { Plus, Trash2, CheckCircle2, ChevronDown } from 'lucide-vue-next';
+import { Plus, RefreshCw, Trash2, CheckCircle2, ChevronDown } from 'lucide-vue-next';
 import type { ModelConfig } from '@shared/bridge/hostBridge';
 import {
   CONTEXT_PRESETS,
@@ -238,10 +253,15 @@ const props = defineProps<{
   expandedIndex: number | null;
   chatEndpoint: string;
   respEndpoint: string;
+  newCount?: number;
+  ignoredCount?: number;
+  fetchDisabled?: boolean;
+  fetchTip?: string;
 }>();
 const emit = defineEmits<{
   toggle: [idx: number];
   'add-model': [];
+  'fetch-models': [];
   'remove-model': [idx: number];
   'set-active': [modelId: string];
   preset: [idx: number, field: 'maxContextTokens' | 'maxOutputTokens', value: number];

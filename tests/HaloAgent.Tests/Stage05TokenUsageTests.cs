@@ -5,12 +5,13 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Host.Desktop.Core.Models;
+using HaloAgent.Core.Models;
+using HaloAgent.Infrastructure.Storage;
+using HaloAgent.LlmGateway;
+using HaloAgent.LlmGateway.Models;
+using HaloAgent.Services;
+using HaloAgent.Tools;
 using Host.Desktop.Infrastructure.Storage;
-using Host.Desktop.LlmGateway;
-using Host.Desktop.LlmGateway.Models;
-using Host.Desktop.Services;
-using Host.Desktop.Tools;
 using Xunit;
 
 namespace HaloAgent.Tests;

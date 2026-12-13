@@ -4,15 +4,16 @@ using System.Net;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using CefSharp;
-using Host.Desktop.Core.Models;
+using HaloAgent.Bridge.Contracts;
+using HaloAgent.Core.Models;
+using HaloAgent.Infrastructure.Logging;
+using HaloAgent.Infrastructure.Network;
+using HaloAgent.Infrastructure.Storage;
+using HaloAgent.LlmGateway;
+using HaloAgent.LlmGateway.Models;
+using HaloAgent.Services;
+using HaloAgent.Tools;
 using Host.Desktop.Infrastructure.Config;
-using Host.Desktop.Infrastructure.Logging;
-using Host.Desktop.Infrastructure.Network;
-using Host.Desktop.Infrastructure.Storage;
-using Host.Desktop.LlmGateway;
-using Host.Desktop.LlmGateway.Models;
-using Host.Desktop.Services;
-using Host.Desktop.Tools;
 
 namespace Host.Desktop.Bridge;
 
@@ -35,7 +36,7 @@ public sealed partial class HostBridgeFacade
         catch { }
     }
 
-    public async Task<BridgeResponse<string>> StartAgentTurn(
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<string>> StartAgentTurn(
         string workspaceId,
         string sessionId,
         string userText,
@@ -61,23 +62,35 @@ public sealed partial class HostBridgeFacade
                     meta != null
                     && string.Equals(meta.AgentRole, "sub", StringComparison.OrdinalIgnoreCase)
                 )
-                    return BridgeResponse<string>.Fail("SUB_READONLY", "子会话只读，不可发轮");
+                    return HaloAgent.Bridge.Contracts.BridgeResponse<string>.Fail(
+                        "SUB_READONLY",
+                        "子会话只读，不可发轮"
+                    );
             }
             catch { }
             if (string.IsNullOrWhiteSpace(workspaceId) || string.IsNullOrWhiteSpace(sessionId))
             {
-                return BridgeResponse<string>.Fail("INVALID_SESSION", "工作区 ID 与会话 ID 不能为空");
+                return HaloAgent.Bridge.Contracts.BridgeResponse<string>.Fail(
+                    "INVALID_SESSION",
+                    "工作区 ID 与会话 ID 不能为空"
+                );
             }
             if (string.IsNullOrWhiteSpace(userText))
             {
-                return BridgeResponse<string>.Fail("EMPTY_PROMPT", "用户输入不能为空");
+                return HaloAgent.Bridge.Contracts.BridgeResponse<string>.Fail(
+                    "EMPTY_PROMPT",
+                    "用户输入不能为空"
+                );
             }
             workspaceLease = _workspaceSessionService.TryAcquireWorkspaceSharedLease(
                 workspaceId.Trim()
             );
             if (workspaceLease == null)
             {
-                return BridgeResponse<string>.Fail("WORKSPACE_BUSY", "工作区正在执行会话删除，请稍后重试");
+                return HaloAgent.Bridge.Contracts.BridgeResponse<string>.Fail(
+                    "WORKSPACE_BUSY",
+                    "工作区正在执行会话删除，请稍后重试"
+                );
             }
 
             string turnKey = "agent:" + sessionId.Trim();
@@ -87,7 +100,7 @@ public sealed partial class HostBridgeFacade
                 : requestId.Trim();
             if (_recentAgentRequestIds.ContainsKey(turnRequestId))
             {
-                return BridgeResponse<string>.Success(
+                return HaloAgent.Bridge.Contracts.BridgeResponse<string>.Success(
                     sessionId.Trim(),
                     $"重复请求已去重（requestId={turnRequestId} 回显）"
                 );
@@ -95,7 +108,10 @@ public sealed partial class HostBridgeFacade
             // need22-P1 T5：压缩中查询可用，但新轮明确拒绝（COMPACTING 码；可先 CancelCompaction 再发轮）。
             if (_activeSessionTokens.ContainsKey("compact:" + sessionId.Trim()))
             {
-                return BridgeResponse<string>.Fail("COMPACTING", "该会话正在压缩上下文（查询可用），新一轮请稍候或先取消压缩");
+                return HaloAgent.Bridge.Contracts.BridgeResponse<string>.Fail(
+                    "COMPACTING",
+                    "该会话正在压缩上下文（查询可用），新一轮请稍候或先取消压缩"
+                );
             }
             // need22-P1 T1：同 session 重入不再静默丢旧轮 → 返回 TURN_IN_PROGRESS（附 activeRequestId），旧轮继续跑。
             // 旧轮走正常 TurnCancelled 落盘仅发生在显式 CancelAgentTree 时。
@@ -104,7 +120,7 @@ public sealed partial class HostBridgeFacade
                 string activeRequestId = _activeAgentRequestIds.TryGetValue(turnKey, out var ar)
                     ? ar
                     : "unknown";
-                return BridgeResponse<string>.Fail(
+                return HaloAgent.Bridge.Contracts.BridgeResponse<string>.Fail(
                     "TURN_IN_PROGRESS",
                     $"上一轮仍在进行中（activeRequestId={activeRequestId}），本发已拒绝，旧轮不受影响"
                 );
@@ -140,7 +156,10 @@ public sealed partial class HostBridgeFacade
                     "COMPACTING" => "该会话正在压缩上下文，新一轮请稍候",
                     _ => $"上一轮仍在进行中（activeRequestId={activeRequestId}），本发已拒绝"
                 };
-                return BridgeResponse<string>.Fail(conflictCode, conflictMessage);
+                return HaloAgent.Bridge.Contracts.BridgeResponse<string>.Fail(
+                    conflictCode,
+                    conflictMessage
+                );
             }
             var cts = new CancellationTokenSource();
             _activeSessionTokens[turnKey] = cts;
@@ -155,7 +174,7 @@ public sealed partial class HostBridgeFacade
             {
                 var imgRefs = SaveTurnAttachments(wsId, sessId, attachmentsJson, ref prompt);
                 if (imgRefs.Count > 0)
-                    Infrastructure.Storage.SessionImageStash.Put(sessId, imgRefs);
+                    HaloAgent.Infrastructure.Storage.SessionImageStash.Put(sessId, imgRefs);
             }
             catch (Exception ex)
             {
@@ -220,12 +239,15 @@ public sealed partial class HostBridgeFacade
             );
             workspaceLeaseHandedOff = true;
 
-            return BridgeResponse<string>.Success(sessId, "Agent 推理已启动");
+            return HaloAgent.Bridge.Contracts.BridgeResponse<string>.Success(sessId, "Agent 推理已启动");
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error("StartAgentTurn failed", ex);
-            return BridgeResponse<string>.Fail("AGENT_START_ERROR", ex.Message);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<string>.Fail(
+                "AGENT_START_ERROR",
+                ex.Message
+            );
         }
         finally
         {
@@ -238,20 +260,25 @@ public sealed partial class HostBridgeFacade
     /// 取消正在运行的 Agent ReAct 循环：触发 CancellationTokenSource.Cancel() 并杀子进程（经 ToolContext 传递）。
     /// need13：升级为级联 CancelTree（先子后主）。
     /// </summary>
-    public Task<BridgeResponse<bool>> CancelAgentTurn(string sessionId)
+    public Task<HaloAgent.Bridge.Contracts.BridgeResponse<bool>> CancelAgentTurn(string sessionId)
     {
         return CancelAgentTree(sessionId);
     }
 
     /// <summary>need13：级联取消整树（先子 CTS，后主 CTS；主若在 ask_user 阻塞一并解开）。</summary>
-    public Task<BridgeResponse<bool>> CancelAgentTree(string mainSessionId)
+    public Task<HaloAgent.Bridge.Contracts.BridgeResponse<bool>> CancelAgentTree(
+        string mainSessionId
+    )
     {
         try
         {
             if (string.IsNullOrWhiteSpace(mainSessionId))
             {
                 return Task.FromResult(
-                    BridgeResponse<bool>.Fail("INVALID_SESSION_ID", "会话 ID 不能为空")
+                    HaloAgent.Bridge.Contracts.BridgeResponse<bool>.Fail(
+                        "INVALID_SESSION_ID",
+                        "会话 ID 不能为空"
+                    )
                 );
             }
 
@@ -272,7 +299,7 @@ public sealed partial class HostBridgeFacade
             }
             try
             {
-                Host.Desktop.Tools.BuiltIn.AskUserGate.RemoveTimeout(
+                HaloAgent.Tools.BuiltIn.AskUserGate.RemoveTimeout(
                     mainId,
                     string.Empty,
                     "cancelled"
@@ -282,26 +309,36 @@ public sealed partial class HostBridgeFacade
             HaloLogger.App.Info($"[HostBridge] 已请求取消 Session {mainId} 的 Agent 推理（含 {subN} 个子代理）");
             if (hadMain || subN > 0)
                 return Task.FromResult(
-                    BridgeResponse<bool>.Success(true, $"已发送取消指令（含 {subN} 个子代理）")
+                    HaloAgent.Bridge.Contracts.BridgeResponse<bool>.Success(
+                        true,
+                        $"已发送取消指令（含 {subN} 个子代理）"
+                    )
                 );
-            return Task.FromResult(BridgeResponse<bool>.Success(false, "没有正在运行的 Agent 任务"));
+            return Task.FromResult(
+                HaloAgent.Bridge.Contracts.BridgeResponse<bool>.Success(false, "没有正在运行的 Agent 任务")
+            );
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error($"CancelAgentTurn failed for '{mainSessionId}'", ex);
-            return Task.FromResult(BridgeResponse<bool>.Fail("CANCEL_ERROR", ex.Message));
+            return Task.FromResult(
+                HaloAgent.Bridge.Contracts.BridgeResponse<bool>.Fail("CANCEL_ERROR", ex.Message)
+            );
         }
     }
 
     /// <summary>need22-P1 T5：取消进行中的压缩（CTS 接入取消；服务侧落 COMPACT_CANCELLED 并发布 CompactFailed）。</summary>
-    public Task<BridgeResponse<bool>> CancelCompaction(string sessionId)
+    public Task<HaloAgent.Bridge.Contracts.BridgeResponse<bool>> CancelCompaction(string sessionId)
     {
         try
         {
             if (string.IsNullOrWhiteSpace(sessionId))
             {
                 return Task.FromResult(
-                    BridgeResponse<bool>.Fail("INVALID_SESSION_ID", "会话 ID 不能为空")
+                    HaloAgent.Bridge.Contracts.BridgeResponse<bool>.Fail(
+                        "INVALID_SESSION_ID",
+                        "会话 ID 不能为空"
+                    )
                 );
             }
             string compactKey = "compact:" + sessionId.Trim();
@@ -318,14 +355,23 @@ public sealed partial class HostBridgeFacade
                 }
                 catch { }
                 HaloLogger.App.Info($"[HostBridge] 已请求取消 Session {sessionId.Trim()} 的压缩");
-                return Task.FromResult(BridgeResponse<bool>.Success(true, "已发送压缩取消指令"));
+                return Task.FromResult(
+                    HaloAgent.Bridge.Contracts.BridgeResponse<bool>.Success(true, "已发送压缩取消指令")
+                );
             }
-            return Task.FromResult(BridgeResponse<bool>.Success(false, "没有正在进行的压缩任务"));
+            return Task.FromResult(
+                HaloAgent.Bridge.Contracts.BridgeResponse<bool>.Success(false, "没有正在进行的压缩任务")
+            );
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error($"CancelCompaction failed for '{sessionId}'", ex);
-            return Task.FromResult(BridgeResponse<bool>.Fail("CANCEL_COMPACT_ERROR", ex.Message));
+            return Task.FromResult(
+                HaloAgent.Bridge.Contracts.BridgeResponse<bool>.Fail(
+                    "CANCEL_COMPACT_ERROR",
+                    ex.Message
+                )
+            );
         }
     }
 

@@ -81,6 +81,15 @@
       :data-testid="`timeline-terminal-empty-${turn.turnId}`"
     >
       {{ emptyTerminalText }}
+      <div v-if="errorGuide" class="mt-1 opacity-90">{{ errorGuide }}</div>
+      <div v-if="String(turn.status || '').toLowerCase() === 'error'" class="mt-1 flex items-center gap-2">
+        <button type="button" class="underline" :data-testid="`turn-retry-btn-${turn.turnId}`" @click.stop="onTerminalRetry">
+          重试本轮
+        </button>
+        <button type="button" class="underline opacity-80" :data-testid="`turn-copy-error-${turn.turnId}`" @click.stop="onTerminalCopy">
+          复制错误
+        </button>
+      </div>
     </div>
     <template v-if="!hideFinal && !emptyTerminal">
       <div
@@ -138,7 +147,13 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import type { FlatTimelineTurn } from '@features/session/utils/timelineSummary';
-import { isEmptyTerminalTurn, processBoxLabel, statusBadge } from '@features/session/utils/timelineSummary';
+import {
+  errorGuideOf,
+  isEmptyTerminalTurn,
+  processBoxLabel,
+  statusBadge,
+  terminalErrorText,
+} from '@features/session/utils/timelineSummary';
 import type { TimelineBlockContent } from '@shared/bridge/hostBridge';
 import type { AgentToolCard } from '@features/agent/stores/model';
 import MarkdownStreamBlocks from '@features/agent/components/MarkdownStreamBlocks.vue';
@@ -154,12 +169,16 @@ const props = defineProps<{
   hideFinal?: boolean;
   /** 交接期由 Live 正文直接喂入的 markdown 种子；有值时不再异步取，首帧即全文。 */
   initialMarkdown?: string;
+  /** 瞬态错误：内存态 lastError 按 requestId 配对透传，持久化到达前兜底显示。 */
+  terminalError?: { code: string; message: string; httpStatus?: number | null; requestId?: string } | null;
 }>();
 
 const emit = defineEmits<{
   (e: 'expand-change', turnId: string, expanded: boolean): void;
   (e: 'user-menu', ev: MouseEvent, turnId: string): void;
   (e: 'assistant-menu', ev: MouseEvent, turnId: string): void;
+  (e: 'retry', turnId: string): void;
+  (e: 'copy-error', payload: { code: string; message: string; httpStatus: number | null; requestId: string }): void;
 }>();
 
 const expanded = ref(false);
@@ -179,9 +198,63 @@ const badge = computed(() => statusBadge(props.turn.status));
 const label = computed(() => processBoxLabel(props.turn));
 /** 零块终态轮：隐藏过程盒与正文空态，只保留一行紧凑终态行。 */
 const emptyTerminal = computed(() => isEmptyTerminalTurn(props.turn));
-const emptyTerminalText = computed(() =>
-  String(props.turn.status || '').toLowerCase() === 'error' ? '本轮失败，未生成回复' : '已停止，未生成回复'
-);
+const persistedErrorText = computed(() => terminalErrorText(props.turn));
+const errorGuide = computed(() => errorGuideOf(props.turn));
+const transientError = computed(() => {
+  const err = props.terminalError;
+  if (!err) return null;
+  const want = String(props.turn.lastRequestId || '').trim();
+  const got = String(err.requestId || '').trim();
+  if (want && got && want !== got) return null;
+  return err;
+});
+const emptyTerminalText = computed(() => {
+  if (String(props.turn.status || '').toLowerCase() !== 'error') return '已停止，未生成回复';
+  // 持久化优先：有码文即显；否则瞬态内存态兜底；都无才回退固定文案。
+  if (persistedErrorText.value && persistedErrorText.value !== '本轮失败，未生成回复') return persistedErrorText.value;
+  const err = transientError.value;
+  if (err) {
+    const message = String(err.message || '').trim();
+    const code = String(err.code || '').trim();
+    const http = typeof err.httpStatus === 'number' ? err.httpStatus : null;
+    const head = message || '本轮失败，未生成回复';
+    if (!code && http === null) return head;
+    const tail = [
+      code ? `（${code}` : '',
+      http !== null ? `${code ? ' · ' : '（'}HTTP ${http}` : '',
+      code || http !== null ? '）' : '',
+    ].join('');
+    return tail ? `${head}${tail}` : head;
+  }
+  return persistedErrorText.value || '本轮失败，未生成回复';
+});
+const terminalCopyPayload = computed(() => {
+  const code = String(props.turn.errorCode || transientError.value?.code || '').trim();
+  const message = String(props.turn.errorMessage || transientError.value?.message || '').trim();
+  const http =
+    typeof props.turn.httpStatus === 'number'
+      ? props.turn.httpStatus
+      : typeof transientError.value?.httpStatus === 'number'
+        ? transientError.value.httpStatus
+        : null;
+  return {
+    code,
+    message,
+    httpStatus: http,
+    requestId: String(props.turn.lastRequestId || transientError.value?.requestId || ''),
+  };
+});
+function onTerminalRetry(): void {
+  emit('retry', props.turn.turnId);
+}
+function onTerminalCopy(): void {
+  emit('copy-error', {
+    code: terminalCopyPayload.value.code,
+    message: terminalCopyPayload.value.message,
+    httpStatus: terminalCopyPayload.value.httpStatus,
+    requestId: terminalCopyPayload.value.requestId,
+  });
+}
 const emptyText = computed(() => {
   if (props.turn.tools > 0) return `共 ${props.turn.blocks} 个过程块，${props.turn.tools} 个工具调用。`;
   return '暂无过程内容。';

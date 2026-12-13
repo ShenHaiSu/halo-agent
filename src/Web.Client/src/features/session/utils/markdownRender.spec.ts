@@ -1,3 +1,4 @@
+// @vitest-environment node
 /** M1-1/§1.1(d)：稳态整源渲染 renderMarkdown 直测（补齐已知覆盖盲区）。 */
 import { describe, expect, it } from 'vitest';
 import { renderMarkdown } from '@features/session/utils/markdownRender';

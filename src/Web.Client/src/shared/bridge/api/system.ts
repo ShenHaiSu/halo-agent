@@ -2,6 +2,7 @@
 import type { BridgeTransport } from '../transport/transport';
 import type {
   AppearanceSettingsDto,
+  BackupCleanupResult,
   BridgeResponse,
   HostBridgeApi,
   SkillMemoryDetail,
@@ -48,6 +49,8 @@ export function createSystemApi(
   | 'getStorageBreakdown'
   | 'compactWorkspaceHistory'
   | 'deleteWorkspaceBackup'
+  | 'cleanupAllToolBackups'
+  | 'cleanupExpiredToolBackups'
   | 'getRecentHostEvents'
   | 'cleanupImageAttachments'
   | 'listSkillMemory'
@@ -143,6 +146,26 @@ export function createSystemApi(
         );
       } catch (e) {
         console.warn('[bridge] deleteWorkspaceBackup unsupported:', (e as Error)?.message ?? e);
+        return { ok: false, code: 'STORAGE_UNSUPPORTED', message: '备份清理通道不可用' };
+      }
+    },
+    async cleanupAllToolBackups() {
+      try {
+        if (!t.supports('cleanupAllToolBackups')) return { ok: false, code: 'STORAGE_UNSUPPORTED', message: '备份清理通道不可用' };
+        return normalizeBridgePayload<BridgeResponse<BackupCleanupResult>>(await t.call('cleanupAllToolBackups'));
+      } catch (e) {
+        console.warn('[bridge] cleanupAllToolBackups unsupported:', (e as Error)?.message ?? e);
+        return { ok: false, code: 'STORAGE_UNSUPPORTED', message: '备份清理通道不可用' };
+      }
+    },
+    async cleanupExpiredToolBackups(retentionDays: number) {
+      try {
+        if (!t.supports('cleanupExpiredToolBackups')) return { ok: false, code: 'STORAGE_UNSUPPORTED', message: '备份清理通道不可用' };
+        return normalizeBridgePayload<BridgeResponse<BackupCleanupResult>>(
+          await t.call('cleanupExpiredToolBackups', Math.min(365, Math.max(1, Math.round(retentionDays))))
+        );
+      } catch (e) {
+        console.warn('[bridge] cleanupExpiredToolBackups unsupported:', (e as Error)?.message ?? e);
         return { ok: false, code: 'STORAGE_UNSUPPORTED', message: '备份清理通道不可用' };
       }
     },

@@ -3,8 +3,8 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
-using Host.Desktop.Tools;
-using Host.Desktop.Tools.BuiltIn;
+using HaloAgent.Tools;
+using HaloAgent.Tools.BuiltIn;
 using Xunit;
 
 namespace HaloAgent.Tests;

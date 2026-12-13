@@ -1,5 +1,6 @@
-using Host.Desktop.Core.Models;
-using Host.Desktop.Infrastructure.Logging;
+using HaloAgent.Core.Models;
+using HaloAgent.Infrastructure.Logging;
+using HaloAgent.Infrastructure.Storage;
 
 namespace Host.Desktop.Infrastructure.Storage;
 
@@ -9,7 +10,7 @@ namespace Host.Desktop.Infrastructure.Storage;
 /// 2. 默认数据根目录：C:\HaloAgentData（无写权限时平滑降级到 %LocalAppData%\HaloAgent\Data）
 /// 3. 支持合法性预检、一键迁移已有历史数据与日志或仅切换新目录。
 /// </summary>
-public sealed partial class StoragePathManager
+public sealed partial class StoragePathManager : IStoragePathProvider
 {
     public const string DefaultCDriveDataRoot = @"C:\HaloAgentData";
     public const long MinRequiredFreeSpaceBytes = 200L * 1024L * 1024L; // 200 MB
@@ -24,7 +25,8 @@ public sealed partial class StoragePathManager
         "skills",
         "memory",
         "metrics",
-        "backups"
+        "backups",
+        "plugins"
     };
 
     private static readonly string[] MigratableSubDirectories =
@@ -36,7 +38,8 @@ public sealed partial class StoragePathManager
         "skills",
         "memory",
         "metrics",
-        "backups"
+        "backups",
+        "plugins"
     };
 
     private readonly object _stateLock = new();
@@ -100,6 +103,16 @@ public sealed partial class StoragePathManager
     /// <summary>用量库目录（随数据根迁移，含 usage.db + WAL）。</summary>
     public string MetricsDirectory => Path.Combine(CurrentDataRoot, "metrics");
 
+    /// <summary>插件安装目录（随数据根迁移，含各插件子目录；不进发布包、卸载不删）。</summary>
+    public string PluginsDirectory => Path.Combine(CurrentDataRoot, "plugins");
+
+    /// <summary>插件注册表路径（installed.json，随 config 目录迁移）。</summary>
+    public string PluginRegistryFilePath =>
+        Path.Combine(ConfigDirectory, "plugins", "installed.json");
+
+    /// <summary>配置迁移导出文件的默认落盘目录（纯产物，不参与迁移白名单）。</summary>
+    public string ExportsDirectory => Path.Combine(CurrentDataRoot, "exports");
+
     public string GetSessionDirectory(string workspaceId, string sessionId) =>
         Path.Combine(SessionsDirectory, workspaceId ?? string.Empty, sessionId ?? string.Empty);
 
@@ -130,6 +143,12 @@ public sealed partial class StoragePathManager
 
     /// <summary>外观配置真相源文件（dev/release 共用同一数据根，规避 localStorage 按 origin 隔离）。</summary>
     public string AppearanceFilePath => Path.Combine(ConfigDirectory, "appearance.json");
+
+    /// <summary>MCP 配置目录（servers.json 落盘处，随 config 受管目录迁移；不进发布包、卸载不删）。</summary>
+    public string McpConfigDirectory => Path.Combine(ConfigDirectory, "mcp");
+
+    /// <summary>MCP 服务器清单路径（servers.json）。</summary>
+    public string McpServersFilePath => Path.Combine(McpConfigDirectory, "servers.json");
 
     private StoragePathManager(
         string bootstrapFilePath,

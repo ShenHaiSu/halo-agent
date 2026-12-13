@@ -8,10 +8,11 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using HaloAgent.Core.Models;
+using HaloAgent.Infrastructure.Storage;
+using HaloAgent.Services;
 using Host.Desktop.Bridge;
-using Host.Desktop.Core.Models;
 using Host.Desktop.Infrastructure.Storage;
-using Host.Desktop.Services;
 using Xunit;
 
 namespace HaloAgent.Tests;

@@ -1,7 +1,8 @@
 using System.Text.Json;
-using Host.Desktop.Core.Models;
-using Host.Desktop.Infrastructure.Logging;
-using Host.Desktop.Services;
+using HaloAgent.Bridge.Contracts;
+using HaloAgent.Core.Models;
+using HaloAgent.Infrastructure.Logging;
+using HaloAgent.Services;
 
 namespace Host.Desktop.Bridge;
 
@@ -72,90 +73,129 @@ public sealed partial class HostBridgeFacade
         return f;
     }
 
-    public Task<BridgeResponse<object>> GetUsageFilterOptions()
+    public Task<HaloAgent.Bridge.Contracts.BridgeResponse<object>> GetUsageFilterOptions()
     {
         try
         {
             var data = UsageMetricsServiceInternal.GetFilterOptions();
-            return Task.FromResult(BridgeResponse<object>.Success(data));
+            return Task.FromResult(HaloAgent.Bridge.Contracts.BridgeResponse<object>.Success(data));
         }
         catch (Exception ex)
         {
             HaloLogger.App.Warn("[Usage] GetUsageFilterOptions 失败", ex);
-            return Task.FromResult(BridgeResponse<object>.Fail("BRIDGE_ERROR", ex.Message));
-        }
-    }
-
-    public Task<BridgeResponse<UsageOverviewDto>> GetUsageOverview(string? filterJson)
-    {
-        try
-        {
-            var f = ParseUsageFilter(filterJson);
-            var data = UsageMetricsServiceInternal.GetOverview(f);
-            return Task.FromResult(BridgeResponse<UsageOverviewDto>.Success(data));
-        }
-        catch (ArgumentException aex)
-        {
             return Task.FromResult(
-                BridgeResponse<UsageOverviewDto>.Fail("USAGE_BAD_FILTER", aex.Message)
-            );
-        }
-        catch (Exception ex)
-        {
-            HaloLogger.App.Warn("[Usage] GetUsageOverview 失败", ex);
-            return Task.FromResult(
-                BridgeResponse<UsageOverviewDto>.Fail("BRIDGE_ERROR", ex.Message)
+                HaloAgent.Bridge.Contracts.BridgeResponse<object>.Fail("BRIDGE_ERROR", ex.Message)
             );
         }
     }
 
-    public Task<BridgeResponse<UsageTrendDto>> GetUsageTrend(string? filterJson, string? metric)
-    {
-        try
-        {
-            var f = ParseUsageFilter(filterJson);
-            var data = UsageMetricsServiceInternal.GetTrend(f, metric ?? "total");
-            return Task.FromResult(BridgeResponse<UsageTrendDto>.Success(data));
-        }
-        catch (ArgumentException aex)
-        {
-            return Task.FromResult(
-                BridgeResponse<UsageTrendDto>.Fail("USAGE_BAD_FILTER", aex.Message)
-            );
-        }
-        catch (Exception ex)
-        {
-            HaloLogger.App.Warn("[Usage] GetUsageTrend 失败", ex);
-            return Task.FromResult(BridgeResponse<UsageTrendDto>.Fail("BRIDGE_ERROR", ex.Message));
-        }
-    }
-
-    public Task<BridgeResponse<List<UsageProviderShareItem>>> GetUsageProviderShare(
+    public Task<HaloAgent.Bridge.Contracts.BridgeResponse<UsageOverviewDto>> GetUsageOverview(
         string? filterJson
     )
     {
         try
         {
             var f = ParseUsageFilter(filterJson);
-            var data = UsageMetricsServiceInternal.GetProviderShare(f);
-            return Task.FromResult(BridgeResponse<List<UsageProviderShareItem>>.Success(data));
+            var data = UsageMetricsServiceInternal.GetOverview(f);
+            return Task.FromResult(
+                HaloAgent.Bridge.Contracts.BridgeResponse<UsageOverviewDto>.Success(data)
+            );
         }
         catch (ArgumentException aex)
         {
             return Task.FromResult(
-                BridgeResponse<List<UsageProviderShareItem>>.Fail("USAGE_BAD_FILTER", aex.Message)
+                HaloAgent.Bridge.Contracts.BridgeResponse<UsageOverviewDto>.Fail(
+                    "USAGE_BAD_FILTER",
+                    aex.Message
+                )
+            );
+        }
+        catch (Exception ex)
+        {
+            HaloLogger.App.Warn("[Usage] GetUsageOverview 失败", ex);
+            return Task.FromResult(
+                HaloAgent.Bridge.Contracts.BridgeResponse<UsageOverviewDto>.Fail(
+                    "BRIDGE_ERROR",
+                    ex.Message
+                )
+            );
+        }
+    }
+
+    public Task<HaloAgent.Bridge.Contracts.BridgeResponse<UsageTrendDto>> GetUsageTrend(
+        string? filterJson,
+        string? metric
+    )
+    {
+        try
+        {
+            var f = ParseUsageFilter(filterJson);
+            var data = UsageMetricsServiceInternal.GetTrend(f, metric ?? "total");
+            return Task.FromResult(
+                HaloAgent.Bridge.Contracts.BridgeResponse<UsageTrendDto>.Success(data)
+            );
+        }
+        catch (ArgumentException aex)
+        {
+            return Task.FromResult(
+                HaloAgent.Bridge.Contracts.BridgeResponse<UsageTrendDto>.Fail(
+                    "USAGE_BAD_FILTER",
+                    aex.Message
+                )
+            );
+        }
+        catch (Exception ex)
+        {
+            HaloLogger.App.Warn("[Usage] GetUsageTrend 失败", ex);
+            return Task.FromResult(
+                HaloAgent.Bridge.Contracts.BridgeResponse<UsageTrendDto>.Fail(
+                    "BRIDGE_ERROR",
+                    ex.Message
+                )
+            );
+        }
+    }
+
+    public Task<HaloAgent.Bridge.Contracts.BridgeResponse<
+        List<UsageProviderShareItem>
+    >> GetUsageProviderShare(string? filterJson)
+    {
+        try
+        {
+            var f = ParseUsageFilter(filterJson);
+            var data = UsageMetricsServiceInternal.GetProviderShare(f);
+            return Task.FromResult(
+                HaloAgent.Bridge.Contracts.BridgeResponse<List<UsageProviderShareItem>>.Success(
+                    data
+                )
+            );
+        }
+        catch (ArgumentException aex)
+        {
+            return Task.FromResult(
+                HaloAgent.Bridge.Contracts.BridgeResponse<List<UsageProviderShareItem>>.Fail(
+                    "USAGE_BAD_FILTER",
+                    aex.Message
+                )
             );
         }
         catch (Exception ex)
         {
             HaloLogger.App.Warn("[Usage] GetUsageProviderShare 失败", ex);
             return Task.FromResult(
-                BridgeResponse<List<UsageProviderShareItem>>.Fail("BRIDGE_ERROR", ex.Message)
+                HaloAgent.Bridge.Contracts.BridgeResponse<List<UsageProviderShareItem>>.Fail(
+                    "BRIDGE_ERROR",
+                    ex.Message
+                )
             );
         }
     }
 
-    public Task<BridgeResponse<object>> QueryUsagePage(string? filterJson, int page, int pageSize)
+    public Task<HaloAgent.Bridge.Contracts.BridgeResponse<object>> QueryUsagePage(
+        string? filterJson,
+        int page,
+        int pageSize
+    )
     {
         try
         {
@@ -168,7 +208,10 @@ public sealed partial class HostBridgeFacade
             long pages = (total + pageSize - 1) / Math.Max(1, pageSize);
             if (total > 0 && page > pages)
                 return Task.FromResult(
-                    BridgeResponse<object>.Fail("USAGE_PAGE_OVERFLOW", $"页码超界（共 {pages} 页）。")
+                    HaloAgent.Bridge.Contracts.BridgeResponse<object>.Fail(
+                        "USAGE_PAGE_OVERFLOW",
+                        $"页码超界（共 {pages} 页）。"
+                    )
                 );
             object data = new
             {
@@ -177,30 +220,39 @@ public sealed partial class HostBridgeFacade
                 pageSize,
                 rows
             };
-            return Task.FromResult(BridgeResponse<object>.Success(data));
+            return Task.FromResult(HaloAgent.Bridge.Contracts.BridgeResponse<object>.Success(data));
         }
         catch (ArgumentException aex)
         {
-            return Task.FromResult(BridgeResponse<object>.Fail("USAGE_BAD_FILTER", aex.Message));
+            return Task.FromResult(
+                HaloAgent.Bridge.Contracts.BridgeResponse<object>.Fail(
+                    "USAGE_BAD_FILTER",
+                    aex.Message
+                )
+            );
         }
         catch (Exception ex)
         {
             HaloLogger.App.Warn("[Usage] QueryUsagePage 失败", ex);
-            return Task.FromResult(BridgeResponse<object>.Fail("BRIDGE_ERROR", ex.Message));
+            return Task.FromResult(
+                HaloAgent.Bridge.Contracts.BridgeResponse<object>.Fail("BRIDGE_ERROR", ex.Message)
+            );
         }
     }
 
-    public Task<BridgeResponse<object>> GetUsageDbStatus()
+    public Task<HaloAgent.Bridge.Contracts.BridgeResponse<object>> GetUsageDbStatus()
     {
         try
         {
             var data = UsageMetricsServiceInternal.GetDbStatus();
-            return Task.FromResult(BridgeResponse<object>.Success(data));
+            return Task.FromResult(HaloAgent.Bridge.Contracts.BridgeResponse<object>.Success(data));
         }
         catch (Exception ex)
         {
             HaloLogger.App.Warn("[Usage] GetUsageDbStatus 失败", ex);
-            return Task.FromResult(BridgeResponse<object>.Fail("BRIDGE_ERROR", ex.Message));
+            return Task.FromResult(
+                HaloAgent.Bridge.Contracts.BridgeResponse<object>.Fail("BRIDGE_ERROR", ex.Message)
+            );
         }
     }
 }

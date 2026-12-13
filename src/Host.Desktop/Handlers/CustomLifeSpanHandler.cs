@@ -1,6 +1,6 @@
 using System.Diagnostics;
 using CefSharp;
-using Host.Desktop.Infrastructure.Logging;
+using HaloAgent.Infrastructure.Logging;
 
 namespace Host.Desktop.Handlers;
 

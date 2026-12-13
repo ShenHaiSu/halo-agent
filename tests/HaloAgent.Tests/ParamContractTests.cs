@@ -4,10 +4,11 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
-using Host.Desktop.Core.Models;
+using HaloAgent.Core.Models;
+using HaloAgent.Services;
+using HaloAgent.Tools;
+using HaloAgent.Tools.Validation;
 using Host.Desktop.Services;
-using Host.Desktop.Tools;
-using Host.Desktop.Tools.Validation;
 using Xunit;
 
 namespace HaloAgent.Tests;

@@ -420,7 +420,12 @@ export function applyStreamError(evt: SessionStreamEventDto): void {
   t.isGenerating = false;
   t.streamingActive = false;
   t.lastError = evt.errorMessage || evt.errorCode || '流式中断';
-  t.lastErrorInfo = { code: evt.errorCode || 'STREAM_ERROR', message: t.lastError, retry: true };
+  t.lastErrorInfo = {
+    code: evt.errorCode || 'STREAM_ERROR',
+    message: t.lastError,
+    retry: true,
+    httpStatus: typeof evt.httpStatus === 'number' ? evt.httpStatus : null,
+  };
   t.turnNotice = `流式中断：${t.lastError}（可点“重试本轮”）`;
   touch(t);
   toast('error', t.lastError);
@@ -562,7 +567,12 @@ export function handleTurnLifecycle(kind: string, payload: Record<string, unknow
       t.streamingActive = false;
       t.lastError = str(payload['errorMessage']) || str(payload['errorCode']) || '推理失败';
       // need22-P2 F5：结构化错误+保留流式卡（finishTurn(keepOnFailure) 不清容器）+重试
-      t.lastErrorInfo = { code: str(payload['errorCode']) || 'TURN_ERROR', message: t.lastError, retry: true };
+      t.lastErrorInfo = {
+        code: str(payload['errorCode']) || 'TURN_ERROR',
+        message: t.lastError,
+        retry: true,
+        httpStatus: typeof payload['httpStatus'] === 'number' ? (payload['httpStatus'] as number) : null,
+      };
       // need22-P3 G6：TurnError 同落 turnNotice（模板已有 turnNotice + 重试按钮）
       t.turnNotice = `推理失败：${t.lastError}（可点“重试本轮”）`;
       // 错误收尾：仍 running 的子收敛为 failed，已有终态的兄弟子不变。

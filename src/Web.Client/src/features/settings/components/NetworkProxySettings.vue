@@ -204,7 +204,11 @@
                   :placeholder="draft.customProxy.passwordMasked || '输入代理密码（留空则保持原密码）'"
                   size="small"
                   class="font-mono text-xs"
+                  @keydown="caps.onKeydown($event)"
+                  @keyup="caps.onKeyup($event)"
+                  @blur="caps.onBlur()"
                 />
+                <CapsLockHint :show="caps.capsLockOn.value" />
               </div>
             </div>
           </div>
@@ -341,10 +345,13 @@ import { Globe, Sliders, ZapOff, Radar, RefreshCw, Lock, RotateCcw, Save, Activi
 import { useConfigStore } from '@/stores/configStore';
 import { useSystemStore } from '@/stores/systemStore';
 import type { GlobalNetworkSettings } from '@shared/bridge/hostBridge';
+import { useCapsLock } from '../composables/useCapsLock';
+import CapsLockHint from './CapsLockHint.vue';
 
 const configStore = useConfigStore();
 const systemStore = useSystemStore();
 const message = useMessage();
+const caps = useCapsLock();
 
 const proxySchemeOptions = [
   { label: 'HTTP (http://)', value: 'http' },

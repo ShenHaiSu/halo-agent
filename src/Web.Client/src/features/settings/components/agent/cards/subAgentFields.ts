@@ -24,11 +24,14 @@ export type SubNumField = (typeof SUB_NUM_FIELDS)[number];
 export const SUB_RESET_FIELDS = ['subEnabled', 'subParallel', 'subIterations', 'subPerms'] as const;
 export type SubResetField = (typeof SUB_RESET_FIELDS)[number];
 
-/** 数值边界（对齐后端 AgentDefaults：并发 1..8，轮次 1..100）。 */
+/** 数值边界（对齐后端 AgentDefaults：并发 1..8，轮次后端不再硬上限，前端允许输入上限 1000）。 */
 export const SUB_MAX_PARALLEL_MIN = 1;
 export const SUB_MAX_PARALLEL_MAX = 8;
 export const SUB_MAX_ITERATIONS_MIN = 1;
-export const SUB_MAX_ITERATIONS_MAX = 100;
+export const SUB_MAX_ITERATIONS_MAX = 1000;
+
+/** 保存前二次确认阈值：subMaxIterations 超过此值时弹窗确认。 */
+export const SUB_MAX_ITERATIONS_CONFIRM_THRESHOLD = 100;
 
 /** 卡片所需配置视图。 */
 export type SubAgentConfig = Pick<AgentConfigDocument, SubBoolField | SubNumField | 'subAllowAskUser'>;
@@ -38,6 +41,10 @@ export function clampSubNum(field: SubNumField, v: number | null | undefined): n
   const raw = Number.isFinite(v) ? Math.trunc(Number(v)) : 0;
   if (field === 'subMaxParallel') {
     return Math.min(SUB_MAX_PARALLEL_MAX, Math.max(SUB_MAX_PARALLEL_MIN, raw || SUB_MAX_PARALLEL_MIN));
+  }
+  // subMaxIterations：后端不再设硬上限，前端仅做下限保护，避免写入 0 触发后端 AGENT_VALIDATION
+  if (field === 'subMaxIterations') {
+    return Math.max(SUB_MAX_ITERATIONS_MIN, raw || SUB_MAX_ITERATIONS_MIN);
   }
   return Math.min(SUB_MAX_ITERATIONS_MAX, Math.max(SUB_MAX_ITERATIONS_MIN, raw || SUB_MAX_ITERATIONS_MIN));
 }

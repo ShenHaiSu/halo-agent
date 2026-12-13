@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import type { TurnSummary } from '@shared/bridge/hostBridge';
 import { summaryAnchorKeys, summaryAssistantText, summaryCopyText, summaryHistoryAnchors, summaryUserText } from './summaryMenu';

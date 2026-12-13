@@ -12,7 +12,7 @@ const MAX_ITERATIONS_MAX = 500;
 const TURN_TIMEOUT_MIN = 1_000;
 const TURN_TIMEOUT_MAX = 600_000;
 const SUB_MAX_PARALLEL_MAX = 8;
-const SUB_MAX_ITERATIONS_MAX = 100;
+const SUB_MAX_ITERATIONS_MAX = 1000;
 
 function isWithin(value: number, min: number, max: number): boolean {
   return Number.isFinite(value) && value >= min && value <= max;
@@ -48,6 +48,7 @@ export function validateAgentBehavior(config: AgentConfigDocument): AgentBehavio
   if (!isWithin(config.subMaxParallel, 1, SUB_MAX_PARALLEL_MAX)) {
     addIssue('subMaxParallel', `子代理并发数必须为 1..${SUB_MAX_PARALLEL_MAX}`);
   }
+  // subMaxIterations：后端不再设硬上限，仅保留下限校验（0/负数仍拒绝，>100 由保存入口二次确认处理）
   if (!isWithin(config.subMaxIterations, 1, SUB_MAX_ITERATIONS_MAX)) {
     addIssue('subMaxIterations', `子代理最大轮次必须为 1..${SUB_MAX_ITERATIONS_MAX}`);
   }

@@ -176,6 +176,17 @@ export function createMockState() {
         apiKeyEncrypted: 'DPAPI_MOCK_CIPHER_1',
         apiKeyMasked: 'sk-p****9876',
         hasApiKey: true,
+        apiKeySlots: [
+          {
+            id: 'mock-slot-main',
+            alias: 'main',
+            keyEncrypted: '',
+            keyMasked: 'sk-****(len=20)',
+            hasKey: true,
+            createdAtUtc: new Date(0).toISOString(),
+          },
+        ],
+        activeKeyId: 'mock-slot-main',
         proxyMode: 'Inherit',
         customProxy: null,
         enableCustomHeaders: true,

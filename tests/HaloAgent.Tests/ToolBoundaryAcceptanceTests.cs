@@ -5,10 +5,10 @@ using System.Diagnostics;
 using System.IO;
 using System.Text;
 using System.Threading.Tasks;
-using Host.Desktop.Tools;
-using Host.Desktop.Tools.BuiltIn;
-using Host.Desktop.Tools.Process;
-using Host.Desktop.Tools.Validation;
+using HaloAgent.Tools;
+using HaloAgent.Tools.BuiltIn;
+using HaloAgent.Tools.Process;
+using HaloAgent.Tools.Validation;
 using Xunit;
 
 namespace HaloAgent.Tests;

@@ -9,6 +9,20 @@
         新增服务商
       </n-button>
     </div>
+    <div class="flex w-full items-center gap-2">
+      <n-button size="tiny" secondary data-testid="provider-export-btn" @click="emit('export')">
+        <template #icon>
+          <Download class="w-3.5 h-3.5" />
+        </template>
+        导出配置
+      </n-button>
+      <n-button size="tiny" secondary data-testid="provider-import-btn" @click="emit('import')">
+        <template #icon>
+          <Upload class="w-3.5 h-3.5" />
+        </template>
+        导入配置
+      </n-button>
+    </div>
     <div class="space-y-2 min-w-0">
       <div
         v-for="item in providers"
@@ -45,7 +59,7 @@
   </div>
 </template>
 <script setup lang="ts">
-import { Plus, Server } from 'lucide-vue-next';
+import { Download, Plus, Server, Upload } from 'lucide-vue-next';
 import type { ProviderConfig } from '@shared/bridge/hostBridge';
 
 defineProps<{
@@ -56,5 +70,7 @@ defineProps<{
 const emit = defineEmits<{
   select: [id: string];
   add: [];
+  export: [];
+  import: [];
 }>();
 </script>

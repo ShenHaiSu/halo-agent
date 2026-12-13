@@ -67,6 +67,71 @@ export function missingImageWarning(fileName?: string): { code: 'IMAGE_MISSING';
   };
 }
 
+/** 插件操作稳定错误码：前端按码提示，不依赖异常字符串。 */
+export type PluginErrorCode =
+  | 'INVALID_ARGS'
+  | 'PLUGIN_NOT_FOUND'
+  | 'PLUGIN_DISABLED'
+  | 'PLUGIN_METHOD_NOT_FOUND'
+  | 'PLUGIN_PERMISSION_DENIED'
+  | 'PLUGIN_INVOKE_ERROR'
+  | 'PLUGIN_ENABLE_ERROR'
+  | 'PLUGIN_DISABLE_ERROR'
+  | 'PLUGIN_UNINSTALL_ERROR'
+  | 'PLUGIN_TIMEOUT'
+  | 'PLUGIN_HOST_CRASHED'
+  | 'PLUGIN_EXEC_ERROR'
+  | 'PLUGIN_PATH_OUTSIDE_WORKSPACE'
+  | 'CANCELLED'
+  | 'PLUGIN_INSTALL_ERROR'
+  | 'PLUGIN_PACKAGE_INVALID'
+  | 'PLUGIN_ALREADY_INSTALLED'
+  | 'PLUGIN_UNSUPPORTED';
+
+const PLUGIN_ERROR_MESSAGES: Record<string, string> = {
+  INVALID_ARGS: '参数不合法，请刷新后重试',
+  PLUGIN_NOT_FOUND: '插件不存在，请刷新列表',
+  PLUGIN_DISABLED: '插件未启用，请先启用',
+  PLUGIN_METHOD_NOT_FOUND: '插件方法不存在',
+  PLUGIN_PERMISSION_DENIED: '插件缺少所需权限，请检查清单声明',
+  PLUGIN_INVOKE_ERROR: '插件调用失败，请稍后重试',
+  PLUGIN_ENABLE_ERROR: '插件启用失败，请查看插件状态后重试',
+  PLUGIN_DISABLE_ERROR: '插件停用失败，请重试',
+  PLUGIN_UNINSTALL_ERROR: '插件卸载失败，请检查目录权限后重试',
+  PLUGIN_TIMEOUT: '插件调用超时，请稍后重试',
+  PLUGIN_HOST_CRASHED: '插件进程已退出，宿主不受影响，请检查插件后重试',
+  PLUGIN_EXEC_ERROR: '插件执行失败，请查看插件状态',
+  PLUGIN_PATH_OUTSIDE_WORKSPACE: '插件试图访问工作区以外的路径，已被拦截',
+  CANCELLED: '调用已取消',
+  PLUGIN_INSTALL_ERROR: '插件安装失败，请检查安装包与磁盘权限',
+  PLUGIN_PACKAGE_INVALID: '插件包不合法，请检查清单与包内结构',
+  PLUGIN_ALREADY_INSTALLED: '该插件已安装，请先卸载再重装',
+  PLUGIN_UNSUPPORTED: '当前宿主不支持插件功能，请升级宿主',
+};
+
+export function pluginErrorMessage(code?: string | null, fallback = '插件操作失败'): string {
+  if (!code) return fallback;
+  return PLUGIN_ERROR_MESSAGES[code] ?? fallback;
+}
+
+/** MCP 操作稳定错误码：前端按码提示，不依赖异常字符串。 */
+export type McpErrorCode =
+  'INVALID_ARGS' | 'MCP_SERVER_NOT_FOUND' | 'MCP_CONFIG_ERROR' | 'MCP_CONNECT_ERROR' | 'MCP_INVOKE_ERROR' | 'MCP_UNSUPPORTED';
+
+const MCP_ERROR_MESSAGES: Record<string, string> = {
+  INVALID_ARGS: '参数不合法，请刷新后重试',
+  MCP_SERVER_NOT_FOUND: 'MCP 服务器不存在，请刷新列表',
+  MCP_CONFIG_ERROR: 'MCP 配置不合法，请检查表单后重试',
+  MCP_CONNECT_ERROR: 'MCP 服务器连接失败，请检查地址、凭据与网络',
+  MCP_INVOKE_ERROR: 'MCP 操作失败，请稍后重试',
+  MCP_UNSUPPORTED: '当前宿主不支持 MCP 功能，请升级宿主',
+};
+
+export function mcpErrorMessage(code?: string | null, fallback = 'MCP 操作失败'): string {
+  if (!code) return fallback;
+  return MCP_ERROR_MESSAGES[code] ?? fallback;
+}
+
 export type BridgeErrorCode =
   | 'BRIDGE_HANDSHAKE_FAILED'
   | 'BRIDGE_NOT_CONNECTED'

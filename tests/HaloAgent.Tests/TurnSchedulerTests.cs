@@ -4,13 +4,15 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using HaloAgent.Core.Models;
+using HaloAgent.Core.Results;
+using HaloAgent.Infrastructure.Storage;
+using HaloAgent.LlmGateway;
+using HaloAgent.LlmGateway.Models;
+using HaloAgent.Services;
 using HaloAgent.Services.Agent;
-using Host.Desktop.Core.Models;
+using HaloAgent.Tools;
 using Host.Desktop.Infrastructure.Storage;
-using Host.Desktop.LlmGateway;
-using Host.Desktop.LlmGateway.Models;
-using Host.Desktop.Services;
-using Host.Desktop.Tools;
 using Xunit;
 
 namespace HaloAgent.Tests;
@@ -148,7 +150,9 @@ public sealed class TurnSchedulerTests : IDisposable
     [Fact]
     public void AgentTurnResult_LivesInCoreAssembly()
     {
-        Assert.Equal("HaloAgent.Core", typeof(AgentTurnResult).Assembly.GetName().Name);
+        var type = typeof(AgentTurnResult);
+        Assert.Equal("HaloAgent.Core", type.Assembly.GetName().Name);
+        Assert.Equal("HaloAgent.Core.Results", type.Namespace);
     }
 
     [Fact]
@@ -187,13 +191,6 @@ public sealed class BudgetGuardTests
         Assert.True(BudgetGuard.ShouldStopOnRepeatedError(5, 5));
         Assert.False(BudgetGuard.ShouldStopOnRepeatedError(4, 5));
     }
-
-    [Theory]
-    [InlineData(0, true)]
-    [InlineData(-1, true)]
-    [InlineData(1, false)]
-    public void IsInfinite(int max, bool expected) =>
-        Assert.Equal(expected, BudgetGuard.IsInfinite(max));
 
     [Fact]
     public void TurnContext_NoteErrorCountsConsecutively()

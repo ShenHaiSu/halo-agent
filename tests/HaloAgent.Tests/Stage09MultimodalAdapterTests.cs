@@ -3,11 +3,12 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
+using HaloAgent.Core.Models;
+using HaloAgent.Infrastructure.Network;
+using HaloAgent.LlmGateway.Adapters;
+using HaloAgent.LlmGateway.Models;
+using HaloAgent.Tools;
 using Host.Desktop.Core.Models;
-using Host.Desktop.Infrastructure.Network;
-using Host.Desktop.LlmGateway.Adapters;
-using Host.Desktop.LlmGateway.Models;
-using Host.Desktop.Tools;
 using Xunit;
 
 namespace HaloAgent.Tests;
@@ -340,8 +341,8 @@ public sealed class Stage09MultimodalAdapterTests
             sess = "sess";
         try
         {
-            Host.Desktop.LlmGateway.Models.ImageDataRegistry.Clear();
-            var (r, _) = Host.Desktop.Infrastructure.Storage.ImageAttachmentStore.SaveImage(
+            HaloAgent.LlmGateway.Models.ImageDataRegistry.Clear();
+            var (r, _) = HaloAgent.Infrastructure.Storage.ImageAttachmentStore.SaveImage(
                 root,
                 ws,
                 sess,
@@ -365,7 +366,7 @@ public sealed class Stage09MultimodalAdapterTests
                 model,
                 new List<UnifiedChatMessage> { msg },
                 img =>
-                    Host.Desktop.Infrastructure.Storage.ImageAttachmentStore.ResolveDataUrl(
+                    HaloAgent.Infrastructure.Storage.ImageAttachmentStore.ResolveDataUrl(
                         root,
                         ws,
                         sess,
@@ -410,7 +411,7 @@ public sealed class Stage09MultimodalAdapterTests
             sess = "sess";
         try
         {
-            var (r, _) = Host.Desktop.Infrastructure.Storage.ImageAttachmentStore.SaveImage(
+            var (r, _) = HaloAgent.Infrastructure.Storage.ImageAttachmentStore.SaveImage(
                 root,
                 ws,
                 sess,
@@ -420,7 +421,7 @@ public sealed class Stage09MultimodalAdapterTests
                 1,
                 1
             );
-            string? abs = Host.Desktop.Infrastructure.Storage.ImageAttachmentStore.FindImagePath(
+            string? abs = HaloAgent.Infrastructure.Storage.ImageAttachmentStore.FindImagePath(
                 root,
                 ws,
                 sess,
@@ -429,7 +430,7 @@ public sealed class Stage09MultimodalAdapterTests
             Assert.NotNull(abs);
             System.IO.File.Delete(abs!);
             System.Func<ChatImageRef, string?> resolver = img =>
-                Host.Desktop.Infrastructure.Storage.ImageAttachmentStore.ResolveDataUrl(
+                HaloAgent.Infrastructure.Storage.ImageAttachmentStore.ResolveDataUrl(
                     root,
                     ws,
                     sess,

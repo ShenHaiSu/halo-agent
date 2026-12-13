@@ -2,8 +2,8 @@ using System.Collections.Concurrent;
 using System.Text.Json;
 using CefSharp;
 using CefSharp.WinForms;
-using Host.Desktop.Infrastructure.Logging;
-using Host.Desktop.Infrastructure.Storage;
+using HaloAgent.Infrastructure.Logging;
+using HaloAgent.Infrastructure.Storage;
 
 namespace Host.Desktop.Bridge;
 
@@ -183,9 +183,10 @@ public static class JsEventDispatcher
                     StringComparison.Ordinal
                 )
                 && (
-                    currDto.Kind == nameof(LlmGateway.Models.UnifiedStreamEventKind.TextDelta)
+                    currDto.Kind
+                        == nameof(HaloAgent.LlmGateway.Models.UnifiedStreamEventKind.TextDelta)
                     || currDto.Kind
-                        == nameof(LlmGateway.Models.UnifiedStreamEventKind.ReasoningDelta)
+                        == nameof(HaloAgent.LlmGateway.Models.UnifiedStreamEventKind.ReasoningDelta)
                 )
                 && lastDto.TextDelta != null
                 && currDto.TextDelta != null

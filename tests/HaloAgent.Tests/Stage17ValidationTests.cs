@@ -2,8 +2,8 @@ using System;
 using System.IO;
 using System.Threading.Tasks;
 #nullable enable
-using Host.Desktop.Tools;
-using Host.Desktop.Tools.Validation;
+using HaloAgent.Tools;
+using HaloAgent.Tools.Validation;
 using Xunit;
 
 namespace HaloAgent.Tests;

@@ -1,3 +1,4 @@
+// @vitest-environment node
 /** 外观配置桥契约：方法暴露、老后端降级、前后端 DTO 字段对齐（防止两端漂移）。 */
 import { describe, expect, it } from 'vitest';
 

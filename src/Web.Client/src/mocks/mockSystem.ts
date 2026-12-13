@@ -331,6 +331,25 @@ export function mockSystemMethods(s: MockState): Partial<HostBridgeApi> {
     },
     async upsertProvider(provider: ProviderConfig | string) {
       const parsed: ProviderConfig = typeof provider === 'string' ? JSON.parse(provider) : JSON.parse(JSON.stringify(provider));
+      if (!Array.isArray(parsed.apiKeySlots)) parsed.apiKeySlots = [];
+      for (const slot of parsed.apiKeySlots) {
+        if (slot.key && !String(slot.key).includes('****')) {
+          const plain = String(slot.key);
+          slot.keyEncrypted = 'DPAPI_MOCK_CIPHER';
+          slot.keyMasked = `sk-****(len=${plain.length})`;
+          slot.hasKey = true;
+        } else if (slot.keyEncrypted) {
+          slot.keyMasked = slot.keyMasked || 'sk-****(len=16)';
+          slot.hasKey = slot.hasKey ?? true;
+        }
+        delete slot.key;
+      }
+      if (parsed.apiKeySlots.length > 0) {
+        const hit = parsed.apiKeySlots.some((s) => s.id === parsed.activeKeyId);
+        if (!hit) parsed.activeKeyId = parsed.apiKeySlots[0].id;
+      } else {
+        parsed.activeKeyId = null;
+      }
       if (parsed.apiKey && !parsed.apiKey.includes('****')) {
         parsed.apiKeyEncrypted = 'DPAPI_MOCK_CIPHER';
         parsed.apiKeyMasked = parsed.apiKey.length > 8 ? `${parsed.apiKey.slice(0, 4)}****${parsed.apiKey.slice(-4)}` : '********';
@@ -544,6 +563,18 @@ export function mockSystemMethods(s: MockState): Partial<HostBridgeApi> {
       delete s.mockAskTickets[sessionId];
       setTimeout(() => {
         haloEventBus.emitLocal('agent:ask-user-resolved', { sessionId, ticketId, outcome: 'submitted' });
+      }, 50);
+      return { ok: true, data: true };
+    },
+    // MCP 调用前确认 Mock：无真实挂起，直接回 resolved 事件。
+    async resolveMcpConfirm(sessionId: string, ticketId: string, approved: boolean) {
+      void ticketId;
+      setTimeout(() => {
+        haloEventBus.emitLocal('agent:mcp-confirm-resolved', {
+          sessionId,
+          ticketId,
+          outcome: approved ? 'confirmed' : 'denied',
+        });
       }, 50);
       return { ok: true, data: true };
     },

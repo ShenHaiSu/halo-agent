@@ -3,36 +3,63 @@ using System.Diagnostics;
 using System.Net;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using CefSharp;
+using HaloAgent.Bridge.Contracts;
+using HaloAgent.Infrastructure.Logging;
+using HaloAgent.Infrastructure.Network;
+using HaloAgent.Infrastructure.Storage;
+using HaloAgent.LlmGateway;
+using HaloAgent.LlmGateway.Models;
+using HaloAgent.Services;
+using HaloAgent.Tools;
 using Host.Desktop.Core.Models;
 using Host.Desktop.Infrastructure.Config;
-using Host.Desktop.Infrastructure.Logging;
-using Host.Desktop.Infrastructure.Network;
-using Host.Desktop.Infrastructure.Storage;
-using Host.Desktop.LlmGateway;
 using Host.Desktop.LlmGateway.Models;
-using Host.Desktop.Services;
-using Host.Desktop.Tools;
 
 namespace Host.Desktop.Bridge;
+
+/// <summary>D5 配套：网关侧 UnifiedLlmRequest.Provider 为 IProviderConfig 接口，宿主反序列化时具体化为 ProviderConfig。</summary>
+internal sealed class ProviderConfigInterfaceConverter : JsonConverter<IProviderConfig>
+{
+    public override IProviderConfig? Read(
+        ref Utf8JsonReader reader,
+        Type typeToConvert,
+        JsonSerializerOptions options
+    ) => JsonSerializer.Deserialize<ProviderConfig>(ref reader, options);
+
+    public override void Write(
+        Utf8JsonWriter writer,
+        IProviderConfig value,
+        JsonSerializerOptions options
+    ) => JsonSerializer.Serialize(writer, value, value.GetType(), options);
+}
 
 /// <summary>need21-B02: 会话跑轮。</summary>
 public sealed partial class HostBridgeFacade
 {
-    public Task<BridgeResponse<string>> StartSessionRun(string requestJson)
+    public Task<HaloAgent.Bridge.Contracts.BridgeResponse<string>> StartSessionRun(
+        string requestJson
+    )
     {
         IDisposable? workspaceLease = null;
         bool workspaceLeaseHandedOff = false;
         try
         {
+            // Provider 已接口化（D5）：反序列化时在宿主侧具体化为 ProviderConfig，网关侧仍只认 IProviderConfig。
+            var deserializeOptions = new JsonSerializerOptions(HaloJsonOptions.IndentedCamelCase);
+            deserializeOptions.Converters.Add(new ProviderConfigInterfaceConverter());
             var req = JsonSerializer.Deserialize<UnifiedLlmRequest>(
                 requestJson,
-                HaloJsonOptions.IndentedCamelCase
+                deserializeOptions
             );
             if (req == null)
             {
                 return Task.FromResult(
-                    BridgeResponse<string>.Fail("INVALID_REQUEST", "请求 JSON 无法反序列化")
+                    HaloAgent.Bridge.Contracts.BridgeResponse<string>.Fail(
+                        "INVALID_REQUEST",
+                        "请求 JSON 无法反序列化"
+                    )
                 );
             }
 
@@ -49,7 +76,10 @@ public sealed partial class HostBridgeFacade
                 if (workspaceLease == null)
                 {
                     return Task.FromResult(
-                        BridgeResponse<string>.Fail("WORKSPACE_BUSY", "工作区正在执行会话删除，请稍后重试")
+                        HaloAgent.Bridge.Contracts.BridgeResponse<string>.Fail(
+                            "WORKSPACE_BUSY",
+                            "工作区正在执行会话删除，请稍后重试"
+                        )
                     );
                 }
             }
@@ -69,7 +99,7 @@ public sealed partial class HostBridgeFacade
                         ? "HISTORY_OPERATION_IN_PROGRESS"
                         : "SESSION_BUSY";
                 return Task.FromResult(
-                    BridgeResponse<string>.Fail(
+                    HaloAgent.Bridge.Contracts.BridgeResponse<string>.Fail(
                         conflictCode,
                         conflictCode == "HISTORY_OPERATION_IN_PROGRESS"
                             ? "当前会话正在执行历史操作，请稍后重试"
@@ -194,12 +224,19 @@ public sealed partial class HostBridgeFacade
             );
             workspaceLeaseHandedOff = true;
 
-            return Task.FromResult(BridgeResponse<string>.Success(sessionId, "流式请求已启动"));
+            return Task.FromResult(
+                HaloAgent.Bridge.Contracts.BridgeResponse<string>.Success(sessionId, "流式请求已启动")
+            );
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error("StartSessionRun failed", ex);
-            return Task.FromResult(BridgeResponse<string>.Fail("SESSION_START_ERROR", ex.Message));
+            return Task.FromResult(
+                HaloAgent.Bridge.Contracts.BridgeResponse<string>.Fail(
+                    "SESSION_START_ERROR",
+                    ex.Message
+                )
+            );
         }
         finally
         {
@@ -211,14 +248,17 @@ public sealed partial class HostBridgeFacade
     /// <summary>
     /// 取消正在运行的会话流式请求：立即触发关联的 CancellationTokenSource.Cancel()，并在 100ms 内切断网络连接。
     /// </summary>
-    public Task<BridgeResponse<bool>> CancelSessionRun(string sessionId)
+    public Task<HaloAgent.Bridge.Contracts.BridgeResponse<bool>> CancelSessionRun(string sessionId)
     {
         try
         {
             if (string.IsNullOrWhiteSpace(sessionId))
             {
                 return Task.FromResult(
-                    BridgeResponse<bool>.Fail("INVALID_SESSION_ID", "会话 ID 不能为空")
+                    HaloAgent.Bridge.Contracts.BridgeResponse<bool>.Fail(
+                        "INVALID_SESSION_ID",
+                        "会话 ID 不能为空"
+                    )
                 );
             }
 
@@ -227,15 +267,21 @@ public sealed partial class HostBridgeFacade
                 cts.Cancel();
                 cts.Dispose();
                 HaloLogger.App.Info($"[HostBridge] 已成功请求取消 Session {sessionId} 的生成");
-                return Task.FromResult(BridgeResponse<bool>.Success(true, "已发送取消指令"));
+                return Task.FromResult(
+                    HaloAgent.Bridge.Contracts.BridgeResponse<bool>.Success(true, "已发送取消指令")
+                );
             }
 
-            return Task.FromResult(BridgeResponse<bool>.Success(false, "没有正在运行的会话任务"));
+            return Task.FromResult(
+                HaloAgent.Bridge.Contracts.BridgeResponse<bool>.Success(false, "没有正在运行的会话任务")
+            );
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error($"CancelSessionRun failed for '{sessionId}'", ex);
-            return Task.FromResult(BridgeResponse<bool>.Fail("CANCEL_ERROR", ex.Message));
+            return Task.FromResult(
+                HaloAgent.Bridge.Contracts.BridgeResponse<bool>.Fail("CANCEL_ERROR", ex.Message)
+            );
         }
     }
 

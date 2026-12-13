@@ -80,6 +80,12 @@ export interface TurnSummary {
   chars: number;
   status: TimelineTurnStatus;
   lastRequestId: string;
+  /** 失败归档：上游错误码（HTTP_xxx / 上游原 code / 本地 TIMEOUT 等）；成功轮为空。 */
+  errorCode?: string | null;
+  /** 失败归档：截断后的可读错误正文；成功轮为空。 */
+  errorMessage?: string | null;
+  /** 失败归档：HTTP 数字状态（路径 B 流内失败为空）。 */
+  httpStatus?: number | null;
   createdAtUtc: string;
   updatedAtUtc: string;
   anchorKey: string;

@@ -1,12 +1,15 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
-using Host.Desktop.Core.Models;
+using HaloAgent.Core.Models;
+using HaloAgent.Infrastructure.Storage;
+using HaloAgent.Tools;
 using Host.Desktop.Infrastructure.Storage;
 
 namespace Host.Desktop.Services;
 
 /// <summary>need16 GoalService：goal.json 边车读写（原子写 + 按 ws/sess 串行 + 纯函数 ApplyAction 可单测）。</summary>
-public sealed class GoalService
+/// <remarks>Stage 5.1：实现 Tools 侧消费端接口，供 GoalTool 工厂注入测试直接复用（生产路径走 HostGoalServiceAdapter 做异常映射）。</remarks>
+public sealed class GoalService : IGoalService
 {
     private readonly string _dataRoot;
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _locks =

@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <!-- TFM/SelfContained 见 develop/Directory.Build.props（P4 H1/H7），此处不重复 -->
+    <!-- TFM/SelfContained 见 仓库根 Directory.Build.props（P4 H1/H7），此处不重复 -->
     <PlatformTarget>x64</PlatformTarget>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <IsPackable>false</IsPackable>
@@ -18,6 +18,10 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Host.Desktop\Host.Desktop.csproj" />
+    <ProjectReference Include="..\..\src\HaloAgent.Bridge.Contracts\HaloAgent.Bridge.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\HaloAgent.Core\HaloAgent.Core.csproj" />
+    <ProjectReference Include="..\..\src\HaloAgent.Services\HaloAgent.Services.csproj" />
+    <ProjectReference Include="..\..\src\HaloAgent.Tools\HaloAgent.Tools.csproj" />
   </ItemGroup>
 
 </Project>

@@ -2,9 +2,10 @@ using System.Drawing;
 using System.Text.Json;
 using CefSharp;
 using CefSharp.WinForms;
+using HaloAgent.Infrastructure.Logging;
+using HaloAgent.Infrastructure.Storage;
 using Host.Desktop.Bridge;
 using Host.Desktop.Handlers;
-using Host.Desktop.Infrastructure.Logging;
 using Host.Desktop.Infrastructure.Process;
 using Host.Desktop.Infrastructure.Storage;
 
@@ -345,6 +346,14 @@ public sealed class MainForm : Form
         }
         _orphanScanCts.Dispose();
         JsEventDispatcher.Shutdown();
+        // MCP 连接释放：kill 子进程，best effort，不阻断退出。
+        try
+        {
+            _hostBridgeFacade.DisposeMcpAsync().GetAwaiter().GetResult();
+        }
+        catch
+        { /* 退出期忽略 */
+        }
         _hostBridgeFacade.HttpClientFactoryInternal.Dispose();
         if (!_chromeBrowser.IsDisposed)
         {

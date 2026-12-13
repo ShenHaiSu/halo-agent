@@ -41,15 +41,16 @@ function mountWith(component: Component, props: Record<string, unknown>): VueWra
   }) as unknown as VueWrapper<ComponentPublicInstance>;
 }
 
-describe('业务卡片：脏字段行标记', () => {
+describe('业务卡片：脏字段行标记（B 方案：n-form feedback）', () => {
   it('超时卡只标记发生变化的字段行', () => {
     const wrapper = mountWith(AgentTimeoutCard, {
       cfg: { execDefaultTimeoutMs: 30000, execMaxTimeoutMs: 300000 },
       dirtyFields: ['execDefaultTimeoutMs'],
     });
-    const rows = wrapper.findAll('.agent-setting-row');
-    expect(rows[0].classes()).toContain('is-changed');
-    expect(rows[1].classes()).not.toContain('is-changed');
+    const items = wrapper.findAllComponents({ name: 'FormItem' });
+    expect(items).toHaveLength(2);
+    expect(items[0].props('feedback')).toBe('已修改未保存');
+    expect(items[1].props('feedback')).toBe('0 = 不限上限');
   });
 
   it('轮次卡对无限时间开关值也标记脏态', () => {
@@ -57,16 +58,14 @@ describe('业务卡片：脏字段行标记', () => {
       cfg: { maxIterations: 25, turnTimeoutMs: 0 },
       dirtyFields: ['turnTimeoutMs'],
     });
-    const rows = wrapper.findAll('.agent-setting-row');
-    expect(rows[0].classes()).not.toContain('is-changed');
-    expect(rows[1].classes()).toContain('is-changed');
+    const items = wrapper.findAllComponents({ name: 'FormItem' });
+    expect(items[0].props('feedback')).toBeUndefined();
+    expect(items[1].props('feedback')).toBe('已修改未保存');
   });
 
-  it('子代理卡把权限字段映射到同一行', () => {
+  it('子代理卡权限脏态用行内文案表达', () => {
     const wrapper = mountWith(SubAgentConfigCard, { cfg: baseCfg, dirtyFields: ['subAllowMemoryWrite'] });
-    const changed = wrapper.findAll('.agent-setting-row.is-changed');
-    expect(changed).toHaveLength(1);
-    expect(changed[0].text()).toContain('memory 写');
+    expect(wrapper.text()).toContain('已修改未保存');
   });
 });
 
@@ -98,9 +97,8 @@ describe('业务卡片：子代理权限联动', () => {
     expect(numbers[1].props('disabled')).toBe(true);
     expect(wrapper.find('[data-testid="agent-sub-parallel-input"]').exists()).toBe(true);
     expect(wrapper.get('[data-testid="agent-sub-enabled"]').findComponent({ name: 'Switch' }).props('value')).toBe(false);
-    expect(wrapper.find('.is-section-disabled').exists()).toBe(true);
+    expect(wrapper.html()).toContain('opacity: 0.55');
   });
-
   it('开启 skill 写或 memory 写时显示风险提示', () => {
     const skill = mountWith(SubAgentConfigCard, { cfg: { ...baseCfg, subAllowSkillWrite: true } });
     const memory = mountWith(SubAgentConfigCard, { cfg: { ...baseCfg, subAllowMemoryWrite: true } });

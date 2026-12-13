@@ -3,8 +3,8 @@ using System;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
-using Host.Desktop.Tools;
-using Host.Desktop.Tools.BuiltIn;
+using HaloAgent.Tools;
+using HaloAgent.Tools.BuiltIn;
 using Xunit;
 
 namespace HaloAgent.Tests;
@@ -194,7 +194,7 @@ public sealed class Stage09ViewImageTests : IDisposable
         Assert.Equal(3000, img.Width);
         Assert.Equal(8, img.Height);
         Assert.Equal(
-            Host.Desktop.Infrastructure.Storage.ImageAttachmentStore.ComputeSha16(png),
+            HaloAgent.Infrastructure.Storage.ImageAttachmentStore.ComputeSha16(png),
             img.Sha16
         );
         string abs = Path.Combine(

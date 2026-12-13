@@ -1,3 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- need21-B01: 继承 develop/Directory.Build.props (net6.0-windows/Nullable/Version)，此处不重复定义 -->
+  <!-- need21-B01: 继承 仓库根 Directory.Build.props (net6.0-windows/Nullable/Version)，此处不重复定义 -->
+  <!-- Stage 5.1/5.2/5.3：Core(SessionGoal/GoalMilestone/ChatImageRef/StrictToolsMode/VisionDefaults)、
+       Infrastructure(HaloLogger)、Bridge.Contracts(BridgeEvents) 均为工具框架层与 BuiltIn 的真实类型使用（门禁 2c 非空边）。 -->
+  <ItemGroup>
+    <ProjectReference Include="..\HaloAgent.Core\HaloAgent.Core.csproj" />
+    <ProjectReference Include="..\HaloAgent.Infrastructure\HaloAgent.Infrastructure.csproj" />
+    <ProjectReference Include="..\HaloAgent.Bridge.Contracts\HaloAgent.Bridge.Contracts.csproj" />
+  </ItemGroup>
 </Project>

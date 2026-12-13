@@ -3,14 +3,27 @@
     <ProviderConnectionCard
       :provider="provider"
       :api-key="apiKey"
+      :new-key-input="newKeyInput"
+      :pending-alias-visible="pendingAliasVisible"
+      :pending-plaintext="pendingPlaintext"
+      :pending-alias="pendingAlias"
       :preview="preview"
       :proxy-summary="proxySummary"
       :chat-endpoint="chatEndpoint"
       :resp-endpoint="respEndpoint"
+      :models-endpoint="modelsEndpoint"
       @update:api-key="emit('update:api-key', $event)"
+      @update:new-key="emit('update:new-key', $event)"
+      @update:pending-alias="emit('update:pending-alias', $event)"
+      @request-new-key="emit('request-new-key')"
+      @confirm-new-key="emit('confirm-new-key')"
+      @cancel-new-key="emit('cancel-new-key')"
+      @activate-key="emit('activate-key', $event)"
+      @remove-key="emit('remove-key', $event)"
       @preview="emit('preview')"
       @proxy-change="emit('proxy-change', $event)"
       @change="emit('change', $event)"
+      @goto-fetch="emit('goto-fetch')"
     />
     <ProviderHeadersCard
       :provider="provider"
@@ -30,8 +43,13 @@
       :expanded-index="expandedIndex"
       :chat-endpoint="chatEndpoint"
       :resp-endpoint="respEndpoint"
+      :new-count="newCount"
+      :ignored-count="ignoredCount"
+      :fetch-disabled="fetchDisabled"
+      :fetch-tip="fetchTip"
       @toggle="emit('model-toggle', $event)"
       @add-model="emit('model-add')"
+      @fetch-models="emit('fetch-models')"
       @remove-model="emit('model-remove', $event)"
       @set-active="emit('model-set-active', $event)"
       @preset="(idx, field, value) => emit('model-preset', idx, field, value)"
@@ -97,10 +115,15 @@ import ProviderModelList from './ProviderModelList.vue';
 defineProps<{
   provider: ProviderConfig | null;
   apiKey: string;
+  newKeyInput: string;
+  pendingAliasVisible: boolean;
+  pendingPlaintext: string;
+  pendingAlias: string;
   preview: ProviderEndpointPreviewDto | null;
   proxySummary: string;
   chatEndpoint: string;
   respEndpoint: string;
+  modelsEndpoint: string;
   activeProviderId: string;
   activeModelId: string;
   expandedIndex: number | null;
@@ -108,18 +131,31 @@ defineProps<{
   testing: boolean;
   saving: boolean;
   testResult: ProxyConnectivityTestResult | null;
+  newCount: number;
+  ignoredCount: number;
+  fetchDisabled: boolean;
+  fetchTip: string;
 }>();
 const emit = defineEmits<{
   'update:api-key': [v: string];
+  'update:new-key': [v: string];
+  'update:pending-alias': [v: string];
+  'request-new-key': [];
+  'confirm-new-key': [];
+  'cancel-new-key': [];
+  'activate-key': [id: string];
+  'remove-key': [id: string];
   change: [next: ProviderConfig];
   preview: [];
   'proxy-change': [mode: ProviderProxyMode];
+  'goto-fetch': [];
   'add-header': [];
   'add-opencode-header': [];
   'remove-header': [idx: number];
   'insert-var': [token: string];
   'model-toggle': [idx: number];
   'model-add': [];
+  'fetch-models': [];
   'model-remove': [idx: number];
   'model-set-active': [modelId: string];
   'model-preset': [idx: number, field: 'maxContextTokens' | 'maxOutputTokens', value: number];

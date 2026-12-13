@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
 import { createHostBridgeApi } from './api';
 import { CefTransport } from './transport/cef';

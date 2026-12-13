@@ -4,36 +4,40 @@ using System.Net;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using CefSharp;
-using Host.Desktop.Core.Models;
+using HaloAgent.Core.Models;
+using HaloAgent.Infrastructure.Logging;
+using HaloAgent.Infrastructure.Network;
+using HaloAgent.Infrastructure.Storage;
+using HaloAgent.LlmGateway;
+using HaloAgent.LlmGateway.Models;
+using HaloAgent.Tools;
 using Host.Desktop.Infrastructure.Config;
-using Host.Desktop.Infrastructure.Logging;
-using Host.Desktop.Infrastructure.Network;
-using Host.Desktop.Infrastructure.Storage;
-using Host.Desktop.LlmGateway;
-using Host.Desktop.LlmGateway.Models;
-using Host.Desktop.Services;
-using Host.Desktop.Tools;
 
 namespace Host.Desktop.Bridge;
 
 /// <summary>need21-B02: 工作区/会话。</summary>
 public sealed partial class HostBridgeFacade
 {
-    public async Task<BridgeResponse<List<WorkspaceInfo>>> GetWorkspaces()
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<
+        List<WorkspaceInfo>
+    >> GetWorkspaces()
     {
         try
         {
             var list = await _workspaceSessionService.GetAllWorkspacesAsync().ConfigureAwait(false);
-            return BridgeResponse<List<WorkspaceInfo>>.Success(list);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<List<WorkspaceInfo>>.Success(list);
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error("GetWorkspaces failed", ex);
-            return BridgeResponse<List<WorkspaceInfo>>.Fail(ex.Message, "WORKSPACE_ERROR");
+            return HaloAgent.Bridge.Contracts.BridgeResponse<List<WorkspaceInfo>>.Fail(
+                ex.Message,
+                "WORKSPACE_ERROR"
+            );
         }
     }
 
-    public async Task<BridgeResponse<WorkspaceInfo>> AddWorkspace(
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<WorkspaceInfo>> AddWorkspace(
         string rootPath,
         string? name = null
     )
@@ -42,22 +46,28 @@ public sealed partial class HostBridgeFacade
         {
             if (string.IsNullOrWhiteSpace(rootPath))
             {
-                return BridgeResponse<WorkspaceInfo>.Fail("工作路径不能为空", "INVALID_PATH");
+                return HaloAgent.Bridge.Contracts.BridgeResponse<WorkspaceInfo>.Fail(
+                    "工作路径不能为空",
+                    "INVALID_PATH"
+                );
             }
             var ws = await _workspaceSessionService
                 .AddOrUpdateWorkspaceAsync(rootPath, name)
                 .ConfigureAwait(false);
-            return BridgeResponse<WorkspaceInfo>.Success(ws);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<WorkspaceInfo>.Success(ws);
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error($"AddWorkspace failed for path '{rootPath}'", ex);
-            return BridgeResponse<WorkspaceInfo>.Fail(ex.Message, "WORKSPACE_ERROR");
+            return HaloAgent.Bridge.Contracts.BridgeResponse<WorkspaceInfo>.Fail(
+                ex.Message,
+                "WORKSPACE_ERROR"
+            );
         }
     }
 
     /// <summary>设置工作区别名（纯前端视觉）。alias 传空串/null = 清除别名。</summary>
-    public async Task<BridgeResponse<WorkspaceInfo>> RenameWorkspace(
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<WorkspaceInfo>> RenameWorkspace(
         string workspaceId,
         string? alias
     )
@@ -66,40 +76,46 @@ public sealed partial class HostBridgeFacade
         {
             if (string.IsNullOrWhiteSpace(workspaceId))
             {
-                return BridgeResponse<WorkspaceInfo>.Fail("INVALID_WORKSPACE_ID", "工作区 ID 不能为空");
+                return HaloAgent.Bridge.Contracts.BridgeResponse<WorkspaceInfo>.Fail(
+                    "INVALID_WORKSPACE_ID",
+                    "工作区 ID 不能为空"
+                );
             }
             var ws = await _workspaceSessionService
                 .SetWorkspaceAliasAsync(workspaceId, alias)
                 .ConfigureAwait(false);
             if (ws == null)
             {
-                return BridgeResponse<WorkspaceInfo>.Fail(
+                return HaloAgent.Bridge.Contracts.BridgeResponse<WorkspaceInfo>.Fail(
                     "WORKSPACE_NOT_FOUND",
                     $"工作区不存在：'{workspaceId}'"
                 );
             }
-            return BridgeResponse<WorkspaceInfo>.Success(ws);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<WorkspaceInfo>.Success(ws);
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error($"RenameWorkspace failed for id '{workspaceId}'", ex);
-            return BridgeResponse<WorkspaceInfo>.Fail(ex.Message, "WORKSPACE_ERROR");
+            return HaloAgent.Bridge.Contracts.BridgeResponse<WorkspaceInfo>.Fail(
+                ex.Message,
+                "WORKSPACE_ERROR"
+            );
         }
     }
 
     /// <summary>显式双模式入口：mode 只接受 unbind / purge；旧方法不会静默获得 Purge 能力。</summary>
-    public async Task<BridgeResponse<WorkspaceRemovalResultDto>> RemoveWorkspaceV2(
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<WorkspaceRemovalResultDto>> RemoveWorkspaceV2(
         string workspaceId,
         string mode
     )
     {
         if (string.IsNullOrWhiteSpace(workspaceId))
-            return BridgeResponse<WorkspaceRemovalResultDto>.Fail(
+            return HaloAgent.Bridge.Contracts.BridgeResponse<WorkspaceRemovalResultDto>.Fail(
                 "INVALID_WORKSPACE_ID",
                 "工作区 ID 不能为空"
             );
         if (!WorkspaceRemovalModeParser.TryParse(mode, out var parsedMode))
-            return BridgeResponse<WorkspaceRemovalResultDto>.Fail(
+            return HaloAgent.Bridge.Contracts.BridgeResponse<WorkspaceRemovalResultDto>.Fail(
                 "WORKSPACE_VALIDATION",
                 "移除模式只接受 unbind 或 purge"
             );
@@ -111,7 +127,7 @@ public sealed partial class HostBridgeFacade
             var result = await _workspaceSessionService
                 .RemoveWorkspaceV2Async(workspaceId.Trim(), parsedMode, default, cancelTree)
                 .ConfigureAwait(false);
-            return BridgeResponse<WorkspaceRemovalResultDto>.Success(
+            return HaloAgent.Bridge.Contracts.BridgeResponse<WorkspaceRemovalResultDto>.Success(
                 WorkspaceRemovalResultDto.FromResult(result),
                 result.Outcome switch
                 {
@@ -129,7 +145,7 @@ public sealed partial class HostBridgeFacade
                 $"RemoveWorkspaceV2 failed for id '{workspaceId}' mode '{mode}'",
                 ex
             );
-            return BridgeResponse<WorkspaceRemovalResultDto>.Fail(
+            return HaloAgent.Bridge.Contracts.BridgeResponse<WorkspaceRemovalResultDto>.Fail(
                 "WORKSPACE_REMOVAL_ERROR",
                 WorkspaceRemovalErrorMessage("WORKSPACE_REMOVAL_ERROR")
             );
@@ -137,17 +153,19 @@ public sealed partial class HostBridgeFacade
     }
 
     /// <summary>旧入口保持“仅移出列表”的文案语义：新宿主上永远安全解绑，不再默认彻底删除。</summary>
-    public async Task<BridgeResponse<bool>> RemoveWorkspace(string workspaceId)
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<bool>> RemoveWorkspace(
+        string workspaceId
+    )
     {
         var response = await RemoveWorkspaceV2(workspaceId, "unbind").ConfigureAwait(false);
         if (!response.Ok)
         {
-            return BridgeResponse<bool>.Fail(
+            return HaloAgent.Bridge.Contracts.BridgeResponse<bool>.Fail(
                 response.Code ?? "WORKSPACE_REMOVAL_ERROR",
                 response.Message ?? WorkspaceRemovalErrorMessage(response.Code)
             );
         }
-        return BridgeResponse<bool>.Success(
+        return HaloAgent.Bridge.Contracts.BridgeResponse<bool>.Success(
             response.Data?.WorkspaceUnbound == true,
             response.Message
         );
@@ -168,7 +186,9 @@ public sealed partial class HostBridgeFacade
             _ => "工作区移除失败，请查看日志后重试",
         };
 
-    public async Task<BridgeResponse<string?>> BrowseWorkspaceFolder(string? initialPath = null)
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<string?>> BrowseWorkspaceFolder(
+        string? initialPath = null
+    )
     {
         try
         {
@@ -186,32 +206,40 @@ public sealed partial class HostBridgeFacade
                 return result == DialogResult.OK ? dialog.SelectedPath : null;
             });
 
-            return BridgeResponse<string?>.Success(selectedPath);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<string?>.Success(selectedPath);
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error("BrowseWorkspaceFolder failed", ex);
-            return BridgeResponse<string?>.Fail(ex.Message, "DIALOG_ERROR");
+            return HaloAgent.Bridge.Contracts.BridgeResponse<string?>.Fail(
+                ex.Message,
+                "DIALOG_ERROR"
+            );
         }
     }
 
-    public async Task<BridgeResponse<List<SessionMetadata>>> GetSessions(string workspaceId)
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<List<SessionMetadata>>> GetSessions(
+        string workspaceId
+    )
     {
         try
         {
             var list = await _workspaceSessionService
                 .GetSessionsByWorkspaceAsync(workspaceId)
                 .ConfigureAwait(false);
-            return BridgeResponse<List<SessionMetadata>>.Success(list);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<List<SessionMetadata>>.Success(list);
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error($"GetSessions failed for workspace '{workspaceId}'", ex);
-            return BridgeResponse<List<SessionMetadata>>.Fail(ex.Message, "SESSION_ERROR");
+            return HaloAgent.Bridge.Contracts.BridgeResponse<List<SessionMetadata>>.Fail(
+                ex.Message,
+                "SESSION_ERROR"
+            );
         }
     }
 
-    public async Task<BridgeResponse<SessionMetadata>> CreateSession(
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<SessionMetadata>> CreateSession(
         string workspaceId,
         string? title = null,
         string? providerId = null,
@@ -223,19 +251,22 @@ public sealed partial class HostBridgeFacade
             var meta = await _workspaceSessionService
                 .CreateSessionAsync(workspaceId, title, providerId, modelId)
                 .ConfigureAwait(false);
-            return BridgeResponse<SessionMetadata>.Success(meta);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<SessionMetadata>.Success(meta);
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error($"CreateSession failed in workspace '{workspaceId}'", ex);
-            return BridgeResponse<SessionMetadata>.Fail(ex.Message, "SESSION_ERROR");
+            return HaloAgent.Bridge.Contracts.BridgeResponse<SessionMetadata>.Fail(
+                ex.Message,
+                "SESSION_ERROR"
+            );
         }
     }
 
     /// <summary>旧全量消息直读入口已随统一仓储切换删除，请使用时间轴摘要接口。</summary>
 
     /// <summary>标题链专用：按回合取指定回合的用户全文，摘要层直读，与消息门无关。</summary>
-    public async Task<BridgeResponse<string>> GetTurnUserContent(
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<string>> GetTurnUserContent(
         string workspaceId,
         string sessionId,
         string turnId
@@ -245,7 +276,10 @@ public sealed partial class HostBridgeFacade
         {
             if (string.IsNullOrWhiteSpace(workspaceId) || string.IsNullOrWhiteSpace(sessionId))
             {
-                return BridgeResponse<string>.Fail("INVALID_SESSION", "工作区 ID 与会话 ID 不能为空");
+                return HaloAgent.Bridge.Contracts.BridgeResponse<string>.Fail(
+                    "INVALID_SESSION",
+                    "工作区 ID 与会话 ID 不能为空"
+                );
             }
 
             var store = new WorkspaceSessionStore(_storageManager, _sessionRepository);
@@ -258,23 +292,34 @@ public sealed partial class HostBridgeFacade
             }
             catch (LegacySessionFormatException legacy)
             {
-                return BridgeResponse<string>.Fail("LEGACY_SESSION", legacy.Message);
+                return HaloAgent.Bridge.Contracts.BridgeResponse<string>.Fail(
+                    "LEGACY_SESSION",
+                    legacy.Message
+                );
             }
             catch (UnsupportedFormatException unsupported)
             {
-                return BridgeResponse<string>.Fail("UNSUPPORTED_FORMAT", unsupported.Message);
+                return HaloAgent.Bridge.Contracts.BridgeResponse<string>.Fail(
+                    "UNSUPPORTED_FORMAT",
+                    unsupported.Message
+                );
             }
 
-            return BridgeResponse<string>.Success(content ?? string.Empty);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<string>.Success(
+                content ?? string.Empty
+            );
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error($"GetTurnUserContent failed for session '{sessionId}'", ex);
-            return BridgeResponse<string>.Fail(ex.Message, "SESSION_ERROR");
+            return HaloAgent.Bridge.Contracts.BridgeResponse<string>.Fail(
+                ex.Message,
+                "SESSION_ERROR"
+            );
         }
     }
 
-    public async Task<BridgeResponse<bool>> AppendSessionMessage(
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<bool>> AppendSessionMessage(
         string workspaceId,
         string sessionId,
         string messageJson
@@ -291,7 +336,10 @@ public sealed partial class HostBridgeFacade
                     meta != null
                     && string.Equals(meta.AgentRole, "sub", StringComparison.OrdinalIgnoreCase)
                 )
-                    return BridgeResponse<bool>.Fail("SUB_READONLY", "子会话历史只读");
+                    return HaloAgent.Bridge.Contracts.BridgeResponse<bool>.Fail(
+                        "SUB_READONLY",
+                        "子会话历史只读"
+                    );
             }
             catch { }
             var msg = JsonSerializer.Deserialize<UnifiedChatMessage>(
@@ -300,21 +348,27 @@ public sealed partial class HostBridgeFacade
             );
             if (msg == null)
             {
-                return BridgeResponse<bool>.Fail("消息 JSON 无法反序列化", "INVALID_MESSAGE");
+                return HaloAgent.Bridge.Contracts.BridgeResponse<bool>.Fail(
+                    "消息 JSON 无法反序列化",
+                    "INVALID_MESSAGE"
+                );
             }
             bool ok = await _workspaceSessionService
                 .AppendSessionMessageAsync(workspaceId, sessionId, msg)
                 .ConfigureAwait(false);
-            return BridgeResponse<bool>.Success(ok);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<bool>.Success(ok);
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error($"AppendSessionMessage failed for session '{sessionId}'", ex);
-            return BridgeResponse<bool>.Fail(ex.Message, "SESSION_ERROR");
+            return HaloAgent.Bridge.Contracts.BridgeResponse<bool>.Fail(
+                ex.Message,
+                "SESSION_ERROR"
+            );
         }
     }
 
-    public async Task<BridgeResponse<bool>> UpdateSessionTitle(
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<bool>> UpdateSessionTitle(
         string workspaceId,
         string sessionId,
         string title
@@ -325,16 +379,19 @@ public sealed partial class HostBridgeFacade
             bool ok = await _workspaceSessionService
                 .UpdateSessionTitleAsync(workspaceId, sessionId, title)
                 .ConfigureAwait(false);
-            return BridgeResponse<bool>.Success(ok);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<bool>.Success(ok);
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error($"UpdateSessionTitle failed for session '{sessionId}'", ex);
-            return BridgeResponse<bool>.Fail(ex.Message, "SESSION_ERROR");
+            return HaloAgent.Bridge.Contracts.BridgeResponse<bool>.Fail(
+                ex.Message,
+                "SESSION_ERROR"
+            );
         }
     }
 
-    public async Task<BridgeResponse<bool>> SetSessionPinned(
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<bool>> SetSessionPinned(
         string workspaceId,
         string sessionId,
         bool isPinned
@@ -345,23 +402,26 @@ public sealed partial class HostBridgeFacade
             bool ok = await _workspaceSessionService
                 .SetSessionPinnedAsync(workspaceId, sessionId, isPinned)
                 .ConfigureAwait(false);
-            return BridgeResponse<bool>.Success(ok);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<bool>.Success(ok);
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error($"SetSessionPinned failed for session '{sessionId}'", ex);
-            return BridgeResponse<bool>.Fail(ex.Message, "SESSION_ERROR");
+            return HaloAgent.Bridge.Contracts.BridgeResponse<bool>.Fail(
+                ex.Message,
+                "SESSION_ERROR"
+            );
         }
     }
 
-    public async Task<BridgeResponse<SessionDeletionResultDto>> DeleteSessionV2(
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<SessionDeletionResultDto>> DeleteSessionV2(
         string workspaceId,
         string sessionId
     )
     {
         if (string.IsNullOrWhiteSpace(workspaceId) || string.IsNullOrWhiteSpace(sessionId))
         {
-            return BridgeResponse<SessionDeletionResultDto>.Fail(
+            return HaloAgent.Bridge.Contracts.BridgeResponse<SessionDeletionResultDto>.Fail(
                 "INVALID_SESSION",
                 "工作区 ID 与会话 ID 不能为空"
             );
@@ -374,7 +434,7 @@ public sealed partial class HostBridgeFacade
             var result = await _workspaceSessionService
                 .DeleteSessionTreeAsync(workspaceId.Trim(), sessionId.Trim(), default, cancelTree)
                 .ConfigureAwait(false);
-            return BridgeResponse<SessionDeletionResultDto>.Success(
+            return HaloAgent.Bridge.Contracts.BridgeResponse<SessionDeletionResultDto>.Success(
                 SessionDeletionResultDto.FromResult(result),
                 result.Outcome switch
                 {
@@ -391,25 +451,31 @@ public sealed partial class HostBridgeFacade
                 $"DeleteSessionV2 failed for workspace '{workspaceId}' session '{sessionId}'",
                 ex
             );
-            return BridgeResponse<SessionDeletionResultDto>.Fail(
+            return HaloAgent.Bridge.Contracts.BridgeResponse<SessionDeletionResultDto>.Fail(
                 "SESSION_DELETE_ERROR",
                 DeletionErrorMessage("SESSION_DELETE_ERROR")
             );
         }
     }
 
-    public async Task<BridgeResponse<bool>> DeleteSession(string workspaceId, string sessionId)
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<bool>> DeleteSession(
+        string workspaceId,
+        string sessionId
+    )
     {
         var response = await DeleteSessionV2(workspaceId, sessionId).ConfigureAwait(false);
         if (!response.Ok)
         {
-            return BridgeResponse<bool>.Fail(
+            return HaloAgent.Bridge.Contracts.BridgeResponse<bool>.Fail(
                 response.Code ?? "SESSION_DELETE_ERROR",
                 response.Message ?? DeletionErrorMessage(response.Code)
             );
         }
 
-        return BridgeResponse<bool>.Success(response.Data?.Outcome == "deleted", response.Message);
+        return HaloAgent.Bridge.Contracts.BridgeResponse<bool>.Success(
+            response.Data?.Outcome == "deleted",
+            response.Message
+        );
     }
 
     private static string DeletionErrorMessage(string? code) =>
@@ -428,7 +494,7 @@ public sealed partial class HostBridgeFacade
             _ => "会话删除失败，请查看日志后重试",
         };
 
-    public async Task<BridgeResponse<string>> ExportSessionMarkdown(
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<string>> ExportSessionMarkdown(
         string workspaceId,
         string sessionId
     )
@@ -438,16 +504,19 @@ public sealed partial class HostBridgeFacade
             string md = await _workspaceSessionService
                 .ExportSessionMarkdownAsync(workspaceId, sessionId)
                 .ConfigureAwait(false);
-            return BridgeResponse<string>.Success(md);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<string>.Success(md);
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error($"ExportSessionMarkdown failed for session '{sessionId}'", ex);
-            return BridgeResponse<string>.Fail(ex.Message, "SESSION_ERROR");
+            return HaloAgent.Bridge.Contracts.BridgeResponse<string>.Fail(
+                ex.Message,
+                "SESSION_ERROR"
+            );
         }
     }
 
-    public async Task<BridgeResponse<ContextBudgetStatusDto>> GetContextBudget(
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<ContextBudgetStatusDto>> GetContextBudget(
         string providerId,
         string modelId,
         string workspaceId,
@@ -459,12 +528,17 @@ public sealed partial class HostBridgeFacade
             var status = await _tokenBudgetService
                 .GetBudgetStatusAsync(providerId, modelId, workspaceId, sessionId)
                 .ConfigureAwait(false);
-            return BridgeResponse<ContextBudgetStatusDto>.Success(status);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<ContextBudgetStatusDto>.Success(
+                status
+            );
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error("GetContextBudget failed", ex);
-            return BridgeResponse<ContextBudgetStatusDto>.Fail(ex.Message, "BUDGET_ERROR");
+            return HaloAgent.Bridge.Contracts.BridgeResponse<ContextBudgetStatusDto>.Fail(
+                ex.Message,
+                "BUDGET_ERROR"
+            );
         }
     }
 }

@@ -6,13 +6,19 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using HaloAgent.Core.Models;
+using HaloAgent.Core.Results;
+using HaloAgent.Infrastructure.Network;
+using HaloAgent.Infrastructure.Storage;
+using HaloAgent.LlmGateway;
+using HaloAgent.LlmGateway.Adapters;
+using HaloAgent.LlmGateway.Models;
+using HaloAgent.Services;
+using HaloAgent.Tools;
 using Host.Desktop.Core.Models;
+using Host.Desktop.Infrastructure.Adapters;
+using Host.Desktop.Infrastructure.Config;
 using Host.Desktop.Infrastructure.Storage;
-using Host.Desktop.LlmGateway;
-using Host.Desktop.LlmGateway.Adapters;
-using Host.Desktop.LlmGateway.Models;
-using Host.Desktop.Services;
-using Host.Desktop.Tools;
 using Xunit;
 
 namespace HaloAgent.Tests;
@@ -106,18 +112,44 @@ public sealed class Stage11ToolImageWiringTests : IDisposable
                 ToolsPreset = "full"
             }
         ); // need17一次性更新：默认 Coding 预设下 view_image 不在激活集，附图接线改走 Full 预设。
+        // P006：附图接线回归需在视觉模型上运行（非视觉模型调用 view_image 会被门控拒绝）。
+        var pcs = new ProviderConfigService(_storageManager, new HaloHttpClientFactory());
+        var pcd = pcs.GetProvidersConfigInternal();
+        var prov =
+            pcd.Providers.FirstOrDefault()
+            ?? new ProviderConfig { Id = "p-default", Enabled = true };
+        if (
+            !prov.Models.Any(m =>
+                string.Equals(m.Id, "vision-model", StringComparison.OrdinalIgnoreCase)
+            )
+        )
+            prov.Models.Add(
+                new ModelConfig
+                {
+                    Id = "vision-model",
+                    SupportsVision = true,
+                    MaxImagesPerTurn = 4,
+                    VisionDetail = "high",
+                    Enabled = true
+                }
+            );
+        if (!pcd.Providers.Any())
+            pcd.Providers.Add(prov);
+        pcs.SaveProvidersConfig(pcd);
         var orchestrator = new AgentOrchestrator(
             _service,
             _budgetService,
             gateway,
             new ToolRegistry(),
             _storageManager,
+            providerConfigService: new HostProviderConfigServiceAdapter(pcs),
             agentConfigService: cfgSvc
         );
         AgentTurnResult result = await orchestrator.RunAgentTurnAsync(
             _workspace.Id,
             _session.Id,
-            "看看 a.png"
+            "看看 a.png",
+            modelId: "vision-model"
         );
 
         Assert.True(result.Success);
@@ -170,18 +202,44 @@ public sealed class Stage11ToolImageWiringTests : IDisposable
                 ToolsPreset = "full"
             }
         ); // need17一次性更新：同上，Full 预设。
+        // P006：附图接线回归需在视觉模型上运行（非视觉模型调用 view_image 会被门控拒绝）。
+        var pcs2 = new ProviderConfigService(_storageManager, new HaloHttpClientFactory());
+        var pcd2 = pcs2.GetProvidersConfigInternal();
+        var prov2 =
+            pcd2.Providers.FirstOrDefault()
+            ?? new ProviderConfig { Id = "p-default", Enabled = true };
+        if (
+            !prov2.Models.Any(m =>
+                string.Equals(m.Id, "vision-model", StringComparison.OrdinalIgnoreCase)
+            )
+        )
+            prov2.Models.Add(
+                new ModelConfig
+                {
+                    Id = "vision-model",
+                    SupportsVision = true,
+                    MaxImagesPerTurn = 4,
+                    VisionDetail = "high",
+                    Enabled = true
+                }
+            );
+        if (!pcd2.Providers.Any())
+            pcd2.Providers.Add(prov2);
+        pcs2.SaveProvidersConfig(pcd2);
         var orchestrator = new AgentOrchestrator(
             _service,
             _budgetService,
             gateway2,
             new ToolRegistry(),
             _storageManager,
+            providerConfigService: new HostProviderConfigServiceAdapter(pcs2),
             agentConfigService: cfgSvc2
         );
         AgentTurnResult result = await orchestrator.RunAgentTurnAsync(
             _workspace.Id,
             _session.Id,
-            "看看 b.png"
+            "看看 b.png",
+            modelId: "vision-model"
         );
         Assert.True(result.Success);
         var messages = await _service.GetSessionMessagesAsync(_workspace.Id, _session.Id);
@@ -329,7 +387,7 @@ public sealed class Stage11ToolImageWiringTests : IDisposable
             RequestId = "req-fix",
             Provider = provider,
             Model = model,
-            HeaderContext = new Host.Desktop.Infrastructure.Network.HeaderResolutionContext(
+            HeaderContext = new HaloAgent.Infrastructure.Network.HeaderResolutionContext(
                 "ws",
                 "ws",
                 "/tmp",

@@ -98,6 +98,16 @@ export interface CustomHeaderEntry {
   isSecret: boolean;
 }
 
+export interface ProviderApiKeySlot {
+  id: string;
+  alias: string;
+  keyEncrypted: string;
+  key?: string | null;
+  keyMasked?: string | null;
+  hasKey?: boolean | null;
+  createdAtUtc: string;
+}
+
 export interface ProviderConfig {
   id: string;
   name: string;
@@ -107,6 +117,8 @@ export interface ProviderConfig {
   apiKey?: string | null;
   apiKeyMasked?: string | null;
   hasApiKey?: boolean | null;
+  apiKeySlots?: ProviderApiKeySlot[];
+  activeKeyId?: string | null;
   proxyMode: ProviderProxyMode;
   customProxy?: ManualProxyConfig | null;
   enableCustomHeaders: boolean;
@@ -132,4 +144,43 @@ export interface ProviderEndpointPreviewDto {
   workspaceName: string;
   workspaceHash: string;
   resolvedHeaders: Record<string, string>;
+}
+
+/** 迁移清单中的单个模型与本地已有模型的关系。 */
+export interface ImportModelManifest {
+  id: string;
+  displayName: string;
+  relation: 'new' | 'overlap' | 'local-only';
+  localEnabled: boolean;
+  defaultAction: boolean;
+}
+
+export interface ImportProviderManifest {
+  tempId: string;
+  name: string;
+  baseUrl: string;
+  enabled: boolean;
+  proxySummary: string;
+  requiresApiKey: boolean;
+  models: ImportModelManifest[];
+}
+
+export interface ImportManifest {
+  schemaVersion: number;
+  exportedAtUtc: string;
+  sourceMachine: string;
+  usageRowCount: number;
+  providers: ImportProviderManifest[];
+  manifestToken: string;
+}
+
+export interface ApplyProviderRequest {
+  tempId: string;
+  apiKey: string;
+  importedModelIds: string[];
+}
+
+export interface ApplyImportRequest {
+  manifestToken: string;
+  providers: ApplyProviderRequest[];
 }
