@@ -49,7 +49,7 @@
  * 历史目录面板。
  * 数据来源：摘要时间线（timelineSummaries）/ 子会话存储（subSessionStore.messages）。
  * 通过 useTimelineNav().scrollToAnchor() 跳转，不直接操作 DOM。 */
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { Bot } from 'lucide-vue-next';
 import { useMessage } from 'naive-ui';
 import { storeToRefs } from 'pinia';
@@ -58,6 +58,7 @@ import { useSubSessionStore } from '@/stores/subSessionStore';
 import { useAgentStream } from '@features/agent/stores/useAgentStream';
 import { useUiStore } from '@/stores/uiStore';
 import { useTimelineNav } from '@features/agent/composables/useTimelineNav';
+import { waitForAnchorReady } from '@features/agent/composables/timelineReadyRegistry';
 import { buildSummaryToc } from '@features/session/utils/summaryToc';
 import type { TocItem } from '@features/session/utils/historyToc';
 import type { TurnSummary } from '@shared/bridge/hostBridge';
@@ -168,12 +169,11 @@ function dismissHint(): void {
   ui.markHintShown();
 }
 
-async function ensureMountedTick(key: string): Promise<boolean> {
-  void key;
+async function ensureAnchorReady(key: string): Promise<boolean> {
   try {
-    await nextTick();
+    await waitForAnchorReady(key, 8000);
   } catch {
-    /* tick never blocks nav */
+    /* 等待异常不阻断跳转 */
   }
   return true;
 }
@@ -192,7 +192,7 @@ async function onJump(item: TocItem): Promise<void> {
   const ok = await nav.scrollToAnchor(item.anchorKey, {
     behavior: 'smooth',
     highlight: true,
-    ensureMounted: ensureMountedTick,
+    ensureMounted: ensureAnchorReady,
     onFallback: fallbackToast,
   });
   if (!ok) {
@@ -209,7 +209,7 @@ async function toTop(): Promise<void> {
   const ok = await nav.scrollToAnchor(first.anchorKey, {
     behavior: 'smooth',
     highlight: true,
-    ensureMounted: ensureMountedTick,
+    ensureMounted: ensureAnchorReady,
     onFallback: fallbackToast,
   });
   if (ok) {
@@ -218,20 +218,10 @@ async function toTop(): Promise<void> {
   }
 }
 function toBottom(): void {
-  nav.scrollToBottom();
   ui.lockJump(1500);
   const last = displayTocItems.value[displayTocItems.value.length - 1];
-  if (last) {
-    activeKey.value = last.anchorKey;
-    void nextTick(async () => {
-      await nav.scrollToAnchor(last.anchorKey, {
-        behavior: 'auto',
-        highlight: true,
-        ensureMounted: ensureMountedTick,
-        onFallback: fallbackToast,
-      });
-    });
-  }
+  if (last) activeKey.value = last.anchorKey;
+  nav.scrollToBottom();
 }
 
 watch(activeSessionId, () => {
