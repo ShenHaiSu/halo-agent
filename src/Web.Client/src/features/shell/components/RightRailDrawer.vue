@@ -55,6 +55,7 @@
         <section class="right-rail-content">
           <PanelBoundary>
             <GoalPanelContent v-if="ui.rightRailTab === 'goal'" mode="drawer" :readonly="isSubReadonly" />
+            <SubSessionRailPanel v-else-if="ui.rightRailTab === 'subs'" />
             <HistoryTocPanel v-else />
           </PanelBoundary>
         </section>
@@ -68,14 +69,16 @@
  * 遮罩透明 + mask-closable=false：点击外部不关闭，只能右上角 X / 触发按钮 / Esc 收起。
  */
 import { computed, onMounted, watch } from 'vue';
-import { Target, ListTree } from 'lucide-vue-next';
+import { Target, ListTree, Bot } from 'lucide-vue-next';
 import { useUiStore } from '@/stores/uiStore';
 import { useGoalStore } from '@/stores/goalStore';
 import { useSubSessionStore } from '@/stores/subSessionStore';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
 import GoalPanelContent from '@features/session/components/GoalPanelContent.vue';
 import HistoryTocPanel from '@features/session/components/HistoryTocPanel.vue';
+import SubSessionRailPanel from './SubSessionRailPanel.vue';
 import PanelBoundary from './PanelBoundary.vue';
+import { getSubSessionStatusMeta } from '@shared/ui/subSessionStatus';
 const ui = useUiStore();
 const goalStore = useGoalStore();
 const sub = useSubSessionStore();
@@ -83,14 +86,29 @@ const ws = useWorkspaceStore();
 const isSubReadonly = computed(() => sub.mode === 'sub');
 const isSubMode = computed(() => sub.mode === 'sub');
 // 专属标题区：随页签同步切换，数据源=ui.rightRailTab（唯一真相）+ goal/sub 只读态
+const subsRunningCount = computed(() => sub.subs.filter((s) => getSubSessionStatusMeta(s.subStatus).status === 'running').length);
 const drawerTitle = computed(() => {
   if (ui.rightRailTab === 'goal') return isSubReadonly.value ? '目标列表（只读）' : '目标列表';
+  if (ui.rightRailTab === 'subs') return '子会话列表';
   return isSubMode.value ? '子会话目录' : '历史目录';
 });
-const drawerSub = computed(() => (ui.rightRailTab === 'goal' && goalStore.pct ? `${goalStore.pct}%` : ''));
+const drawerSub = computed(() => {
+  if (ui.rightRailTab === 'goal') return goalStore.pct ? `${goalStore.pct}%` : '';
+  if (ui.rightRailTab === 'subs') {
+    const total = sub.subs.length;
+    return total ? `共 ${total} · 运行中 ${subsRunningCount.value}` : '';
+  }
+  return '';
+});
 const tabs = computed(() => [
   { key: 'goal' as const, label: `目标${goalStore.pct ? ` · ${goalStore.pct}%` : ''}`, icon: Target, badge: '' },
   { key: 'toc' as const, label: '历史目录', icon: ListTree, badge: '' },
+  {
+    key: 'subs' as const,
+    label: '子会话列表',
+    icon: Bot,
+    badge: subsRunningCount.value > 0 ? String(subsRunningCount.value) : '',
+  },
 ]);
 
 function onWidth(w: number): void {
