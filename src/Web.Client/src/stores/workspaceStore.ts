@@ -560,6 +560,28 @@ export const useWorkspaceStore = defineStore('workspace', () => {
         message: res.message,
         warnings: [...(data.warnings || [])],
       };
+      if (data.outcome === 'pendingDeletion') {
+        // 挂起删除：后端回合继续自然收尾，本端立即隐藏（含当前会话切走）；物理删除完成后端不再回推，
+        // 下次 loadSessions 列表本已不含该会话，此处仅做本地即时隐藏。
+        const pendingIds = new Set(data.residualSessionIds?.length ? data.residualSessionIds : [sessionId]);
+        for (const id of pendingIds) dropPendingUser(id);
+        sessions.value = sessions.value.filter((item) => !pendingIds.has(item.id));
+        if (pendingIds.has(activeSessionId.value)) {
+          if (sessions.value.length > 0) {
+            await selectSession(sessions.value[0].id);
+          } else {
+            useSessionStore().beginSelect('');
+            activeSessionId.value = '';
+            sessionMessages.value = [];
+            timelineSummaries.value = [];
+            budgetStatus.value = null;
+            budgetError.value = null;
+            clearTimelineCaches();
+            persistLastActive();
+          }
+        }
+        return result;
+      }
       if (!data.destructiveCommitCompleted) return result;
 
       const deletedIds = new Set(data.deletedSessionIds?.length ? data.deletedSessionIds : [sessionId]);

@@ -34,6 +34,8 @@ export interface SessionMetadata {
   isPinned: boolean;
   createdAtUtc: string;
   updatedAtUtc: string;
+  /** 挂起删除墓碑：非空 = 已要求删除、等回合收尾后物理删除（后端列表已过滤，此为双保险）。 */
+  deletedAtUtc?: string | null;
   // need13：父子寄宿（老数据缺字段即 main）
   parentSessionId?: string | null;
   agentRole?: string;
@@ -461,7 +463,7 @@ export interface HistoryTruncateResultDto {
   destructiveCommitCompleted: boolean;
   recoveryToken?: string | null;
 }
-export type SessionDeletionOutcome = 'deleted' | 'partial' | 'failed' | 'notFound';
+export type SessionDeletionOutcome = 'deleted' | 'partial' | 'failed' | 'notFound' | 'pendingDeletion';
 export type SessionDeletionStage = 'notRequested' | 'completed' | 'failed';
 
 export interface SessionDeletionResultDto {

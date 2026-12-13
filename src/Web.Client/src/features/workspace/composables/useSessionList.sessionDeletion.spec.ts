@@ -104,6 +104,32 @@ describe('会话删除交互', () => {
     expect(messageMock.success).toHaveBeenCalledTimes(1);
   });
 
+  it('pendingDeletion 使用 info 挂起提示并即时隐藏', async () => {
+    seedStore();
+    bridgeMock.deleteSessionV2.mockResolvedValue({
+      ok: true,
+      data: {
+        outcome: 'pendingDeletion',
+        destructiveCommitCompleted: false,
+        deletedSessionIds: [],
+        residualSessionIds: [SID],
+        database: 'notRequested',
+        directories: 'notRequested',
+        index: 'notRequested',
+        warnings: [],
+      },
+    });
+    const store = useWorkspaceStore();
+    const list = useSessionList();
+
+    await list.handleDeleteBtnClick(SID);
+    await list.handleDeleteBtnClick(SID);
+
+    expect(messageMock.info).toHaveBeenCalledWith('会话正在运行，已挂起删除：生成结束将自动删除');
+    expect(messageMock.success).not.toHaveBeenCalled();
+    expect(store.sessions).toEqual([]);
+  });
+
   it('Partial 使用 warning，不显示统一成功', async () => {
     seedStore();
     bridgeMock.deleteSessionV2.mockResolvedValue({
