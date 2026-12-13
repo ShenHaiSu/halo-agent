@@ -1,7 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 import { createPinia, setActivePinia, type Pinia } from 'pinia';
-import naive from 'naive-ui';
+import naive, { NSelect } from 'naive-ui';
 import type { WorkspaceDatabaseStorageDetail, WorkspaceInfo } from '@shared/bridge/hostBridge';
 import { summarizeDatabaseDetails } from '../composables/useStorageMaintenance';
 import { formatSmartBytesShort } from '@shared/utils/formatSmartBytes';
@@ -738,5 +738,85 @@ describe('StorageSettingsPanel（存储与日志面板展示增强）', () => {
     const row = wrapper.find('[data-testid="database-detail-ws_low"]');
     expect(row.text()).toContain('ws_low');
     expect(row.text()).not.toContain('（ws_low）');
+  });
+
+  it('维护入口为可筛选下拉，选项覆盖全量工作区', async () => {
+    bridgeStub.getStorageBreakdown.mockResolvedValue({ ok: true, data: breakdownWith(fiveWorkspaceDetails) });
+    const wrapper = await mountPanel(pinia);
+    const select = wrapper.findComponent(NSelect);
+    expect(select.exists()).toBe(true);
+    const options = select.props('options') as { label: string; value: string }[];
+    expect(options).toHaveLength(5);
+    expect(options.map((o) => o.value)).toEqual(['ws_top', 'ws_second', 'ws_mid', 'ws_low', 'ws_unmeasured']);
+    expect(options.some((o) => o.label === '最高占用（ws_top）')).toBe(true);
+    expect(options.some((o) => o.label === 'ws_unmeasured')).toBe(true);
+  });
+
+  it('下拉可按名称或 ID 检索（filterable，label 含名称与 ID）', async () => {
+    bridgeStub.getStorageBreakdown.mockResolvedValue({ ok: true, data: breakdownWith(fiveWorkspaceDetails) });
+    const wrapper = await mountPanel(pinia);
+    const select = wrapper.findComponent(NSelect);
+    expect(select.props('filterable')).toBe(true);
+    const options = select.props('options') as { label: string; value: string }[];
+    expect(options.filter((o) => o.label.toLowerCase().includes('最高')).map((o) => o.value)).toEqual(['ws_top']);
+    expect(options.filter((o) => o.label.toLowerCase().includes('ws_mid')).map((o) => o.value)).toEqual(['ws_mid']);
+  });
+
+  it('未选择时默认维护目标为全量首个已测量工作区', async () => {
+    bridgeStub.getStorageBreakdown.mockResolvedValue({ ok: true, data: breakdownWith(fiveWorkspaceDetails) });
+    const wrapper = await mountPanel(pinia);
+    await wrapper.find('[data-testid="compact-history-btn"]').trigger('click');
+    await flushPromises();
+    expect(bridgeStub.compactWorkspaceHistory).toHaveBeenCalledWith('ws_low');
+  });
+
+  it('选中工作区后压缩链路收到该 id', async () => {
+    bridgeStub.getStorageBreakdown.mockResolvedValue({ ok: true, data: breakdownWith(fiveWorkspaceDetails) });
+    const wrapper = await mountPanel(pinia);
+    const select = wrapper.findComponent(NSelect);
+    await select.vm.$emit('update:value', 'ws_second');
+    await flushPromises();
+    await wrapper.find('[data-testid="compact-history-btn"]').trigger('click');
+    await flushPromises();
+    expect(bridgeStub.compactWorkspaceHistory).toHaveBeenCalledWith('ws_second');
+  });
+
+  it('选中工作区后清理备份链路收到该 id', async () => {
+    bridgeStub.getStorageBreakdown.mockResolvedValue({ ok: true, data: breakdownWith(fiveWorkspaceDetails) });
+    const wrapper = await mountPanel(pinia);
+    const select = wrapper.findComponent(NSelect);
+    await select.vm.$emit('update:value', 'ws_top');
+    await flushPromises();
+    await wrapper.find('[data-testid="cleanup-backup-btn"]').trigger('click');
+    await flushPromises();
+    expect(bridgeStub.deleteWorkspaceBackup).toHaveBeenCalledWith('ws_top');
+  });
+
+  it('清空下拉后回到默认首个已测量工作区', async () => {
+    bridgeStub.getStorageBreakdown.mockResolvedValue({ ok: true, data: breakdownWith(fiveWorkspaceDetails) });
+    const wrapper = await mountPanel(pinia);
+    const select = wrapper.findComponent(NSelect);
+    await select.vm.$emit('update:value', 'ws_top');
+    await flushPromises();
+    await select.vm.$emit('update:value', null);
+    await flushPromises();
+    await wrapper.find('[data-testid="compact-history-btn"]').trigger('click');
+    await flushPromises();
+    expect(bridgeStub.compactWorkspaceHistory).toHaveBeenCalledWith('ws_low');
+  });
+
+  it('宿主不支持维护能力时按钮禁用且提示文案不变', async () => {
+    supportsStub.mockImplementation((method: string) => method !== 'compactWorkspaceHistory' && method !== 'deleteWorkspaceBackup');
+    bridgeStub.getStorageBreakdown.mockResolvedValue({ ok: true, data: breakdownWith(fiveWorkspaceDetails) });
+    const wrapper = await mountPanel(pinia);
+    expect(wrapper.find('[data-testid="maintenance-unsupported-tip"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="compact-history-btn"]').attributes('disabled')).toBeDefined();
+    expect(wrapper.find('[data-testid="cleanup-backup-btn"]').attributes('disabled')).toBeDefined();
+  });
+
+  it('维护入口 testid 仍唯一，既有断言选择器不失效', async () => {
+    bridgeStub.getStorageBreakdown.mockResolvedValue({ ok: true, data: breakdownWith(fiveWorkspaceDetails) });
+    const wrapper = await mountPanel(pinia);
+    expect(wrapper.findAll('[data-testid="maintenance-workspace-input"]')).toHaveLength(1);
   });
 });

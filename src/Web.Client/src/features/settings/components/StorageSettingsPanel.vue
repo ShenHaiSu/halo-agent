@@ -189,11 +189,14 @@
               </n-button>
             </div>
             <div class="flex items-center gap-2 flex-wrap pt-1">
-              <n-input
+              <n-select
                 v-model:value="maintenanceWorkspaceId"
                 size="small"
-                placeholder="输入工作区 ID（如 ws_xxx），默认首个已测量工作区"
-                class="font-mono text-xs min-w-52 flex-1"
+                filterable
+                clearable
+                :options="maintenanceWorkspaceOptions"
+                placeholder="选择或搜索工作区（名称 / ID），默认首个已测量工作区"
+                class="min-w-52 flex-1"
                 data-testid="maintenance-workspace-input"
               />
               <n-button
@@ -507,7 +510,7 @@ const maintenanceWorkspaceId = ref('');
 const databaseDetails = computed(() => selectDatabaseDetails(breakdown.value));
 const maintenanceSummary = computed(() => summarizeDatabaseDetails(databaseDetails.value));
 const activeMaintenanceWorkspaceId = computed(() => {
-  const input = maintenanceWorkspaceId.value.trim();
+  const input = (maintenanceWorkspaceId.value ?? '').trim();
   if (input) return input;
   const firstMeasured = databaseDetails.value.find((d) => d.measured);
   return firstMeasured?.workspaceId ?? databaseDetails.value[0]?.workspaceId ?? '';
@@ -526,6 +529,21 @@ const visibleDatabaseDetails = computed(() =>
 const hiddenCount = computed(() => Math.max(0, matchedDatabaseDetails.value.length - visibleDatabaseDetails.value.length));
 const matchCount = computed(() => matchedDatabaseDetails.value.length);
 const hasQuery = computed(() => storageSearchQuery.value.trim().length > 0);
+
+interface WorkspaceOption {
+  label: string;
+  value: string;
+}
+
+const maintenanceWorkspaceOptions = computed<WorkspaceOption[]>(() =>
+  sortedDatabaseDetails.value.map((d) => {
+    const title = displayNameOf(d.workspaceId, workspaceNameMap.value);
+    return {
+      label: title === d.workspaceId ? d.workspaceId : `${title}（${d.workspaceId}）`,
+      value: d.workspaceId,
+    };
+  })
+);
 
 const showMigrationDialog = ref(false);
 const pendingTargetPath = ref('');
