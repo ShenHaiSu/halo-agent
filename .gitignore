@@ -61,6 +61,9 @@ dist-ssr/
 # Frontend compiled static assets output to Host.Desktop
 src/Host.Desktop/wwwroot/
 
+# Python cache (plugin tools run under local Python)
+__pycache__/
+
 # OS & temporary files
 .DS_Store
 Thumbs.db
