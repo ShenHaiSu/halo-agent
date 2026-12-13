@@ -115,8 +115,15 @@ function onWidth(w: number): void {
   ui.setWidth(w);
 }
 
+function refreshSubsList(): void {
+  const wsId = ws.activeWorkspaceId || '';
+  const parentId = sub.mode === 'sub' ? sub.parentId || '' : ws.activeSessionId || '';
+  if (wsId && parentId) void sub.refreshList(wsId, parentId);
+}
+
 onMounted(() => {
   goalStore.watchSession();
+  sub.bindListEvents();
 });
 
 watch(
@@ -127,6 +134,14 @@ watch(
       const sessId = ws.activeSessionId || '';
       if (wsId && sessId) void goalStore.load(wsId, sessId);
     }
+    if (open && tab === 'subs') refreshSubsList();
+  }
+);
+
+watch(
+  () => [ws.activeWorkspaceId, ws.activeSessionId] as const,
+  () => {
+    if (ui.rightRailOpen && ui.rightRailTab === 'subs') refreshSubsList();
   }
 );
 </script>
