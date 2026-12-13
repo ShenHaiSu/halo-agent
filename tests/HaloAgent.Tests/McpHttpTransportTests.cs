@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http;
 using System.Text;
 using System.Text.Json;
+using HaloAgent.Infrastructure.Storage;
 using Host.Desktop.Mcp;
 using Xunit;
 
@@ -196,7 +197,7 @@ public sealed class McpHttpTransportTests
         var credential = new McpCredential(
             "Authorization",
             "Bearer {{token}}",
-            Host.Desktop.Infrastructure.Storage.SecretProtector.Protect("secret-xyz"),
+            SecretProtector.Protect("secret-xyz"),
             "****",
             true
         );

@@ -5,15 +5,18 @@ using System.IO;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
+using HaloAgent.Core.Models;
+using HaloAgent.Infrastructure.Network;
+using HaloAgent.Infrastructure.Storage;
+using HaloAgent.LlmGateway;
+using HaloAgent.LlmGateway.Models;
+using HaloAgent.Services;
 using HaloAgent.Services.Agent;
+using HaloAgent.Tools;
 using Host.Desktop.Core.Models;
+using Host.Desktop.Infrastructure.Adapters;
 using Host.Desktop.Infrastructure.Config;
-using Host.Desktop.Infrastructure.Network;
 using Host.Desktop.Infrastructure.Storage;
-using Host.Desktop.LlmGateway;
-using Host.Desktop.LlmGateway.Models;
-using Host.Desktop.Services;
-using Host.Desktop.Tools;
 using Xunit;
 
 namespace HaloAgent.Tests;
@@ -120,7 +123,7 @@ public sealed class SubAgentModelInheritanceTests : IDisposable
             _budgetService,
             gateway,
             _storage,
-            _providers,
+            new HostProviderConfigServiceAdapter(_providers),
             null,
             _agentService,
             null
@@ -131,7 +134,7 @@ public sealed class SubAgentModelInheritanceTests : IDisposable
             gateway,
             ToolRoleRegistries.ForMainRole(policy),
             _storage,
-            providerConfigService: _providers,
+            providerConfigService: new HostProviderConfigServiceAdapter(_providers),
             agentConfigService: _agentService,
             coordinator: coordinator,
             subPolicy: policy,

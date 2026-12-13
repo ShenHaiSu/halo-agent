@@ -1,8 +1,9 @@
 using System;
 using System.IO;
 using System.Text.Json;
-using Host.Desktop.Core.Models;
-using Host.Desktop.Infrastructure.Logging;
+using HaloAgent.Core.Models;
+using HaloAgent.Infrastructure.Logging;
+using HaloAgent.Infrastructure.Storage;
 using Host.Desktop.Infrastructure.Storage;
 
 namespace Host.Desktop.Bridge;

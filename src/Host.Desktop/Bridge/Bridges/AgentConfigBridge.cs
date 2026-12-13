@@ -1,7 +1,7 @@
-using Host.Desktop.Core.Models;
+using HaloAgent.Core.Models;
+using HaloAgent.Infrastructure.Logging;
+using HaloAgent.Infrastructure.Storage;
 using Host.Desktop.Infrastructure.Config;
-using Host.Desktop.Infrastructure.Logging;
-using Host.Desktop.Infrastructure.Storage;
 using Core = Host.Desktop.Core;
 
 namespace Host.Desktop.Bridge;
@@ -20,13 +20,13 @@ public sealed partial class HostBridgeFacade
     internal const int S7MaxFilesPerTurn = 20;
     internal const long S7MaxTotalBytes = 128_000_000L;
 
-    public Task<BridgeResponse<AgentConfigWithMeta>> GetAgentConfig()
+    public Task<HaloAgent.Bridge.Contracts.BridgeResponse<AgentConfigWithMeta>> GetAgentConfig()
     {
         try
         {
             var (doc, isDefault, fallback) = _agentConfigService.LoadWithMeta();
             return Task.FromResult(
-                BridgeResponse<AgentConfigWithMeta>.Success(
+                HaloAgent.Bridge.Contracts.BridgeResponse<AgentConfigWithMeta>.Success(
                     ToAgentWithMeta(doc, isDefault, fallback)
                 )
             );
@@ -35,18 +35,26 @@ public sealed partial class HostBridgeFacade
         {
             HaloLogger.App.Error("GetAgentConfig failed", ex);
             return Task.FromResult(
-                BridgeResponse<AgentConfigWithMeta>.Fail("AGENT_GET_ERROR", ex.Message)
+                HaloAgent.Bridge.Contracts.BridgeResponse<AgentConfigWithMeta>.Fail(
+                    "AGENT_GET_ERROR",
+                    ex.Message
+                )
             );
         }
     }
 
-    public Task<BridgeResponse<AgentConfigWithMeta>> SaveAgentConfig(string configJson)
+    public Task<HaloAgent.Bridge.Contracts.BridgeResponse<AgentConfigWithMeta>> SaveAgentConfig(
+        string configJson
+    )
     {
         try
         {
             if (string.IsNullOrWhiteSpace(configJson))
                 return Task.FromResult(
-                    BridgeResponse<AgentConfigWithMeta>.Fail("AGENT_VALIDATION", "配置 JSON 不能为空")
+                    HaloAgent.Bridge.Contracts.BridgeResponse<AgentConfigWithMeta>.Fail(
+                        "AGENT_VALIDATION",
+                        "配置 JSON 不能为空"
+                    )
                 );
             AgentConfigDocument? incoming;
             try
@@ -56,7 +64,7 @@ public sealed partial class HostBridgeFacade
             catch (Exception ex)
             {
                 return Task.FromResult(
-                    BridgeResponse<AgentConfigWithMeta>.Fail(
+                    HaloAgent.Bridge.Contracts.BridgeResponse<AgentConfigWithMeta>.Fail(
                         "AGENT_VALIDATION",
                         "配置 JSON 解析失败：" + ex.Message
                     )
@@ -64,14 +72,17 @@ public sealed partial class HostBridgeFacade
             }
             if (incoming == null)
                 return Task.FromResult(
-                    BridgeResponse<AgentConfigWithMeta>.Fail("AGENT_VALIDATION", "配置 JSON 解析为空")
+                    HaloAgent.Bridge.Contracts.BridgeResponse<AgentConfigWithMeta>.Fail(
+                        "AGENT_VALIDATION",
+                        "配置 JSON 解析为空"
+                    )
                 );
             try
             {
                 var saved = _agentConfigService.SaveAgentConfig(incoming);
                 JsEventDispatcher.Publish("config:agent-changed", saved);
                 return Task.FromResult(
-                    BridgeResponse<AgentConfigWithMeta>.Success(
+                    HaloAgent.Bridge.Contracts.BridgeResponse<AgentConfigWithMeta>.Success(
                         ToAgentWithMeta(saved, false, null),
                         "智能体行为配置已保存，下一轮对话起生效"
                     )
@@ -80,7 +91,7 @@ public sealed partial class HostBridgeFacade
             catch (AgentConfigValidationException vex)
             {
                 return Task.FromResult(
-                    BridgeResponse<AgentConfigWithMeta>.Fail(
+                    HaloAgent.Bridge.Contracts.BridgeResponse<AgentConfigWithMeta>.Fail(
                         "AGENT_VALIDATION",
                         $"字段 [{vex.Field}]：{vex.Message}"
                     )
@@ -91,12 +102,17 @@ public sealed partial class HostBridgeFacade
         {
             HaloLogger.App.Error("SaveAgentConfig failed", ex);
             return Task.FromResult(
-                BridgeResponse<AgentConfigWithMeta>.Fail("AGENT_SAVE_ERROR", ex.Message)
+                HaloAgent.Bridge.Contracts.BridgeResponse<AgentConfigWithMeta>.Fail(
+                    "AGENT_SAVE_ERROR",
+                    ex.Message
+                )
             );
         }
     }
 
-    public Task<BridgeResponse<AgentConfigWithMeta>> ResetAgentConfig(string? field)
+    public Task<HaloAgent.Bridge.Contracts.BridgeResponse<AgentConfigWithMeta>> ResetAgentConfig(
+        string? field
+    )
     {
         try
         {
@@ -105,7 +121,7 @@ public sealed partial class HostBridgeFacade
                 var reset = _agentConfigService.ResetAgentConfig(field);
                 JsEventDispatcher.Publish("config:agent-changed", reset);
                 return Task.FromResult(
-                    BridgeResponse<AgentConfigWithMeta>.Success(
+                    HaloAgent.Bridge.Contracts.BridgeResponse<AgentConfigWithMeta>.Success(
                         ToAgentWithMeta(reset, false, null),
                         "已恢复默认"
                     )
@@ -114,7 +130,7 @@ public sealed partial class HostBridgeFacade
             catch (AgentConfigValidationException vex)
             {
                 return Task.FromResult(
-                    BridgeResponse<AgentConfigWithMeta>.Fail(
+                    HaloAgent.Bridge.Contracts.BridgeResponse<AgentConfigWithMeta>.Fail(
                         "AGENT_VALIDATION",
                         $"字段 [{vex.Field}]：{vex.Message}"
                     )
@@ -125,7 +141,10 @@ public sealed partial class HostBridgeFacade
         {
             HaloLogger.App.Error("ResetAgentConfig failed", ex);
             return Task.FromResult(
-                BridgeResponse<AgentConfigWithMeta>.Fail("AGENT_RESET_ERROR", ex.Message)
+                HaloAgent.Bridge.Contracts.BridgeResponse<AgentConfigWithMeta>.Fail(
+                    "AGENT_RESET_ERROR",
+                    ex.Message
+                )
             );
         }
     }
@@ -152,14 +171,14 @@ public sealed partial class HostBridgeFacade
 
     /// <summary>need09-05：startAgentTurn 附件落盘 + 占位符重写。attachmentsJson: [{fileName,mime?,base64|dataUrl}]；
     /// S6 起 userText 内 `[image:i]` 按下标重写为机器可解析形态 `[image:<短id>]`（保留位置与 imageId，不再整体展平为纯文本）。</summary>
-    internal List<Core.Models.ChatImageRef> SaveTurnAttachments(
+    internal List<ChatImageRef> SaveTurnAttachments(
         string workspaceId,
         string sessionId,
         string? attachmentsJson,
         ref string userText
     )
     {
-        var refs = new List<Core.Models.ChatImageRef>();
+        var refs = new List<ChatImageRef>();
         if (string.IsNullOrWhiteSpace(attachmentsJson))
             return refs;
         try
@@ -210,9 +229,7 @@ public sealed partial class HostBridgeFacade
                         refs.Add(storedRef);
                         accepted++;
                         totalBytes += storedBytes;
-                        string storedMarker = Core.Models.ImagePlaceholder.Marker(
-                            storedRef.ImageId
-                        );
+                        string storedMarker = ImagePlaceholder.Marker(storedRef.ImageId);
                         if (storedMarker.Length > 0)
                             userText = userText.Replace("[image:" + index + "]", storedMarker);
                     }
@@ -261,27 +278,32 @@ public sealed partial class HostBridgeFacade
                     b64trim = b64trim.Substring(comma + 1);
                 }
                 if (string.IsNullOrWhiteSpace(mime))
-                    mime = Infrastructure.Storage.ImageAttachmentStore.MimeFromExtension(fileName);
+                    mime = HaloAgent.Infrastructure.Storage.ImageAttachmentStore.MimeFromExtension(
+                        fileName
+                    );
                 // S2 base64 有界：字符串 O(1) 前筛 + 解码后复核；超限走现有 continue
                 // （静默跳过语义本阶段不动，S3 统一加告知），不抛、不中断整轮。
                 if (
-                    !Infrastructure.Storage.ImageAttachmentStore.TryDecodeBase64Bounded(
+                    !HaloAgent.Infrastructure.Storage.ImageAttachmentStore.TryDecodeBase64Bounded(
                         b64trim,
-                        Infrastructure.Storage.ImageAttachmentStore.MaxImageBytes,
+                        HaloAgent.Infrastructure.Storage.ImageAttachmentStore.MaxImageBytes,
                         out byte[]? raw0
                     )
                     || raw0 == null
                 )
                     continue;
                 byte[] raw = raw0;
-                if (!Infrastructure.Storage.ImageAttachmentStore.CheckMagic(raw, mime))
+                if (!HaloAgent.Infrastructure.Storage.ImageAttachmentStore.CheckMagic(raw, mime))
                     continue;
                 // S7-E1 ②单体复核：单张 > MaxImageBytes（TryDecodeBase64Bounded 已按同值拦过，这里显式再判一次
                 // 以便日志区分「单体超限」与「总量超限」）。
-                if (raw.LongLength > Infrastructure.Storage.ImageAttachmentStore.MaxImageBytes)
+                if (
+                    raw.LongLength
+                    > HaloAgent.Infrastructure.Storage.ImageAttachmentStore.MaxImageBytes
+                )
                 {
                     HaloLogger.App.Warn(
-                        $"[HostBridge] 附件单体超限（{raw.LongLength} > {Infrastructure.Storage.ImageAttachmentStore.MaxImageBytes}），已跳过：{fileName}"
+                        $"[HostBridge] 附件单体超限（{raw.LongLength} > {HaloAgent.Infrastructure.Storage.ImageAttachmentStore.MaxImageBytes}），已跳过：{fileName}"
                     );
                     continue;
                 }
@@ -295,8 +317,11 @@ public sealed partial class HostBridgeFacade
                 }
                 // need09-fix：贴图与 tool 统一无损直存（原字节落盘，sha 去重），detail 只影响发模参数，不降质、不转码。
                 var (bytes, normMime, w, h) =
-                    Infrastructure.Storage.ImageAttachmentStore.PrepareLossless(raw, mime);
-                var (imgRef, _) = Infrastructure.Storage.ImageAttachmentStore.SaveImage(
+                    HaloAgent.Infrastructure.Storage.ImageAttachmentStore.PrepareLossless(
+                        raw,
+                        mime
+                    );
+                var (imgRef, _) = HaloAgent.Infrastructure.Storage.ImageAttachmentStore.SaveImage(
                     dataRoot,
                     workspaceId,
                     sessionId,
@@ -315,7 +340,7 @@ public sealed partial class HostBridgeFacade
                     // `[图片：fileName]` 纯文本——只有保留 imageId 才能在 TurnSetup 排序、
                     // adapter 交错、转录渲染三处用同一个顺序函数对齐位置。
                     // 人类可读性由转录层换回 fileName（前端 imagesOf + orderImagesByContent）。
-                    string marker = Core.Models.ImagePlaceholder.Marker(imgRef.ImageId);
+                    string marker = ImagePlaceholder.Marker(imgRef.ImageId);
                     if (marker.Length > 0)
                         userText = userText.Replace("[image:" + index + "]", marker);
                 }
@@ -332,7 +357,7 @@ public sealed partial class HostBridgeFacade
     }
 
     /// <summary>need09-05：取会话图片缩略图（data:image/png;base64，长边≤256；只传缩略图防 CefSharp 字符串超限）。</summary>
-    public Task<BridgeResponse<string>> GetImageThumbnail(
+    public Task<HaloAgent.Bridge.Contracts.BridgeResponse<string>> GetImageThumbnail(
         string workspaceId,
         string sessionId,
         string imageId
@@ -342,7 +367,10 @@ public sealed partial class HostBridgeFacade
         {
             if (string.IsNullOrWhiteSpace(imageId))
                 return Task.FromResult(
-                    BridgeResponse<string>.Fail("INVALID_IMAGE", "imageId 不能为空")
+                    HaloAgent.Bridge.Contracts.BridgeResponse<string>.Fail(
+                        "INVALID_IMAGE",
+                        "imageId 不能为空"
+                    )
                 );
             string? abs = _sessionRepository.FindAttachmentPath(
                 workspaceId,
@@ -351,32 +379,51 @@ public sealed partial class HostBridgeFacade
             );
             if (abs == null || !File.Exists(abs))
                 return Task.FromResult(
-                    BridgeResponse<string>.Fail("IMAGE_MISSING", "图片已丢失（文件被删除）")
+                    HaloAgent.Bridge.Contracts.BridgeResponse<string>.Fail(
+                        "IMAGE_MISSING",
+                        "图片已丢失（文件被删除）"
+                    )
                 );
             // S2 有界读：缩略图同样走 take(limit+1) 限长读（附件链路，无界读零残留）。
             if (
-                !Infrastructure.Storage.ImageAttachmentStore.TryReadBounded(
+                !HaloAgent.Infrastructure.Storage.ImageAttachmentStore.TryReadBounded(
                     abs,
-                    Infrastructure.Storage.ImageAttachmentStore.MaxImageBytes,
+                    HaloAgent.Infrastructure.Storage.ImageAttachmentStore.MaxImageBytes,
                     out byte[]? bytes
                 )
                 || bytes == null
             )
-                return Task.FromResult(BridgeResponse<string>.Fail("IMAGE_DECODE_ERROR", "图片解码失败"));
-            string? url = Infrastructure.Storage.ImageAttachmentStore.MakeThumbnailDataUrl(bytes);
+                return Task.FromResult(
+                    HaloAgent.Bridge.Contracts.BridgeResponse<string>.Fail(
+                        "IMAGE_DECODE_ERROR",
+                        "图片解码失败"
+                    )
+                );
+            string? url =
+                HaloAgent.Infrastructure.Storage.ImageAttachmentStore.MakeThumbnailDataUrl(bytes);
             if (url == null)
-                return Task.FromResult(BridgeResponse<string>.Fail("IMAGE_DECODE_ERROR", "图片解码失败"));
-            return Task.FromResult(BridgeResponse<string>.Success(url));
+                return Task.FromResult(
+                    HaloAgent.Bridge.Contracts.BridgeResponse<string>.Fail(
+                        "IMAGE_DECODE_ERROR",
+                        "图片解码失败"
+                    )
+                );
+            return Task.FromResult(HaloAgent.Bridge.Contracts.BridgeResponse<string>.Success(url));
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error("GetImageThumbnail failed", ex);
-            return Task.FromResult(BridgeResponse<string>.Fail("IMAGE_THUMB_ERROR", ex.Message));
+            return Task.FromResult(
+                HaloAgent.Bridge.Contracts.BridgeResponse<string>.Fail(
+                    "IMAGE_THUMB_ERROR",
+                    ex.Message
+                )
+            );
         }
     }
 
     /// <summary>need09-06：前端提交 ask_user 答案（ticket 必须匹配，否则 ASK_TICKET_MISMATCH）。</summary>
-    public Task<BridgeResponse<bool>> ResolveAskUser(
+    public Task<HaloAgent.Bridge.Contracts.BridgeResponse<bool>> ResolveAskUser(
         string sessionId,
         string ticketId,
         string answersJson
@@ -384,19 +431,28 @@ public sealed partial class HostBridgeFacade
     {
         try
         {
-            var (ok, code, message) = Host.Desktop.Tools.BuiltIn.AskUserGate.TryResolve(
+            var (ok, code, message) = HaloAgent.Tools.BuiltIn.AskUserGate.TryResolve(
                 sessionId,
                 ticketId,
                 answersJson
             );
             if (!ok)
-                return Task.FromResult(BridgeResponse<bool>.Fail(code, message));
-            return Task.FromResult(BridgeResponse<bool>.Success(true, message));
+                return Task.FromResult(
+                    HaloAgent.Bridge.Contracts.BridgeResponse<bool>.Fail(code, message)
+                );
+            return Task.FromResult(
+                HaloAgent.Bridge.Contracts.BridgeResponse<bool>.Success(true, message)
+            );
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error("ResolveAskUser failed", ex);
-            return Task.FromResult(BridgeResponse<bool>.Fail("ASK_RESOLVE_ERROR", ex.Message));
+            return Task.FromResult(
+                HaloAgent.Bridge.Contracts.BridgeResponse<bool>.Fail(
+                    "ASK_RESOLVE_ERROR",
+                    ex.Message
+                )
+            );
         }
     }
 }

@@ -9,15 +9,19 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using HaloAgent.Core.Models;
+using HaloAgent.Core.Results;
+using HaloAgent.Infrastructure.Network;
+using HaloAgent.Infrastructure.Storage;
+using HaloAgent.LlmGateway;
+using HaloAgent.LlmGateway.Models;
+using HaloAgent.Services;
+using HaloAgent.Tools;
 using Host.Desktop.Bridge;
 using Host.Desktop.Core.Models;
 using Host.Desktop.Infrastructure.Config;
-using Host.Desktop.Infrastructure.Network;
 using Host.Desktop.Infrastructure.Storage;
 using Host.Desktop.LlmGateway;
-using Host.Desktop.LlmGateway.Models;
-using Host.Desktop.Services;
-using Host.Desktop.Tools;
 using Xunit;
 
 namespace HaloAgent.Tests;
@@ -256,7 +260,7 @@ public sealed class Stage22P1StabilityTests : IDisposable
                 )
         );
         var def = _agentService.ResetAgentConfig("turnTimeout");
-        Assert.Equal(Host.Desktop.Core.Models.AgentDefaults.TurnTimeoutMs, def.TurnTimeoutMs);
+        Assert.Equal(HaloAgent.Core.Models.AgentDefaults.TurnTimeoutMs, def.TurnTimeoutMs);
     }
 
     [Fact(DisplayName = "P1-T3: HttpClient.Timeout 上限 120s")]
@@ -373,7 +377,13 @@ public sealed class Stage22P1StabilityTests : IDisposable
                 }
             );
             using var http = new HttpClient(handler);
-            var gateway = new LlmGatewayClient(_storageManager, customHttpClient: http);
+            var gateway = new LlmGatewayClient(
+                new Host.Desktop.LlmGateway.Adapters.HostLogDirectoryAdapter(_storageManager),
+                new HaloAgent.Services.PrefixCachePredictorAdapter(),
+                new HaloAgent.Services.PromptLastSentStoreAdapter(),
+                new HaloAgent.Services.TokenBudgetService(),
+                customHttpClient: http
+            );
             var events = new List<UnifiedStreamEvent>();
             await foreach (var evt in gateway.StreamAsync(NewLlmRequest()))
                 events.Add(evt);
@@ -410,7 +420,13 @@ public sealed class Stage22P1StabilityTests : IDisposable
                     )
             );
             using var http = new HttpClient(handler);
-            var gateway = new LlmGatewayClient(_storageManager, customHttpClient: http);
+            var gateway = new LlmGatewayClient(
+                new Host.Desktop.LlmGateway.Adapters.HostLogDirectoryAdapter(_storageManager),
+                new HaloAgent.Services.PrefixCachePredictorAdapter(),
+                new HaloAgent.Services.PromptLastSentStoreAdapter(),
+                new HaloAgent.Services.TokenBudgetService(),
+                customHttpClient: http
+            );
             var events = new List<UnifiedStreamEvent>();
             await foreach (var evt in gateway.StreamAsync(NewLlmRequest()))
                 events.Add(evt);

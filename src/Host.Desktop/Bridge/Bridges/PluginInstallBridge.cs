@@ -1,5 +1,6 @@
-using Host.Desktop.Core.Models;
-using Host.Desktop.Infrastructure.Logging;
+using HaloAgent.Bridge.Contracts;
+using HaloAgent.Core.Models;
+using HaloAgent.Infrastructure.Logging;
 using Host.Desktop.Plugins;
 
 namespace Host.Desktop.Bridge;
@@ -19,7 +20,9 @@ public sealed partial class HostBridgeFacade
         );
 
     /// <summary>弹出原生文件对话框选择插件包（目录或 zip），仅返回路径。</summary>
-    public async Task<BridgeResponse<string?>> SelectPluginPackageDialog(string? initialPath = null)
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<string?>> SelectPluginPackageDialog(
+        string? initialPath = null
+    )
     {
         try
         {
@@ -42,44 +45,54 @@ public sealed partial class HostBridgeFacade
                 })
                 .ConfigureAwait(false);
 
-            return BridgeResponse<string?>.Success(selected);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<string?>.Success(selected);
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error("SelectPluginPackageDialog failed", ex);
-            return BridgeResponse<string?>.Fail("FILE_DIALOG_ERROR", ex.Message);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<string?>.Fail(
+                "FILE_DIALOG_ERROR",
+                ex.Message
+            );
         }
     }
 
     /// <summary>安装前预检：返回权限、命令与依赖提示，供前端二次确认。</summary>
-    public Task<BridgeResponse<PluginInstallPlanDto>> PreviewPluginInstall(string sourcePath)
+    public Task<HaloAgent.Bridge.Contracts.BridgeResponse<PluginInstallPlanDto>> PreviewPluginInstall(
+        string sourcePath
+    )
     {
         try
         {
             if (string.IsNullOrWhiteSpace(sourcePath))
             {
                 return Task.FromResult(
-                    BridgeResponse<PluginInstallPlanDto>.Fail("INVALID_ARGS", "安装包路径不能为空。")
+                    HaloAgent.Bridge.Contracts.BridgeResponse<PluginInstallPlanDto>.Fail(
+                        HaloErrorCodes.InvalidArgs,
+                        "安装包路径不能为空。"
+                    )
                 );
             }
 
             var plan = PluginInstallerInternal.BuildPlan(sourcePath, out string? error);
             return plan == null
                 ? Task.FromResult(
-                    BridgeResponse<PluginInstallPlanDto>.Fail(
+                    HaloAgent.Bridge.Contracts.BridgeResponse<PluginInstallPlanDto>.Fail(
                         "PLUGIN_PACKAGE_INVALID",
                         error ?? "安装包不合法。"
                     )
                 )
                 : Task.FromResult(
-                    BridgeResponse<PluginInstallPlanDto>.Success(PluginInstaller.ToDto(plan))
+                    HaloAgent.Bridge.Contracts.BridgeResponse<PluginInstallPlanDto>.Success(
+                        PluginInstaller.ToDto(plan)
+                    )
                 );
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error("PreviewPluginInstall failed", ex);
             return Task.FromResult(
-                BridgeResponse<PluginInstallPlanDto>.Fail(
+                HaloAgent.Bridge.Contracts.BridgeResponse<PluginInstallPlanDto>.Fail(
                     "PLUGIN_PACKAGE_INVALID",
                     HaloLogger.MaskSensitiveText(ex.Message)
                 )
@@ -88,24 +101,29 @@ public sealed partial class HostBridgeFacade
     }
 
     /// <summary>执行本地安装（默认停用；启用由用户显式触发）。</summary>
-    public Task<BridgeResponse<PluginOpResultDto>> InstallPlugin(string sourcePath)
+    public Task<HaloAgent.Bridge.Contracts.BridgeResponse<PluginOpResultDto>> InstallPlugin(
+        string sourcePath
+    )
     {
         try
         {
             if (string.IsNullOrWhiteSpace(sourcePath))
             {
                 return Task.FromResult(
-                    BridgeResponse<PluginOpResultDto>.Fail("INVALID_ARGS", "安装包路径不能为空。")
+                    HaloAgent.Bridge.Contracts.BridgeResponse<PluginOpResultDto>.Fail(
+                        HaloErrorCodes.InvalidArgs,
+                        "安装包路径不能为空。"
+                    )
                 );
             }
 
             PluginInstallResult result = PluginInstallerInternal.Install(sourcePath);
             return Task.FromResult(
                 result.Ok
-                    ? BridgeResponse<PluginOpResultDto>.Success(
+                    ? HaloAgent.Bridge.Contracts.BridgeResponse<PluginOpResultDto>.Success(
                         new PluginOpResultDto { Ok = true, Message = result.Message, }
                     )
-                    : BridgeResponse<PluginOpResultDto>.Fail(
+                    : HaloAgent.Bridge.Contracts.BridgeResponse<PluginOpResultDto>.Fail(
                         result.Code ?? "PLUGIN_INSTALL_ERROR",
                         result.Message ?? "插件安装失败。"
                     )
@@ -115,7 +133,7 @@ public sealed partial class HostBridgeFacade
         {
             HaloLogger.App.Error("InstallPlugin failed", ex);
             return Task.FromResult(
-                BridgeResponse<PluginOpResultDto>.Fail(
+                HaloAgent.Bridge.Contracts.BridgeResponse<PluginOpResultDto>.Fail(
                     "PLUGIN_INSTALL_ERROR",
                     HaloLogger.MaskSensitiveText(ex.Message)
                 )

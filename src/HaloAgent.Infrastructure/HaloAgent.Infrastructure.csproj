@@ -1,3 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- need21-B01: 继承 develop/Directory.Build.props (net6.0-windows/Nullable/Version)，此处不重复定义 -->
+  <!-- need21-B01: 继承 仓库根 Directory.Build.props (net6.0-windows/Nullable/Version)，此处不重复定义 -->
+  <ItemGroup>
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" />
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+    <PackageReference Include="System.Drawing.Common" />
+    <ProjectReference Include="..\HaloAgent.Core\HaloAgent.Core.csproj" />
+  </ItemGroup>
 </Project>

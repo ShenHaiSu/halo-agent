@@ -1,5 +1,6 @@
-using Host.Desktop.Core.Models;
-using Host.Desktop.Infrastructure.Logging;
+using HaloAgent.Core.Models;
+using HaloAgent.Infrastructure.Logging;
+using HaloAgent.Infrastructure.Storage;
 
 namespace Host.Desktop.Infrastructure.Storage;
 
@@ -9,7 +10,7 @@ namespace Host.Desktop.Infrastructure.Storage;
 /// 2. 默认数据根目录：C:\HaloAgentData（无写权限时平滑降级到 %LocalAppData%\HaloAgent\Data）
 /// 3. 支持合法性预检、一键迁移已有历史数据与日志或仅切换新目录。
 /// </summary>
-public sealed partial class StoragePathManager
+public sealed partial class StoragePathManager : IStoragePathProvider
 {
     public const string DefaultCDriveDataRoot = @"C:\HaloAgentData";
     public const long MinRequiredFreeSpaceBytes = 200L * 1024L * 1024L; // 200 MB

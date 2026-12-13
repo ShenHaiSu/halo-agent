@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using HaloAgent.LlmGateway.Models;
 using HaloAgent.Services.Agent;
 using Host.Desktop.LlmGateway.Models;
 

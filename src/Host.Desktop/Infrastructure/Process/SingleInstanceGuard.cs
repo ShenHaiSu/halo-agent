@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using HaloAgent.Infrastructure.Storage;
 using Host.Desktop.Infrastructure.Storage;
 
 namespace Host.Desktop.Infrastructure.Process;

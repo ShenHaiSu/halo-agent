@@ -1,7 +1,8 @@
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
-using Host.Desktop.Infrastructure.Logging;
+using HaloAgent.Infrastructure.Logging;
+using HaloAgent.Infrastructure.Storage;
 
 namespace Host.Desktop.Mcp;
 
@@ -168,7 +169,7 @@ public sealed class StdioTransport : IMcpTransport
                 continue;
             }
 
-            string plain = Infrastructure.Storage.SecretProtector.Unprotect(credential.Encrypted);
+            string plain = SecretProtector.Unprotect(credential.Encrypted);
             if (string.IsNullOrEmpty(plain))
             {
                 HaloLogger.App.Warn(

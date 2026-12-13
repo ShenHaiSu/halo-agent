@@ -4,23 +4,22 @@ using System.Net;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using CefSharp;
-using Host.Desktop.Core.Models;
+using HaloAgent.Core.Models;
+using HaloAgent.Infrastructure.Logging;
+using HaloAgent.Infrastructure.Network;
+using HaloAgent.Infrastructure.Storage;
+using HaloAgent.LlmGateway;
+using HaloAgent.LlmGateway.Models;
+using HaloAgent.Tools;
+using HaloAgent.Tools.BuiltIn;
 using Host.Desktop.Infrastructure.Config;
-using Host.Desktop.Infrastructure.Logging;
-using Host.Desktop.Infrastructure.Network;
-using Host.Desktop.Infrastructure.Storage;
-using Host.Desktop.LlmGateway;
-using Host.Desktop.LlmGateway.Models;
-using Host.Desktop.Services;
-using Host.Desktop.Tools;
-using Host.Desktop.Tools.BuiltIn;
 
 namespace Host.Desktop.Bridge;
 
 /// <summary>need21-B02: 系统信息/存储配置。</summary>
 public sealed partial class HostBridgeFacade
 {
-    public Task<BridgeResponse<SystemRuntimeInfo>> GetSystemInfo()
+    public Task<HaloAgent.Bridge.Contracts.BridgeResponse<SystemRuntimeInfo>> GetSystemInfo()
     {
         try
         {
@@ -44,45 +43,60 @@ public sealed partial class HostBridgeFacade
                 TlsProtocols = ServicePointManager.SecurityProtocol.ToString()
             };
 
-            return Task.FromResult(BridgeResponse<SystemRuntimeInfo>.Success(info));
+            return Task.FromResult(
+                HaloAgent.Bridge.Contracts.BridgeResponse<SystemRuntimeInfo>.Success(info)
+            );
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error("GetSystemInfo failed", ex);
             return Task.FromResult(
-                BridgeResponse<SystemRuntimeInfo>.Fail("SYS_INFO_ERROR", ex.Message)
+                HaloAgent.Bridge.Contracts.BridgeResponse<SystemRuntimeInfo>.Fail(
+                    "SYS_INFO_ERROR",
+                    ex.Message
+                )
             );
         }
     }
 
-    public Task<BridgeResponse<StorageConfigInfo>> GetStorageConfig()
+    public Task<HaloAgent.Bridge.Contracts.BridgeResponse<StorageConfigInfo>> GetStorageConfig()
     {
         try
         {
             var config = _storageManager.GetStorageConfigInfo();
-            return Task.FromResult(BridgeResponse<StorageConfigInfo>.Success(config));
+            return Task.FromResult(
+                HaloAgent.Bridge.Contracts.BridgeResponse<StorageConfigInfo>.Success(config)
+            );
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error("GetStorageConfig failed", ex);
             return Task.FromResult(
-                BridgeResponse<StorageConfigInfo>.Fail("STORAGE_CONFIG_ERROR", ex.Message)
+                HaloAgent.Bridge.Contracts.BridgeResponse<StorageConfigInfo>.Fail(
+                    "STORAGE_CONFIG_ERROR",
+                    ex.Message
+                )
             );
         }
     }
 
-    public Task<BridgeResponse<StorageBreakdown>> GetStorageBreakdown()
+    public Task<HaloAgent.Bridge.Contracts.BridgeResponse<StorageBreakdown>> GetStorageBreakdown()
     {
         try
         {
             var breakdown = _storageManager.GetStorageBreakdown();
-            return Task.FromResult(BridgeResponse<StorageBreakdown>.Success(breakdown));
+            return Task.FromResult(
+                HaloAgent.Bridge.Contracts.BridgeResponse<StorageBreakdown>.Success(breakdown)
+            );
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error("GetStorageBreakdown failed", ex);
             return Task.FromResult(
-                BridgeResponse<StorageBreakdown>.Fail("STORAGE_BREAKDOWN_ERROR", ex.Message)
+                HaloAgent.Bridge.Contracts.BridgeResponse<StorageBreakdown>.Fail(
+                    "STORAGE_BREAKDOWN_ERROR",
+                    ex.Message
+                )
             );
         }
     }
@@ -90,12 +104,12 @@ public sealed partial class HostBridgeFacade
     /// <summary>
     /// 手动压实工作区历史库：忙时拒绝，不破坏原库与旧备份；压实前 UI 应提示先备份。
     /// </summary>
-    public async Task<BridgeResponse<WorkspaceCompactionResult>> CompactWorkspaceHistory(
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<WorkspaceCompactionResult>> CompactWorkspaceHistory(
         string workspaceId
     )
     {
         if (string.IsNullOrWhiteSpace(workspaceId))
-            return BridgeResponse<WorkspaceCompactionResult>.Fail(
+            return HaloAgent.Bridge.Contracts.BridgeResponse<WorkspaceCompactionResult>.Fail(
                 "INVALID_WORKSPACE_ID",
                 "工作区 ID 不能为空"
             );
@@ -107,13 +121,13 @@ public sealed partial class HostBridgeFacade
                 .ConfigureAwait(false);
             if (!result.Success)
             {
-                return BridgeResponse<WorkspaceCompactionResult>.Fail(
+                return HaloAgent.Bridge.Contracts.BridgeResponse<WorkspaceCompactionResult>.Fail(
                     result.ErrorCode ?? "COMPACTION_FAILED",
                     CompactionErrorMessage(result.ErrorCode)
                 );
             }
 
-            return BridgeResponse<WorkspaceCompactionResult>.Success(
+            return HaloAgent.Bridge.Contracts.BridgeResponse<WorkspaceCompactionResult>.Success(
                 result,
                 result.ReclaimedBytes > 0
                     ? $"历史库压实完成，已回收 {result.ReclaimedBytes} 字节"
@@ -122,7 +136,10 @@ public sealed partial class HostBridgeFacade
         }
         catch (OperationCanceledException)
         {
-            return BridgeResponse<WorkspaceCompactionResult>.Fail("DELETE_CANCELLED", "操作已取消");
+            return HaloAgent.Bridge.Contracts.BridgeResponse<WorkspaceCompactionResult>.Fail(
+                "DELETE_CANCELLED",
+                "操作已取消"
+            );
         }
         catch (Exception ex)
         {
@@ -130,7 +147,7 @@ public sealed partial class HostBridgeFacade
                 $"CompactWorkspaceHistory failed for workspace '{workspaceId}'",
                 ex
             );
-            return BridgeResponse<WorkspaceCompactionResult>.Fail(
+            return HaloAgent.Bridge.Contracts.BridgeResponse<WorkspaceCompactionResult>.Fail(
                 "COMPACTION_FAILED",
                 CompactionErrorMessage("COMPACTION_FAILED")
             );
@@ -138,12 +155,12 @@ public sealed partial class HostBridgeFacade
     }
 
     /// <summary>手动清理工作区历史库备份：只删 .bak 与残留 tmp，主库与 WAL/SHM 永不触碰。</summary>
-    public async Task<BridgeResponse<WorkspaceBackupCleanupResult>> DeleteWorkspaceBackup(
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<WorkspaceBackupCleanupResult>> DeleteWorkspaceBackup(
         string workspaceId
     )
     {
         if (string.IsNullOrWhiteSpace(workspaceId))
-            return BridgeResponse<WorkspaceBackupCleanupResult>.Fail(
+            return HaloAgent.Bridge.Contracts.BridgeResponse<WorkspaceBackupCleanupResult>.Fail(
                 "INVALID_WORKSPACE_ID",
                 "工作区 ID 不能为空"
             );
@@ -155,25 +172,28 @@ public sealed partial class HostBridgeFacade
                 .ConfigureAwait(false);
             if (!result.Success)
             {
-                return BridgeResponse<WorkspaceBackupCleanupResult>.Fail(
+                return HaloAgent.Bridge.Contracts.BridgeResponse<WorkspaceBackupCleanupResult>.Fail(
                     result.ErrorCode ?? "BACKUP_DELETE_FAILED",
                     BackupCleanupErrorMessage(result.ErrorCode)
                 );
             }
 
-            return BridgeResponse<WorkspaceBackupCleanupResult>.Success(
+            return HaloAgent.Bridge.Contracts.BridgeResponse<WorkspaceBackupCleanupResult>.Success(
                 result,
                 result.BackupExisted ? $"历史库备份已清理，已释放 {result.FreedBytes} 字节" : "历史库备份不存在，无需清理"
             );
         }
         catch (OperationCanceledException)
         {
-            return BridgeResponse<WorkspaceBackupCleanupResult>.Fail("DELETE_CANCELLED", "操作已取消");
+            return HaloAgent.Bridge.Contracts.BridgeResponse<WorkspaceBackupCleanupResult>.Fail(
+                "DELETE_CANCELLED",
+                "操作已取消"
+            );
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error($"DeleteWorkspaceBackup failed for workspace '{workspaceId}'", ex);
-            return BridgeResponse<WorkspaceBackupCleanupResult>.Fail(
+            return HaloAgent.Bridge.Contracts.BridgeResponse<WorkspaceBackupCleanupResult>.Fail(
                 "BACKUP_DELETE_FAILED",
                 BackupCleanupErrorMessage("BACKUP_DELETE_FAILED")
             );
@@ -181,7 +201,7 @@ public sealed partial class HostBridgeFacade
     }
 
     /// <summary>一键清空工具备份目录内容（保留 backups 目录骨架）。</summary>
-    public Task<BridgeResponse<BackupCleanupResult>> CleanupAllToolBackups(
+    public Task<HaloAgent.Bridge.Contracts.BridgeResponse<BackupCleanupResult>> CleanupAllToolBackups(
         CancellationToken ct = default
     )
     {
@@ -191,7 +211,7 @@ public sealed partial class HostBridgeFacade
             if (!result.Success)
             {
                 return Task.FromResult(
-                    BridgeResponse<BackupCleanupResult>.Fail(
+                    HaloAgent.Bridge.Contracts.BridgeResponse<BackupCleanupResult>.Fail(
                         result.ErrorCode ?? "BACKUP_DELETE_FAILED",
                         BackupCleanupErrorMessage(result.ErrorCode)
                     )
@@ -202,19 +222,27 @@ public sealed partial class HostBridgeFacade
                 result.DeletedCount > 0
                     ? $"已清理 {result.DeletedCount} 个备份，释放 {result.FreedBytes} 字节"
                     : "没有可清理的工具备份";
-            return Task.FromResult(BridgeResponse<BackupCleanupResult>.Success(result, message));
+            return Task.FromResult(
+                HaloAgent.Bridge.Contracts.BridgeResponse<BackupCleanupResult>.Success(
+                    result,
+                    message
+                )
+            );
         }
         catch (OperationCanceledException)
         {
             return Task.FromResult(
-                BridgeResponse<BackupCleanupResult>.Fail("DELETE_CANCELLED", "操作已取消")
+                HaloAgent.Bridge.Contracts.BridgeResponse<BackupCleanupResult>.Fail(
+                    "DELETE_CANCELLED",
+                    "操作已取消"
+                )
             );
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error("CleanupAllToolBackups failed", ex);
             return Task.FromResult(
-                BridgeResponse<BackupCleanupResult>.Fail(
+                HaloAgent.Bridge.Contracts.BridgeResponse<BackupCleanupResult>.Fail(
                     "BACKUP_DELETE_FAILED",
                     BackupCleanupErrorMessage("BACKUP_DELETE_FAILED")
                 )
@@ -223,7 +251,7 @@ public sealed partial class HostBridgeFacade
     }
 
     /// <summary>按 mtime 清理早于保留期的工具备份（保留天数 1..365）。</summary>
-    public Task<BridgeResponse<BackupCleanupResult>> CleanupExpiredToolBackups(
+    public Task<HaloAgent.Bridge.Contracts.BridgeResponse<BackupCleanupResult>> CleanupExpiredToolBackups(
         int retentionDays,
         CancellationToken ct = default
     )
@@ -231,7 +259,7 @@ public sealed partial class HostBridgeFacade
         if (retentionDays < 1 || retentionDays > 365)
         {
             return Task.FromResult(
-                BridgeResponse<BackupCleanupResult>.Fail(
+                HaloAgent.Bridge.Contracts.BridgeResponse<BackupCleanupResult>.Fail(
                     "INVALID_RETENTION_DAYS",
                     "保留天数必须在 1 到 365 之间"
                 )
@@ -248,7 +276,7 @@ public sealed partial class HostBridgeFacade
             if (!result.Success)
             {
                 return Task.FromResult(
-                    BridgeResponse<BackupCleanupResult>.Fail(
+                    HaloAgent.Bridge.Contracts.BridgeResponse<BackupCleanupResult>.Fail(
                         result.ErrorCode ?? "BACKUP_DELETE_FAILED",
                         BackupCleanupErrorMessage(result.ErrorCode)
                     )
@@ -259,19 +287,27 @@ public sealed partial class HostBridgeFacade
                 result.DeletedCount > 0
                     ? $"已清理 {result.DeletedCount} 个过期备份，释放 {result.FreedBytes} 字节"
                     : "没有可清理的过期工具备份";
-            return Task.FromResult(BridgeResponse<BackupCleanupResult>.Success(result, message));
+            return Task.FromResult(
+                HaloAgent.Bridge.Contracts.BridgeResponse<BackupCleanupResult>.Success(
+                    result,
+                    message
+                )
+            );
         }
         catch (OperationCanceledException)
         {
             return Task.FromResult(
-                BridgeResponse<BackupCleanupResult>.Fail("DELETE_CANCELLED", "操作已取消")
+                HaloAgent.Bridge.Contracts.BridgeResponse<BackupCleanupResult>.Fail(
+                    "DELETE_CANCELLED",
+                    "操作已取消"
+                )
             );
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error("CleanupExpiredToolBackups failed", ex);
             return Task.FromResult(
-                BridgeResponse<BackupCleanupResult>.Fail(
+                HaloAgent.Bridge.Contracts.BridgeResponse<BackupCleanupResult>.Fail(
                     "BACKUP_DELETE_FAILED",
                     BackupCleanupErrorMessage("BACKUP_DELETE_FAILED")
                 )
@@ -311,23 +347,30 @@ public sealed partial class HostBridgeFacade
             _ => "备份清理失败，请查看日志后重试",
         };
 
-    public Task<BridgeResponse<List<StorageEventDto>>> GetRecentHostEvents(int limit = 20)
+    public Task<HaloAgent.Bridge.Contracts.BridgeResponse<
+        List<StorageEventDto>
+    >> GetRecentHostEvents(int limit = 20)
     {
         try
         {
             var events = StorageEventStore.ReadRecent(_storageManager, Math.Clamp(limit, 1, 200));
-            return Task.FromResult(BridgeResponse<List<StorageEventDto>>.Success(events));
+            return Task.FromResult(
+                HaloAgent.Bridge.Contracts.BridgeResponse<List<StorageEventDto>>.Success(events)
+            );
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error("GetRecentHostEvents failed", ex);
             return Task.FromResult(
-                BridgeResponse<List<StorageEventDto>>.Fail("STORAGE_EVENTS_ERROR", ex.Message)
+                HaloAgent.Bridge.Contracts.BridgeResponse<List<StorageEventDto>>.Fail(
+                    "STORAGE_EVENTS_ERROR",
+                    ex.Message
+                )
             );
         }
     }
 
-    public async Task<BridgeResponse<StorageValidationResult>> ValidateStoragePath(
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<StorageValidationResult>> ValidateStoragePath(
         string targetPath
     )
     {
@@ -336,19 +379,24 @@ public sealed partial class HostBridgeFacade
             var result = await _storageManager
                 .ValidateTargetRootPathAsync(targetPath)
                 .ConfigureAwait(false);
-            return BridgeResponse<StorageValidationResult>.Success(result, result.Message);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<StorageValidationResult>.Success(
+                result,
+                result.Message
+            );
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error($"ValidateStoragePath failed for '{targetPath}'", ex);
-            return BridgeResponse<StorageValidationResult>.Fail(
+            return HaloAgent.Bridge.Contracts.BridgeResponse<StorageValidationResult>.Fail(
                 "STORAGE_VALIDATE_ERROR",
                 ex.Message
             );
         }
     }
 
-    public async Task<BridgeResponse<string?>> SelectFolderDialog(string? initialPath = null)
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<string?>> SelectFolderDialog(
+        string? initialPath = null
+    )
     {
         try
         {
@@ -375,16 +423,19 @@ public sealed partial class HostBridgeFacade
                 })
                 .ConfigureAwait(false);
 
-            return BridgeResponse<string?>.Success(selected);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<string?>.Success(selected);
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error("SelectFolderDialog failed", ex);
-            return BridgeResponse<string?>.Fail("FOLDER_DIALOG_ERROR", ex.Message);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<string?>.Fail(
+                "FOLDER_DIALOG_ERROR",
+                ex.Message
+            );
         }
     }
 
-    public async Task<BridgeResponse<StorageMigrationResult>> ChangeStoragePath(
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<StorageMigrationResult>> ChangeStoragePath(
         string newPath,
         bool migrateData = true
     )
@@ -416,7 +467,7 @@ public sealed partial class HostBridgeFacade
 
             if (!result.Success)
             {
-                return BridgeResponse<StorageMigrationResult>.Fail(
+                return HaloAgent.Bridge.Contracts.BridgeResponse<StorageMigrationResult>.Fail(
                     "STORAGE_CHANGE_FAILED",
                     result.Message
                 );
@@ -455,19 +506,22 @@ public sealed partial class HostBridgeFacade
                 DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
             );
 
-            return BridgeResponse<StorageMigrationResult>.Success(result, result.Message);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<StorageMigrationResult>.Success(
+                result,
+                result.Message
+            );
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error($"ChangeStoragePath failed for '{newPath}'", ex);
-            return BridgeResponse<StorageMigrationResult>.Fail(
+            return HaloAgent.Bridge.Contracts.BridgeResponse<StorageMigrationResult>.Fail(
                 "STORAGE_CHANGE_EXCEPTION",
                 ex.Message
             );
         }
     }
 
-    public Task<BridgeResponse<StorageMigrationResult>> ResetStoragePathToDefault(
+    public Task<HaloAgent.Bridge.Contracts.BridgeResponse<StorageMigrationResult>> ResetStoragePathToDefault(
         bool migrateData = true
     )
     {

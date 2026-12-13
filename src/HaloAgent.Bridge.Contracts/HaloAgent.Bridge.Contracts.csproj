@@ -1,3 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- need21-B01: 继承 develop/Directory.Build.props (net6.0-windows/Nullable/Version)，此处不重复定义。零依赖，被所有引用。 -->
+  <PropertyGroup>
+    <!-- Stage 2.2 TFM 试点：net6.0（非 windows），被 net6.0-windows 宿主合法引用；根 props 全局 net6.0-windows 保持不动 -->
+    <TargetFramework>net6.0</TargetFramework>
+  </PropertyGroup>
+  <!-- need21-B01: 继承 仓库根 Directory.Build.props (net6.0-windows/Nullable/Version)，此处不重复定义。零依赖，被所有引用。 -->
 </Project>

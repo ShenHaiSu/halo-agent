@@ -1,6 +1,8 @@
+using HaloAgent.Core.Models;
+using HaloAgent.Infrastructure.Logging;
+using HaloAgent.Infrastructure.Network;
+using HaloAgent.Infrastructure.Storage;
 using Host.Desktop.Core.Models;
-using Host.Desktop.Infrastructure.Logging;
-using Host.Desktop.Infrastructure.Network;
 using Host.Desktop.Infrastructure.Storage;
 
 namespace Host.Desktop.Infrastructure.Config;

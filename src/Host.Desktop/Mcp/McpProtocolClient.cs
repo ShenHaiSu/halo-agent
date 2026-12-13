@@ -1,6 +1,6 @@
 using System.Reflection;
 using System.Text.Json;
-using Host.Desktop.Infrastructure.Logging;
+using HaloAgent.Infrastructure.Logging;
 
 namespace Host.Desktop.Mcp;
 

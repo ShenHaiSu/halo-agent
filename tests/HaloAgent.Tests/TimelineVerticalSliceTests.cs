@@ -3,9 +3,11 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
-using Host.Desktop.Core.Models;
+using HaloAgent.Core.Models;
+using HaloAgent.Infrastructure.Storage;
+using HaloAgent.Services;
+using HaloAgent.Services.Agent;
 using Host.Desktop.Infrastructure.Storage;
-using Host.Desktop.Services;
 using Microsoft.Data.Sqlite;
 using Xunit;
 

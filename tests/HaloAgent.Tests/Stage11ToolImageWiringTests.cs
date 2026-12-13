@@ -6,15 +6,19 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using HaloAgent.Core.Models;
+using HaloAgent.Core.Results;
+using HaloAgent.Infrastructure.Network;
+using HaloAgent.Infrastructure.Storage;
+using HaloAgent.LlmGateway;
+using HaloAgent.LlmGateway.Adapters;
+using HaloAgent.LlmGateway.Models;
+using HaloAgent.Services;
+using HaloAgent.Tools;
 using Host.Desktop.Core.Models;
+using Host.Desktop.Infrastructure.Adapters;
 using Host.Desktop.Infrastructure.Config;
-using Host.Desktop.Infrastructure.Network;
 using Host.Desktop.Infrastructure.Storage;
-using Host.Desktop.LlmGateway;
-using Host.Desktop.LlmGateway.Adapters;
-using Host.Desktop.LlmGateway.Models;
-using Host.Desktop.Services;
-using Host.Desktop.Tools;
 using Xunit;
 
 namespace HaloAgent.Tests;
@@ -138,7 +142,7 @@ public sealed class Stage11ToolImageWiringTests : IDisposable
             gateway,
             new ToolRegistry(),
             _storageManager,
-            providerConfigService: pcs,
+            providerConfigService: new HostProviderConfigServiceAdapter(pcs),
             agentConfigService: cfgSvc
         );
         AgentTurnResult result = await orchestrator.RunAgentTurnAsync(
@@ -228,7 +232,7 @@ public sealed class Stage11ToolImageWiringTests : IDisposable
             gateway2,
             new ToolRegistry(),
             _storageManager,
-            providerConfigService: pcs2,
+            providerConfigService: new HostProviderConfigServiceAdapter(pcs2),
             agentConfigService: cfgSvc2
         );
         AgentTurnResult result = await orchestrator.RunAgentTurnAsync(
@@ -383,7 +387,7 @@ public sealed class Stage11ToolImageWiringTests : IDisposable
             RequestId = "req-fix",
             Provider = provider,
             Model = model,
-            HeaderContext = new Host.Desktop.Infrastructure.Network.HeaderResolutionContext(
+            HeaderContext = new HaloAgent.Infrastructure.Network.HeaderResolutionContext(
                 "ws",
                 "ws",
                 "/tmp",

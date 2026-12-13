@@ -2,7 +2,7 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <UseWindowsForms>true</UseWindowsForms>
-    <!-- TFM/Nullable/ImplicitUsings/LangVersion/SelfContained/VersionPrefix 见 develop/Directory.Build.props（P4 H1/H7），此处不重复 -->
+    <!-- TFM/Nullable/ImplicitUsings/LangVersion/SelfContained/VersionPrefix 见 仓库根 Directory.Build.props（P4 H1/H7），此处不重复 -->
     <!-- 明确指定平台架构与 RuntimeIdentifier，确保 CefSharp 109 非托管与混合模式运行时 DLL 自动平铺到输出目录 -->
     <!-- 平台与 RID 显式对应：发布命令传 -p:Platform=x86 -r win-x86 时不得被工程值覆盖 -->
     <PlatformTarget Condition="'$(Platform)' == 'x86'">x86</PlatformTarget>
@@ -28,8 +28,8 @@
   <ItemGroup>
      <!-- need21-B01: 程序集依赖方向 Desktop → Services/Tools/LlmGateway/Infrastructure/Core + Bridge.Contracts -->
      <ProjectReference Include="..\HaloAgent.Core\HaloAgent.Core.csproj" />
-     <ProjectReference Include="..\HaloAgent.Infrastructure\HaloAgent.Infrastructure.csproj" />
-     <ProjectReference Include="..\HaloAgent.LlmGateway\HaloAgent.LlmGateway.csproj" />
+      <ProjectReference Include="..\HaloAgent.Infrastructure\HaloAgent.Infrastructure.csproj" />
+      <ProjectReference Include="..\HaloAgent.LlmGateway\HaloAgent.LlmGateway.csproj" />
      <ProjectReference Include="..\HaloAgent.Tools\HaloAgent.Tools.csproj" />
      <ProjectReference Include="..\HaloAgent.Services\HaloAgent.Services.csproj" />
      <ProjectReference Include="..\HaloAgent.Bridge.Contracts\HaloAgent.Bridge.Contracts.csproj" />

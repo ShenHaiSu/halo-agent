@@ -4,8 +4,8 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using HaloAgent.Tools;
 using Host.Desktop.Plugins;
-using Host.Desktop.Tools;
 
 namespace HaloAgent.Tests;
 

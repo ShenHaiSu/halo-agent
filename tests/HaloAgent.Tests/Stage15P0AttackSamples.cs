@@ -6,13 +6,14 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
-using Host.Desktop.Core.Models;
+using HaloAgent.Core.Models;
+using HaloAgent.Infrastructure.Storage;
+using HaloAgent.Services;
+using HaloAgent.Tools;
+using HaloAgent.Tools.BuiltIn;
+using HaloAgent.Tools.Safety;
+using HaloAgent.Tools.Validation;
 using Host.Desktop.Infrastructure.Storage;
-using Host.Desktop.Services;
-using Host.Desktop.Tools;
-using Host.Desktop.Tools.BuiltIn;
-using Host.Desktop.Tools.Safety;
-using Host.Desktop.Tools.Validation;
 using Xunit;
 
 namespace HaloAgent.Tests;
@@ -370,9 +371,7 @@ public sealed class Stage15P0AttackSamples : IDisposable
     [Fact(DisplayName = "A6-3: MaskSecret 全掩码不泄露首尾")]
     public void A6_Mask_Full()
     {
-        string m = Host.Desktop.Infrastructure.Storage.SecretProtector.MaskSecret(
-            "sk-proj-abcdef-9876543210"
-        );
+        string m = SecretProtector.MaskSecret("sk-proj-abcdef-9876543210");
         Assert.DoesNotContain("9876543210", m);
         Assert.DoesNotContain("abcdef", m);
         Assert.Contains("****", m);

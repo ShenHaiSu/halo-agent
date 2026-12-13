@@ -3,9 +3,10 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using HaloAgent.Infrastructure.Storage;
+using HaloAgent.Services;
 using Host.Desktop.Bridge;
 using Host.Desktop.Infrastructure.Storage;
-using Host.Desktop.Services;
 using Xunit;
 
 namespace HaloAgent.Tests;

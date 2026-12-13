@@ -7,11 +7,14 @@ using System.Net;
 using System.Net.Http;
 using System.Text;
 using System.Threading.Tasks;
+using HaloAgent.Core.Models;
+using HaloAgent.Infrastructure.Storage;
+using HaloAgent.LlmGateway;
+using HaloAgent.LlmGateway.Adapters;
+using HaloAgent.LlmGateway.Models;
 using Host.Desktop.Core.Models;
 using Host.Desktop.Infrastructure.Storage;
 using Host.Desktop.LlmGateway;
-using Host.Desktop.LlmGateway.Adapters;
-using Host.Desktop.LlmGateway.Models;
 using Xunit;
 
 namespace HaloAgent.Tests;
@@ -407,7 +410,7 @@ public sealed class ThinkTagStreamFilterTests
     )
     {
         using var stream = new MemoryStream(Encoding.UTF8.GetBytes(sseStream));
-        var adapter = new ChatCompletionsAdapter();
+        var adapter = new HaloAgent.LlmGateway.Adapters.ChatCompletionsAdapter();
         var events = new List<UnifiedStreamEvent>();
 
         await foreach (var evt in adapter.ParseStreamAsync(stream, mode))
@@ -483,7 +486,13 @@ public sealed class ThinkTagGatewayWiringTests : IDisposable
     private async Task<List<UnifiedStreamEvent>> StreamThroughGatewayAsync(ThinkTagMode mode)
     {
         using var http = new HttpClient(new SingleResponseHandler(ThinkSse));
-        var gateway = new LlmGatewayClient(_storage, customHttpClient: http);
+        var gateway = new LlmGatewayClient(
+            new Host.Desktop.LlmGateway.Adapters.HostLogDirectoryAdapter(_storage),
+            new HaloAgent.Services.PrefixCachePredictorAdapter(),
+            new HaloAgent.Services.PromptLastSentStoreAdapter(),
+            new HaloAgent.Services.TokenBudgetService(),
+            customHttpClient: http
+        );
 
         var request = new UnifiedLlmRequest
         {

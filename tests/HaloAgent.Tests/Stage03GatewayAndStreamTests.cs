@@ -9,15 +9,19 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using HaloAgent.Core.Models;
+using HaloAgent.Infrastructure.Network;
+using HaloAgent.Infrastructure.Storage;
+using HaloAgent.LlmGateway;
+using HaloAgent.LlmGateway.Adapters;
+using HaloAgent.LlmGateway.Models;
+using HaloAgent.LlmGateway.Sse;
 using Host.Desktop.Bridge;
 using Host.Desktop.Core.Models;
 using Host.Desktop.Infrastructure.Config;
-using Host.Desktop.Infrastructure.Network;
 using Host.Desktop.Infrastructure.Storage;
 using Host.Desktop.LlmGateway;
-using Host.Desktop.LlmGateway.Adapters;
 using Host.Desktop.LlmGateway.Models;
-using Host.Desktop.LlmGateway.Sse;
 using Xunit;
 
 namespace HaloAgent.Tests;
@@ -414,7 +418,13 @@ public sealed class Stage03GatewayAndStreamTests : IDisposable
         );
 
         using var customHttp = new HttpClient(fakeHandler);
-        var gateway = new LlmGatewayClient(_storageManager, customHttpClient: customHttp);
+        var gateway = new LlmGatewayClient(
+            new Host.Desktop.LlmGateway.Adapters.HostLogDirectoryAdapter(_storageManager),
+            new HaloAgent.Services.PrefixCachePredictorAdapter(),
+            new HaloAgent.Services.PromptLastSentStoreAdapter(),
+            new HaloAgent.Services.TokenBudgetService(),
+            customHttpClient: customHttp
+        );
 
         var request = new UnifiedLlmRequest
         {
@@ -506,7 +516,13 @@ public sealed class Stage03GatewayAndStreamTests : IDisposable
         );
 
         using var customHttp = new HttpClient(fakeHandler);
-        var gateway = new LlmGatewayClient(_storageManager, customHttpClient: customHttp);
+        var gateway = new LlmGatewayClient(
+            new Host.Desktop.LlmGateway.Adapters.HostLogDirectoryAdapter(_storageManager),
+            new HaloAgent.Services.PrefixCachePredictorAdapter(),
+            new HaloAgent.Services.PromptLastSentStoreAdapter(),
+            new HaloAgent.Services.TokenBudgetService(),
+            customHttpClient: customHttp
+        );
 
         var request = new UnifiedLlmRequest
         {
@@ -559,7 +575,13 @@ public sealed class Stage03GatewayAndStreamTests : IDisposable
         );
 
         using var customHttp = new HttpClient(fakeHandler);
-        var gateway = new LlmGatewayClient(_storageManager, customHttpClient: customHttp);
+        var gateway = new LlmGatewayClient(
+            new Host.Desktop.LlmGateway.Adapters.HostLogDirectoryAdapter(_storageManager),
+            new HaloAgent.Services.PrefixCachePredictorAdapter(),
+            new HaloAgent.Services.PromptLastSentStoreAdapter(),
+            new HaloAgent.Services.TokenBudgetService(),
+            customHttpClient: customHttp
+        );
 
         var facade = new HostBridgeFacade(
             mainForm: null,

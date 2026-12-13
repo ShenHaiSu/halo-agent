@@ -2,11 +2,12 @@
 using System;
 using System.IO;
 using System.Threading.Tasks;
-using Host.Desktop.Core.Models;
-using Host.Desktop.Infrastructure.Storage;
-using Host.Desktop.LlmGateway.Models;
-using Host.Desktop.Tools;
-using Host.Desktop.Tools.BuiltIn;
+using HaloAgent.Core.Models;
+using HaloAgent.Infrastructure.Storage;
+using HaloAgent.LlmGateway.Models;
+using HaloAgent.Services;
+using HaloAgent.Tools;
+using HaloAgent.Tools.BuiltIn;
 using Xunit;
 
 namespace HaloAgent.Tests;
@@ -202,7 +203,7 @@ public sealed class Stage09ViewImageErrorCodeTests : IDisposable
             }
         )
         {
-            string hint = Host.Desktop.Services.AgentOrchestrator.HintForTool("view_image", code);
+            string hint = AgentOrchestrator.HintForTool("view_image", code);
             Assert.Contains(" Hint: ", hint);
         }
     }
@@ -235,7 +236,7 @@ public sealed class Stage09ViewImageErrorCodeTests : IDisposable
     [Fact(DisplayName = "P006-2: MODEL_NON_VISION hint 可下发（模型可自愈）")]
     public void ModelNonVision_HasHint()
     {
-        string hint = Host.Desktop.Services.AgentOrchestrator.HintForTool(
+        string hint = AgentOrchestrator.HintForTool(
             "view_image",
             ViewImageTool.ErrorCodes.ModelNonVision
         );

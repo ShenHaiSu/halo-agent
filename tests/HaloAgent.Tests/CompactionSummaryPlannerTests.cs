@@ -1,6 +1,6 @@
-using Host.Desktop.Core.Models;
-using Host.Desktop.LlmGateway.Models;
-using Host.Desktop.Services;
+using HaloAgent.Core.Models;
+using HaloAgent.LlmGateway.Models;
+using HaloAgent.Services;
 using Xunit;
 
 namespace HaloAgent.Tests;

@@ -1,7 +1,7 @@
 using System.Net;
+using HaloAgent.Infrastructure.Logging;
+using HaloAgent.Infrastructure.Network;
 using Host.Desktop.Core.Models;
-using Host.Desktop.Infrastructure.Logging;
-using Host.Desktop.Infrastructure.Network;
 
 namespace Host.Desktop.ModelCatalog.ModelsDev;
 

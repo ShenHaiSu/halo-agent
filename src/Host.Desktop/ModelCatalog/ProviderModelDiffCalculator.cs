@@ -1,4 +1,4 @@
-using Host.Desktop.Core.Models;
+using HaloAgent.Core.Models;
 
 namespace Host.Desktop.ModelCatalog;
 

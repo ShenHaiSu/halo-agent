@@ -1,8 +1,9 @@
 using System;
 using System.IO;
 using System.Threading.Tasks;
+using HaloAgent.Infrastructure.Logging;
+using HaloAgent.Infrastructure.Storage;
 using Host.Desktop.Bridge;
-using Host.Desktop.Infrastructure.Logging;
 using Host.Desktop.Infrastructure.Storage;
 using Xunit;
 
@@ -71,7 +72,7 @@ public sealed class Stage01FoundationTests : IDisposable
             _defaultDataRoot,
             _fallbackDataRoot
         );
-        HaloLogger.Initialize(manager);
+        HaloLogger.Initialize(manager.LogsDirectory, manager.LoadAppSettings().LogRetentionDays);
 
         // 在原目录写入模拟配置文件和会话文件
         var sampleConfigFile = Path.Combine(manager.ConfigDirectory, "providers.json");
@@ -154,7 +155,7 @@ public sealed class Stage01FoundationTests : IDisposable
             _defaultDataRoot,
             _fallbackDataRoot
         );
-        HaloLogger.Initialize(manager);
+        HaloLogger.Initialize(manager.LogsDirectory, manager.LoadAppSettings().LogRetentionDays);
 
         HaloLogger.App.Info("Stage 01 Host started.");
         HaloLogger.Llm.Info(
@@ -197,7 +198,7 @@ public sealed class Stage01FoundationTests : IDisposable
             _defaultDataRoot,
             _fallbackDataRoot
         );
-        HaloLogger.Initialize(manager);
+        HaloLogger.Initialize(manager.LogsDirectory, manager.LoadAppSettings().LogRetentionDays);
 
         HaloLogger.App.Info("BeforeSwitch: Log in default root.");
         await HaloLogger.FlushAsync(TimeSpan.FromSeconds(3));
@@ -227,7 +228,7 @@ public sealed class Stage01FoundationTests : IDisposable
             _defaultDataRoot,
             _fallbackDataRoot
         );
-        HaloLogger.Initialize(manager);
+        HaloLogger.Initialize(manager.LogsDirectory, manager.LoadAppSettings().LogRetentionDays);
         var facade = new HostBridgeFacade(null, manager, gpuDisabled: true);
 
         var sysRes = await facade.GetSystemInfo();

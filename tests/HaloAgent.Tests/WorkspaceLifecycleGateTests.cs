@@ -1,7 +1,7 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
-using Host.Desktop.Services;
+using HaloAgent.Services;
 using Xunit;
 
 namespace HaloAgent.Tests;

@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
-using Host.Desktop.Core.Models;
-using Host.Desktop.Infrastructure.Storage;
-using Host.Desktop.Services;
+using HaloAgent.Core.Models;
+using HaloAgent.Infrastructure.Storage;
+using HaloAgent.Services;
 
 namespace Host.Desktop.Bridge;
 
@@ -53,25 +53,30 @@ public sealed class SubRejectionInfo
 /// <summary>need13-05：子代理桥接（GetSubSessions/CancelSubAgent/CancelTree/GetSubRuntime）。need16 扩展详情接口。</summary>
 public sealed partial class HostBridgeFacade
 {
-    public async Task<BridgeResponse<List<SessionMetadata>>> GetSubSessions(
-        string workspaceId,
-        string parentSessionId
-    )
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<
+        List<SessionMetadata>
+    >> GetSubSessions(string workspaceId, string parentSessionId)
     {
         try
         {
             var list = await _workspaceSessionService
                 .GetSubSessionsAsync(workspaceId, parentSessionId)
                 .ConfigureAwait(false);
-            return BridgeResponse<List<SessionMetadata>>.Success(list);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<List<SessionMetadata>>.Success(list);
         }
         catch (Exception ex)
         {
-            return BridgeResponse<List<SessionMetadata>>.Fail("SUB_LIST_ERROR", ex.Message);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<List<SessionMetadata>>.Fail(
+                "SUB_LIST_ERROR",
+                ex.Message
+            );
         }
     }
 
-    public Task<BridgeResponse<bool>> CancelSubAgent(string workspaceId, string subSessionId)
+    public Task<HaloAgent.Bridge.Contracts.BridgeResponse<bool>> CancelSubAgent(
+        string workspaceId,
+        string subSessionId
+    )
     {
         try
         {
@@ -89,17 +94,24 @@ public sealed partial class HostBridgeFacade
             catch { }
             if (ok)
                 return Task.FromResult(
-                    BridgeResponse<bool>.Success(true, "已发送子取消指令（主继续等待其 Cancelled 结果）")
+                    HaloAgent.Bridge.Contracts.BridgeResponse<bool>.Success(
+                        true,
+                        "已发送子取消指令（主继续等待其 Cancelled 结果）"
+                    )
                 );
-            return Task.FromResult(BridgeResponse<bool>.Success(false, "该子代理未在运行"));
+            return Task.FromResult(
+                HaloAgent.Bridge.Contracts.BridgeResponse<bool>.Success(false, "该子代理未在运行")
+            );
         }
         catch (Exception ex)
         {
-            return Task.FromResult(BridgeResponse<bool>.Fail("CANCEL_ERROR", ex.Message));
+            return Task.FromResult(
+                HaloAgent.Bridge.Contracts.BridgeResponse<bool>.Fail("CANCEL_ERROR", ex.Message)
+            );
         }
     }
 
-    public async Task<BridgeResponse<SubRuntimeInfo>> GetSubRuntime(
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<SubRuntimeInfo>> GetSubRuntime(
         string workspaceId,
         string parentSessionId
     )
@@ -157,11 +169,14 @@ public sealed partial class HostBridgeFacade
                 })
                 .ToList();
             info.LastRejection = info.RecentRejections.Count > 0 ? info.RecentRejections[0] : null;
-            return BridgeResponse<SubRuntimeInfo>.Success(info);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<SubRuntimeInfo>.Success(info);
         }
         catch (Exception ex)
         {
-            return BridgeResponse<SubRuntimeInfo>.Fail("SUB_RUNTIME_ERROR", ex.Message);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<SubRuntimeInfo>.Fail(
+                "SUB_RUNTIME_ERROR",
+                ex.Message
+            );
         }
     }
 
@@ -206,7 +221,7 @@ public sealed partial class HostBridgeFacade
     public static bool IsSubReadOnly(SessionMetadata? meta) =>
         meta != null && string.Equals(meta.AgentRole, "sub", StringComparison.OrdinalIgnoreCase);
 
-    public async Task<BridgeResponse<SubSessionDetailDto>> GetSubSessionDetail(
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<SubSessionDetailDto>> GetSubSessionDetail(
         string workspaceId,
         string subSessionId
     )
@@ -214,14 +229,23 @@ public sealed partial class HostBridgeFacade
         try
         {
             if (string.IsNullOrWhiteSpace(subSessionId))
-                return BridgeResponse<SubSessionDetailDto>.Fail("SUB_NOT_FOUND", "子会话不存在");
+                return HaloAgent.Bridge.Contracts.BridgeResponse<SubSessionDetailDto>.Fail(
+                    "SUB_NOT_FOUND",
+                    "子会话不存在"
+                );
             var meta = await _workspaceSessionService
                 .GetSessionAsync(workspaceId, subSessionId)
                 .ConfigureAwait(false);
             if (meta == null)
-                return BridgeResponse<SubSessionDetailDto>.Fail("SUB_NOT_FOUND", "子会话不存在");
+                return HaloAgent.Bridge.Contracts.BridgeResponse<SubSessionDetailDto>.Fail(
+                    "SUB_NOT_FOUND",
+                    "子会话不存在"
+                );
             if (string.IsNullOrWhiteSpace(meta.ParentSessionId))
-                return BridgeResponse<SubSessionDetailDto>.Fail("NOT_A_SUB", "该会话不是子会话");
+                return HaloAgent.Bridge.Contracts.BridgeResponse<SubSessionDetailDto>.Fail(
+                    "NOT_A_SUB",
+                    "该会话不是子会话"
+                );
             try
             {
                 var formatStore = new WorkspaceSessionStore(_storageManager);
@@ -229,11 +253,14 @@ public sealed partial class HostBridgeFacade
             }
             catch (LegacySessionFormatException legacy)
             {
-                return BridgeResponse<SubSessionDetailDto>.Fail("LEGACY_SESSION", legacy.Message);
+                return HaloAgent.Bridge.Contracts.BridgeResponse<SubSessionDetailDto>.Fail(
+                    "LEGACY_SESSION",
+                    legacy.Message
+                );
             }
             catch (UnsupportedFormatException unsupported)
             {
-                return BridgeResponse<SubSessionDetailDto>.Fail(
+                return HaloAgent.Bridge.Contracts.BridgeResponse<SubSessionDetailDto>.Fail(
                     "UNSUPPORTED_FORMAT",
                     unsupported.Message
                 );
@@ -291,15 +318,20 @@ public sealed partial class HostBridgeFacade
                 }
             }
             catch { }
-            return BridgeResponse<SubSessionDetailDto>.Success(dto);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<SubSessionDetailDto>.Success(dto);
         }
         catch (Exception ex)
         {
-            return BridgeResponse<SubSessionDetailDto>.Fail("SUB_LIST_ERROR", ex.Message);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<SubSessionDetailDto>.Fail(
+                "SUB_LIST_ERROR",
+                ex.Message
+            );
         }
     }
 
-    public async Task<BridgeResponse<List<UnifiedChatMessage>>> GetSubSessionMessages(
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<
+        List<UnifiedChatMessage>
+    >> GetSubSessionMessages(
         string workspaceId,
         string subSessionId,
         int? limit = null,
@@ -312,9 +344,15 @@ public sealed partial class HostBridgeFacade
                 .GetSessionAsync(workspaceId, subSessionId)
                 .ConfigureAwait(false);
             if (meta == null)
-                return BridgeResponse<List<UnifiedChatMessage>>.Fail("SUB_NOT_FOUND", "子会话不存在");
+                return HaloAgent.Bridge.Contracts.BridgeResponse<List<UnifiedChatMessage>>.Fail(
+                    "SUB_NOT_FOUND",
+                    "子会话不存在"
+                );
             if (string.IsNullOrWhiteSpace(meta.ParentSessionId))
-                return BridgeResponse<List<UnifiedChatMessage>>.Fail("NOT_A_SUB", "该会话不是子会话");
+                return HaloAgent.Bridge.Contracts.BridgeResponse<List<UnifiedChatMessage>>.Fail(
+                    "NOT_A_SUB",
+                    "该会话不是子会话"
+                );
             try
             {
                 var formatStore = new WorkspaceSessionStore(_storageManager);
@@ -322,14 +360,14 @@ public sealed partial class HostBridgeFacade
             }
             catch (LegacySessionFormatException legacy)
             {
-                return BridgeResponse<List<UnifiedChatMessage>>.Fail(
+                return HaloAgent.Bridge.Contracts.BridgeResponse<List<UnifiedChatMessage>>.Fail(
                     "LEGACY_SESSION",
                     legacy.Message
                 );
             }
             catch (UnsupportedFormatException unsupported)
             {
-                return BridgeResponse<List<UnifiedChatMessage>>.Fail(
+                return HaloAgent.Bridge.Contracts.BridgeResponse<List<UnifiedChatMessage>>.Fail(
                     "UNSUPPORTED_FORMAT",
                     unsupported.Message
                 );
@@ -347,11 +385,16 @@ public sealed partial class HostBridgeFacade
             }
             if (limit.HasValue && limit.Value > 0 && messages.Count > limit.Value)
                 messages = messages.Skip(messages.Count - limit.Value).ToList();
-            return BridgeResponse<List<UnifiedChatMessage>>.Success(messages);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<List<UnifiedChatMessage>>.Success(
+                messages
+            );
         }
         catch (Exception ex)
         {
-            return BridgeResponse<List<UnifiedChatMessage>>.Fail("SUB_LIST_ERROR", ex.Message);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<List<UnifiedChatMessage>>.Fail(
+                "SUB_LIST_ERROR",
+                ex.Message
+            );
         }
     }
 }

@@ -1,6 +1,6 @@
 using System.Text.Json;
 using HaloAgent.Bridge.Contracts;
-using Host.Desktop.Infrastructure.Logging;
+using HaloAgent.Infrastructure.Logging;
 
 namespace Host.Desktop.Bridge;
 
@@ -63,7 +63,7 @@ public sealed partial class HostBridgeFacade
             {
                 return Task.FromResult(
                     BridgeResponse<Host.Desktop.Mcp.McpServerDetailDto>.Fail(
-                        "INVALID_ARGS",
+                        HaloErrorCodes.InvalidArgs,
                         "server id 不能为空。"
                     )
                 );
@@ -102,7 +102,7 @@ public sealed partial class HostBridgeFacade
             {
                 return Task.FromResult(
                     BridgeResponse<List<Host.Desktop.Mcp.McpToolViewDto>>.Fail(
-                        "INVALID_ARGS",
+                        HaloErrorCodes.InvalidArgs,
                         "server id 不能为空。"
                     )
                 );
@@ -136,7 +136,7 @@ public sealed partial class HostBridgeFacade
             if (string.IsNullOrWhiteSpace(id))
             {
                 return BridgeResponse<Host.Desktop.Mcp.McpOpResult>.Fail(
-                    "INVALID_ARGS",
+                    HaloErrorCodes.InvalidArgs,
                     "server id 不能为空。"
                 );
             }
@@ -168,7 +168,7 @@ public sealed partial class HostBridgeFacade
             if (string.IsNullOrWhiteSpace(id))
             {
                 return BridgeResponse<Host.Desktop.Mcp.McpOpResult>.Fail(
-                    "INVALID_ARGS",
+                    HaloErrorCodes.InvalidArgs,
                     "server id 不能为空。"
                 );
             }
@@ -201,7 +201,7 @@ public sealed partial class HostBridgeFacade
             if (string.IsNullOrWhiteSpace(id))
             {
                 return BridgeResponse<Host.Desktop.Mcp.McpOpResult>.Fail(
-                    "INVALID_ARGS",
+                    HaloErrorCodes.InvalidArgs,
                     "server id 不能为空。"
                 );
             }
@@ -232,7 +232,7 @@ public sealed partial class HostBridgeFacade
             if (string.IsNullOrWhiteSpace(id))
             {
                 return BridgeResponse<Host.Desktop.Mcp.McpOpResult>.Fail(
-                    "INVALID_ARGS",
+                    HaloErrorCodes.InvalidArgs,
                     "server id 不能为空。"
                 );
             }
@@ -268,7 +268,7 @@ public sealed partial class HostBridgeFacade
             if (string.IsNullOrWhiteSpace(configJson))
             {
                 return BridgeResponse<Host.Desktop.Mcp.McpOpResult>.Fail(
-                    "INVALID_ARGS",
+                    HaloErrorCodes.InvalidArgs,
                     "配置 JSON 不能为空。"
                 );
             }

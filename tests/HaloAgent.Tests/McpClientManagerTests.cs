@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
+using HaloAgent.Tools;
 using Host.Desktop.Mcp;
-using Host.Desktop.Tools;
 using Xunit;
 
 namespace HaloAgent.Tests;

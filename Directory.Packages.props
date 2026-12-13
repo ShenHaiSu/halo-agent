@@ -10,6 +10,7 @@
     <PackageVersion Include="CefSharp.Common.NETCore" Version="109.1.110" />
     <PackageVersion Include="CefSharp.WinForms.NETCore" Version="109.1.110" />
     <PackageVersion Include="Microsoft.Data.Sqlite" Version="6.0.28" />
+    <PackageVersion Include="System.Drawing.Common" Version="6.0.0" />
     <!-- Win7 DPAPI 加密支持 -->
     <PackageVersion Include="System.Security.Cryptography.ProtectedData" Version="6.0.0" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.5.0" />

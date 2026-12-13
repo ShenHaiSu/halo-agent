@@ -1,14 +1,16 @@
-using Host.Desktop.Core.Models;
+using HaloAgent.Bridge.Contracts;
+using HaloAgent.Core.Models;
+using HaloAgent.Infrastructure.Logging;
+using HaloAgent.Infrastructure.Network;
+using HaloAgent.Infrastructure.Storage;
+using HaloAgent.LlmGateway;
+using HaloAgent.LlmGateway.Models;
+using HaloAgent.Services;
+using HaloAgent.Tools;
 using Host.Desktop.Infrastructure.Config;
-using Host.Desktop.Infrastructure.Logging;
-using Host.Desktop.Infrastructure.Network;
 using Host.Desktop.Infrastructure.Storage;
-using Host.Desktop.LlmGateway;
-using Host.Desktop.LlmGateway.Models;
 using Host.Desktop.ModelCatalog;
 using Host.Desktop.Plugins;
-using Host.Desktop.Services;
-using Host.Desktop.Tools;
 
 namespace Host.Desktop.Bridge;
 
@@ -44,11 +46,16 @@ public sealed partial class HostBridgeFacade : IHostBridgeFacade
             _llmGatewayClient,
             ToolRegistryInternal,
             _storageManager,
-            _providerConfigService,
+            new Host.Desktop.Infrastructure.Adapters.HostProviderConfigServiceAdapter(
+                _providerConfigService
+            ),
             _promptConfigService,
             agentConfigService: _agentConfigService,
             usageMetrics: UsageMetricsServiceInternal,
-            coordinator: _subCoordinator
+            coordinator: _subCoordinator,
+            goalService: new Host.Desktop.Tools.Adapters.HostGoalServiceAdapter(
+                new Host.Desktop.Services.GoalService(_storageManager.CurrentDataRoot)
+            )
         );
 
     private ICompactionService CompactionService =>
@@ -56,7 +63,9 @@ public sealed partial class HostBridgeFacade : IHostBridgeFacade
             _workspaceSessionService,
             _tokenBudgetService,
             _llmGatewayClient,
-            _providerConfigService,
+            new Host.Desktop.Infrastructure.Adapters.HostProviderConfigServiceAdapter(
+                _providerConfigService
+            ),
             UsageMetricsServiceInternal
         );
 
@@ -104,7 +113,14 @@ public sealed partial class HostBridgeFacade : IHostBridgeFacade
         _promptConfigService = promptConfigService ?? new PromptConfigService(_storageManager);
         _agentConfigService = agentConfigService ?? new AgentConfigService(_storageManager);
         _llmGatewayClient =
-            llmGatewayClient ?? new LlmGatewayClient(_storageManager, _httpClientFactory);
+            llmGatewayClient
+            ?? new LlmGatewayClient(
+                new Host.Desktop.LlmGateway.Adapters.HostLogDirectoryAdapter(_storageManager),
+                new PrefixCachePredictorAdapter(),
+                new PromptLastSentStoreAdapter(),
+                new TokenBudgetService(),
+                _httpClientFactory
+            );
         _sessionRepository = sessionRepository ?? new SessionRepository(_storageManager);
         _sessionOperations = sessionOperationCoordinator ?? SessionOperationCoordinator.Shared;
         _workspaceSessionService =
@@ -117,7 +133,14 @@ public sealed partial class HostBridgeFacade : IHostBridgeFacade
             );
         _tokenBudgetService =
             tokenBudgetService
-            ?? new TokenBudgetService(_providerConfigService, _workspaceSessionService);
+            ?? new TokenBudgetService(
+                providerConfigService is null
+                    ? null
+                    : new Host.Desktop.Infrastructure.Adapters.HostProviderConfigServiceAdapter(
+                        providerConfigService
+                    ),
+                _workspaceSessionService
+            );
         _agentOrchestrator = agentOrchestrator;
         _compactionService = compactionService;
         _subCoordinator = subCoordinator;

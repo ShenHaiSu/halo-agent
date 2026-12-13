@@ -1,6 +1,6 @@
 using System.Text.Json;
-using Host.Desktop.Infrastructure.Logging;
-using Host.Desktop.Infrastructure.Storage;
+using HaloAgent.Infrastructure.Logging;
+using HaloAgent.Infrastructure.Storage;
 
 namespace Host.Desktop.Plugins;
 
@@ -97,9 +97,9 @@ public sealed class PluginInstaller
                 || token.Equals("py", StringComparison.Ordinal)
             )
             {
-                if (!Host.Desktop.Tools.Process.PythonAvailabilitySnapshot.Current.Found)
+                if (!HaloAgent.Tools.Process.PythonAvailabilitySnapshot.Current.Found)
                 {
-                    plan.Warnings.Add(Host.Desktop.Tools.ToolPolicy.PythonMissingMessage);
+                    plan.Warnings.Add(HaloAgent.Tools.ToolPolicy.PythonMissingMessage);
                 }
 
                 break;
@@ -123,7 +123,7 @@ public sealed class PluginInstaller
     {
         try
         {
-            string? node = Host.Desktop.Tools.Process.CommandRunnerProbe.FindOnPath("node.exe");
+            string? node = HaloAgent.Tools.Process.CommandRunnerProbe.FindOnPath("node.exe");
             return !string.IsNullOrWhiteSpace(node);
         }
         catch

@@ -1,8 +1,8 @@
 using System.IO;
-using Host.Desktop.Core.Models;
+using HaloAgent.Core.Models;
+using HaloAgent.Tools;
+using HaloAgent.Tools.Validation;
 using Host.Desktop.Mcp;
-using Host.Desktop.Tools;
-using Host.Desktop.Tools.Validation;
 using Xunit;
 
 namespace HaloAgent.Tests;

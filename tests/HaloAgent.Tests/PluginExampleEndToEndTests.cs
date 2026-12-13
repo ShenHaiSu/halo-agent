@@ -2,9 +2,9 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using HaloAgent.Tools;
+using HaloAgent.Tools.Validation;
 using Host.Desktop.Plugins;
-using Host.Desktop.Tools;
-using Host.Desktop.Tools.Validation;
 using Xunit;
 
 namespace HaloAgent.Tests;

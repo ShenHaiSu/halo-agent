@@ -5,9 +5,10 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
-using Host.Desktop.Infrastructure.Storage;
-using Host.Desktop.Tools;
-using Host.Desktop.Tools.BuiltIn;
+using HaloAgent.Core.Models;
+using HaloAgent.Infrastructure.Storage;
+using HaloAgent.Tools;
+using HaloAgent.Tools.BuiltIn;
 using Xunit;
 
 namespace HaloAgent.Tests;
@@ -205,7 +206,7 @@ public sealed class Stage09EntryBudgetCasMediaTests : IDisposable
                 _dataRoot,
                 Ws,
                 SessA,
-                new Host.Desktop.Core.Models.ChatImageRef
+                new ChatImageRef
                 {
                     ImageId = ids.First(),
                     FileName = "same.png",
@@ -445,7 +446,7 @@ public sealed class Stage09EntryBudgetCasMediaTests : IDisposable
         Assert.False(result.Success);
         Assert.Equal(ViewImageTool.ErrorCodes.NotAnImage, result.ErrorCode);
         Assert.Contains("read_file", result.Error);
-        Assert.Empty(result.Images ?? new List<Host.Desktop.Core.Models.ChatImageRef>());
+        Assert.Empty(result.Images ?? new List<ChatImageRef>());
     }
 
     [Fact(DisplayName = "S7-E4-3: 工具描述显式声明不支持 GIF/SVG（模型侧可读）")]

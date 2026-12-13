@@ -12,7 +12,10 @@ public static class McpJsonRpcFrameCodec
     public const int MaxFrameChars = 8 * 1024 * 1024;
 
     public static string Encode<T>(T frame) =>
-        JsonSerializer.Serialize(frame, Infrastructure.Storage.HaloJsonOptions.CompactCamelCase);
+        JsonSerializer.Serialize(
+            frame,
+            HaloAgent.Infrastructure.Storage.HaloJsonOptions.CompactCamelCase
+        );
 
     public static JsonElement? Decode(string? line)
     {

@@ -1,8 +1,9 @@
 using System;
 using System.Collections.Generic;
-using Host.Desktop.Core.Models;
-using Host.Desktop.Infrastructure.Logging;
-using Host.Desktop.Services;
+using HaloAgent.Bridge.Contracts;
+using HaloAgent.Core.Models;
+using HaloAgent.Infrastructure.Logging;
+using HaloAgent.Services;
 
 namespace Host.Desktop.Bridge;
 
@@ -98,21 +99,26 @@ public sealed partial class HostBridgeFacade
         Task.FromResult(false);
 
     /// <summary>只读能力探测：不获取历史写锁，不修改数据。</summary>
-    public Task<BridgeResponse<HistoryCapabilities>> GetHistoryCapabilities(
+    public Task<HaloAgent.Bridge.Contracts.BridgeResponse<HistoryCapabilities>> GetHistoryCapabilities(
         string workspaceId,
         string sessionId
     )
     {
         if (string.IsNullOrWhiteSpace(workspaceId) || string.IsNullOrWhiteSpace(sessionId))
             return Task.FromResult(
-                BridgeResponse<HistoryCapabilities>.Fail("INVALID_SESSION", "工作区或会话不能为空")
+                HaloAgent.Bridge.Contracts.BridgeResponse<HistoryCapabilities>.Fail(
+                    "INVALID_SESSION",
+                    "工作区或会话不能为空"
+                )
             );
         return Task.FromResult(
-            BridgeResponse<HistoryCapabilities>.Success(HistoryCapabilities.Supported)
+            HaloAgent.Bridge.Contracts.BridgeResponse<HistoryCapabilities>.Success(
+                HistoryCapabilities.Supported
+            )
         );
     }
 
-    public async Task<BridgeResponse<HistoryTruncateResult>> TruncateSessionHistory(
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<HistoryTruncateResult>> TruncateSessionHistory(
         string workspaceId,
         string sessionId,
         string anchorMessageId,
@@ -122,20 +128,23 @@ public sealed partial class HostBridgeFacade
         try
         {
             if (string.IsNullOrWhiteSpace(workspaceId) || string.IsNullOrWhiteSpace(sessionId))
-                return BridgeResponse<HistoryTruncateResult>.Fail("INVALID_SESSION", "工作区或会话不能为空");
+                return HaloAgent.Bridge.Contracts.BridgeResponse<HistoryTruncateResult>.Fail(
+                    "INVALID_SESSION",
+                    "工作区或会话不能为空"
+                );
             if (await IsSubSessionAsync(workspaceId, sessionId).ConfigureAwait(false))
-                return BridgeResponse<HistoryTruncateResult>.Fail(
+                return HaloAgent.Bridge.Contracts.BridgeResponse<HistoryTruncateResult>.Fail(
                     "SUB_READONLY",
                     HistoryErrorMessage("SUB_READONLY", "子会话不可操作")
                 );
             if (await IsHistoryReadonlyAsync(workspaceId, sessionId).ConfigureAwait(false))
-                return BridgeResponse<HistoryTruncateResult>.Fail(
+                return HaloAgent.Bridge.Contracts.BridgeResponse<HistoryTruncateResult>.Fail(
                     "HISTORY_READONLY",
                     HistoryErrorMessage("HISTORY_READONLY", "历史只读")
                 );
             var lease = AcquireHistoryLock(workspaceId, sessionId, out var busyCode);
             if (lease == null)
-                return BridgeResponse<HistoryTruncateResult>.Fail(
+                return HaloAgent.Bridge.Contracts.BridgeResponse<HistoryTruncateResult>.Fail(
                     busyCode!,
                     HistoryErrorMessage(busyCode, "会话忙")
                 );
@@ -155,16 +164,18 @@ public sealed partial class HostBridgeFacade
                     .ConfigureAwait(false);
                 handedOff = true;
                 if (!result.Success)
-                    return BridgeResponse<HistoryTruncateResult>.Fail(
+                    return HaloAgent.Bridge.Contracts.BridgeResponse<HistoryTruncateResult>.Fail(
                         result.ErrorCode ?? "TRUNCATE_FAILED",
                         HistoryErrorMessage(result.ErrorCode, "截断失败")
                     );
-                return BridgeResponse<HistoryTruncateResult>.Success(result);
+                return HaloAgent.Bridge.Contracts.BridgeResponse<HistoryTruncateResult>.Success(
+                    result
+                );
             }
             catch (TruncateCommitException ex)
             {
                 handedOff = true;
-                return BridgeResponse<HistoryTruncateResult>.Fail(
+                return HaloAgent.Bridge.Contracts.BridgeResponse<HistoryTruncateResult>.Fail(
                     "TRUNCATE_COMMIT_ERROR",
                     HistoryErrorMessage("TRUNCATE_COMMIT_ERROR", ex.Message)
                 );
@@ -173,7 +184,7 @@ public sealed partial class HostBridgeFacade
                 when (ex.Message is "HISTORY_OPERATION_IN_PROGRESS" or "SESSION_BUSY")
             {
                 handedOff = true;
-                return BridgeResponse<HistoryTruncateResult>.Fail(
+                return HaloAgent.Bridge.Contracts.BridgeResponse<HistoryTruncateResult>.Fail(
                     ex.Message,
                     HistoryErrorMessage(ex.Message, "会话忙")
                 );
@@ -185,7 +196,7 @@ public sealed partial class HostBridgeFacade
                     $"[History] replay.failed ws={workspaceId} sess={sessionId} anchor={anchorMessageId}",
                     ex
                 );
-                return BridgeResponse<HistoryTruncateResult>.Fail(
+                return HaloAgent.Bridge.Contracts.BridgeResponse<HistoryTruncateResult>.Fail(
                     "TRUNCATE_ERROR",
                     HistoryErrorMessage("TRUNCATE_ERROR", "截断失败")
                 );
@@ -199,14 +210,14 @@ public sealed partial class HostBridgeFacade
         catch (Exception ex)
         {
             HaloLogger.App.Error($"TruncateSessionHistory failed for session '{sessionId}'", ex);
-            return BridgeResponse<HistoryTruncateResult>.Fail(
+            return HaloAgent.Bridge.Contracts.BridgeResponse<HistoryTruncateResult>.Fail(
                 "TRUNCATE_ERROR",
                 HistoryErrorMessage("TRUNCATE_ERROR", "截断失败")
             );
         }
     }
 
-    public async Task<BridgeResponse<SessionMetadata>> BranchSession(
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<SessionMetadata>> BranchSession(
         string workspaceId,
         string sourceSessionId,
         string anchorMessageId,
@@ -218,15 +229,18 @@ public sealed partial class HostBridgeFacade
             if (
                 string.IsNullOrWhiteSpace(workspaceId) || string.IsNullOrWhiteSpace(sourceSessionId)
             )
-                return BridgeResponse<SessionMetadata>.Fail("INVALID_SESSION", "工作区或会话不能为空");
+                return HaloAgent.Bridge.Contracts.BridgeResponse<SessionMetadata>.Fail(
+                    "INVALID_SESSION",
+                    "工作区或会话不能为空"
+                );
             if (await IsSubSessionAsync(workspaceId, sourceSessionId).ConfigureAwait(false))
-                return BridgeResponse<SessionMetadata>.Fail(
+                return HaloAgent.Bridge.Contracts.BridgeResponse<SessionMetadata>.Fail(
                     "SUB_READONLY",
                     HistoryErrorMessage("SUB_READONLY", "子会话不可操作")
                 );
             var lease = AcquireHistoryLock(workspaceId, sourceSessionId, out var busyCode);
             if (lease == null)
-                return BridgeResponse<SessionMetadata>.Fail(
+                return HaloAgent.Bridge.Contracts.BridgeResponse<SessionMetadata>.Fail(
                     busyCode!,
                     HistoryErrorMessage(busyCode, "会话忙")
                 );
@@ -245,7 +259,7 @@ public sealed partial class HostBridgeFacade
                     )
                     .ConfigureAwait(false);
                 handedOff = true;
-                return BridgeResponse<SessionMetadata>.Success(created);
+                return HaloAgent.Bridge.Contracts.BridgeResponse<SessionMetadata>.Success(created);
             }
             catch (BranchRollbackException ex)
             {
@@ -257,7 +271,7 @@ public sealed partial class HostBridgeFacade
                         + ex.FailedStages,
                     ex
                 );
-                return BridgeResponse<SessionMetadata>.Fail(
+                return HaloAgent.Bridge.Contracts.BridgeResponse<SessionMetadata>.Fail(
                     "BRANCH_ROLLBACK_FAILED",
                     HistoryErrorMessage("BRANCH_ROLLBACK_FAILED", "分支清理失败")
                         + "（残留会话 "
@@ -280,7 +294,7 @@ public sealed partial class HostBridgeFacade
                 )
             {
                 handedOff = true;
-                return BridgeResponse<SessionMetadata>.Fail(
+                return HaloAgent.Bridge.Contracts.BridgeResponse<SessionMetadata>.Fail(
                     ex.Message,
                     HistoryErrorMessage(ex.Message, "分支失败")
                 );
@@ -292,7 +306,7 @@ public sealed partial class HostBridgeFacade
                     $"[History] branch.failed ws={workspaceId} src={sourceSessionId}",
                     ex
                 );
-                return BridgeResponse<SessionMetadata>.Fail(
+                return HaloAgent.Bridge.Contracts.BridgeResponse<SessionMetadata>.Fail(
                     "BRANCH_ERROR",
                     HistoryErrorMessage("BRANCH_ERROR", "分支失败")
                 );
@@ -306,14 +320,14 @@ public sealed partial class HostBridgeFacade
         catch (Exception ex)
         {
             HaloLogger.App.Error($"BranchSession failed for session '{sourceSessionId}'", ex);
-            return BridgeResponse<SessionMetadata>.Fail(
+            return HaloAgent.Bridge.Contracts.BridgeResponse<SessionMetadata>.Fail(
                 "BRANCH_ERROR",
                 HistoryErrorMessage("BRANCH_ERROR", "分支失败")
             );
         }
     }
 
-    public async Task<BridgeResponse<HistoryHealResult>> HealSessionHistory(
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<HistoryHealResult>> HealSessionHistory(
         string workspaceId,
         string sessionId
     )
@@ -322,7 +336,7 @@ public sealed partial class HostBridgeFacade
         {
             var lease = AcquireHistoryLock(workspaceId, sessionId, out var busyCode);
             if (lease == null)
-                return BridgeResponse<HistoryHealResult>.Fail(
+                return HaloAgent.Bridge.Contracts.BridgeResponse<HistoryHealResult>.Fail(
                     busyCode!,
                     HistoryErrorMessage(busyCode, "会话忙")
                 );
@@ -334,11 +348,11 @@ public sealed partial class HostBridgeFacade
                     .ConfigureAwait(false);
                 handedOff = true;
                 if (!result.Success)
-                    return BridgeResponse<HistoryHealResult>.Fail(
+                    return HaloAgent.Bridge.Contracts.BridgeResponse<HistoryHealResult>.Fail(
                         result.ErrorCode ?? "HEAL_FAILED",
                         HistoryErrorMessage(result.ErrorCode, "愈合失败")
                     );
-                return BridgeResponse<HistoryHealResult>.Success(result);
+                return HaloAgent.Bridge.Contracts.BridgeResponse<HistoryHealResult>.Success(result);
             }
             finally
             {
@@ -349,7 +363,7 @@ public sealed partial class HostBridgeFacade
         catch (Exception ex)
         {
             HaloLogger.App.Error($"HealSessionHistory failed for session '{sessionId}'", ex);
-            return BridgeResponse<HistoryHealResult>.Fail(
+            return HaloAgent.Bridge.Contracts.BridgeResponse<HistoryHealResult>.Fail(
                 "HEAL_ERROR",
                 HistoryErrorMessage("HEAL_ERROR", "愈合失败")
             );
@@ -357,7 +371,7 @@ public sealed partial class HostBridgeFacade
     }
 
     [Obsolete("迁移期兼容入口：新 UI 使用 DeleteSessionTurn，仅保留给旧前端。")]
-    public async Task<BridgeResponse<HistoryDeleteResult>> DeleteSessionMessage(
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<HistoryDeleteResult>> DeleteSessionMessage(
         string workspaceId,
         string sessionId,
         string messageId
@@ -366,13 +380,13 @@ public sealed partial class HostBridgeFacade
         try
         {
             if (await IsSubSessionAsync(workspaceId, sessionId).ConfigureAwait(false))
-                return BridgeResponse<HistoryDeleteResult>.Fail(
+                return HaloAgent.Bridge.Contracts.BridgeResponse<HistoryDeleteResult>.Fail(
                     "SUB_READONLY",
                     HistoryErrorMessage("SUB_READONLY", "子会话不可操作")
                 );
             var lease = AcquireHistoryLock(workspaceId, sessionId, out var busyCode);
             if (lease == null)
-                return BridgeResponse<HistoryDeleteResult>.Fail(
+                return HaloAgent.Bridge.Contracts.BridgeResponse<HistoryDeleteResult>.Fail(
                     busyCode!,
                     HistoryErrorMessage(busyCode, "会话忙")
                 );
@@ -384,11 +398,13 @@ public sealed partial class HostBridgeFacade
                     .ConfigureAwait(false);
                 handedOff = true;
                 if (!result.Success)
-                    return BridgeResponse<HistoryDeleteResult>.Fail(
+                    return HaloAgent.Bridge.Contracts.BridgeResponse<HistoryDeleteResult>.Fail(
                         result.ErrorCode ?? "DELETE_FAILED",
                         HistoryErrorMessage(result.ErrorCode, "删除失败")
                     );
-                return BridgeResponse<HistoryDeleteResult>.Success(result);
+                return HaloAgent.Bridge.Contracts.BridgeResponse<HistoryDeleteResult>.Success(
+                    result
+                );
             }
             finally
             {
@@ -402,7 +418,7 @@ public sealed partial class HostBridgeFacade
                 $"DeleteSessionMessage failed for session '{sessionId}' msg '{messageId}'",
                 ex
             );
-            return BridgeResponse<HistoryDeleteResult>.Fail(
+            return HaloAgent.Bridge.Contracts.BridgeResponse<HistoryDeleteResult>.Fail(
                 "DELETE_ERROR",
                 HistoryErrorMessage("DELETE_ERROR", "删除失败")
             );
@@ -410,7 +426,7 @@ public sealed partial class HostBridgeFacade
     }
 
     /// <summary>删除锚点所属整轮：新 UI 唯一删除入口，失败按稳定错误码返回。</summary>
-    public async Task<BridgeResponse<HistoryTurnDeleteResult>> DeleteSessionTurn(
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<HistoryTurnDeleteResult>> DeleteSessionTurn(
         string workspaceId,
         string sessionId,
         string anchorMessageId
@@ -419,13 +435,13 @@ public sealed partial class HostBridgeFacade
         try
         {
             if (await IsSubSessionAsync(workspaceId, sessionId).ConfigureAwait(false))
-                return BridgeResponse<HistoryTurnDeleteResult>.Fail(
+                return HaloAgent.Bridge.Contracts.BridgeResponse<HistoryTurnDeleteResult>.Fail(
                     "SUB_READONLY",
                     HistoryErrorMessage("SUB_READONLY", "子会话不可操作")
                 );
             var lease = AcquireHistoryLock(workspaceId, sessionId, out var busyCode);
             if (lease == null)
-                return BridgeResponse<HistoryTurnDeleteResult>.Fail(
+                return HaloAgent.Bridge.Contracts.BridgeResponse<HistoryTurnDeleteResult>.Fail(
                     busyCode!,
                     HistoryErrorMessage(busyCode, "会话忙")
                 );
@@ -437,11 +453,13 @@ public sealed partial class HostBridgeFacade
                     .ConfigureAwait(false);
                 handedOff = true;
                 if (!result.Success)
-                    return BridgeResponse<HistoryTurnDeleteResult>.Fail(
+                    return HaloAgent.Bridge.Contracts.BridgeResponse<HistoryTurnDeleteResult>.Fail(
                         result.ErrorCode ?? "DELETE_FAILED",
                         HistoryErrorMessage(result.ErrorCode, "整轮删除失败")
                     );
-                return BridgeResponse<HistoryTurnDeleteResult>.Success(result);
+                return HaloAgent.Bridge.Contracts.BridgeResponse<HistoryTurnDeleteResult>.Success(
+                    result
+                );
             }
             finally
             {
@@ -455,7 +473,7 @@ public sealed partial class HostBridgeFacade
                 $"DeleteSessionTurn failed for session '{sessionId}' anchor '{anchorMessageId}'",
                 ex
             );
-            return BridgeResponse<HistoryTurnDeleteResult>.Fail(
+            return HaloAgent.Bridge.Contracts.BridgeResponse<HistoryTurnDeleteResult>.Fail(
                 "DELETE_ERROR",
                 HistoryErrorMessage("DELETE_ERROR", "整轮删除失败")
             );
@@ -466,10 +484,10 @@ public sealed partial class HostBridgeFacade
     /// 启动时全量扫描：遍历全部工作区/会话做孤儿愈合（只读无伤会话直接跳过，只写脏会话）。
     /// 后台 fire-and-forget 调用，永不阻塞 UI。支持取消；逐项异常进日志不断链。
     /// </summary>
-    public Task<BridgeResponse<int>> ScanAndHealAllSessions() =>
+    public Task<HaloAgent.Bridge.Contracts.BridgeResponse<int>> ScanAndHealAllSessions() =>
         ScanAndHealAllSessions(CancellationToken.None);
 
-    public async Task<BridgeResponse<int>> ScanAndHealAllSessions(
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<int>> ScanAndHealAllSessions(
         CancellationToken cancellationToken
     )
     {
@@ -484,7 +502,10 @@ public sealed partial class HostBridgeFacade
                     + StartupScanLazyThreshold
                     + ", integrity is checked lazily on open."
             );
-            return BridgeResponse<int>.Success(0, "scan deferred, lazy check on open");
+            return HaloAgent.Bridge.Contracts.BridgeResponse<int>.Success(
+                0,
+                "scan deferred, lazy check on open"
+            );
         }
         try
         {
@@ -521,8 +542,10 @@ public sealed partial class HostBridgeFacade
                             healedSessions++;
                         try
                         {
-                            var gcStore = new Infrastructure.Storage.SessionHistoryStore(
-                                new Infrastructure.Storage.SessionHistoryDb(_storageManager)
+                            var gcStore = new HaloAgent.Infrastructure.Storage.SessionHistoryStore(
+                                new HaloAgent.Infrastructure.Storage.SessionHistoryDb(
+                                    _storageManager
+                                )
                             );
                             await gcStore
                                 .CollectOrphanToolOutputsAsync(ws.Id, sess.Id, cancellationToken)
@@ -542,17 +565,17 @@ public sealed partial class HostBridgeFacade
             HaloLogger.App.Info(
                 $"[History] startup orphan scan done, healedSessions={healedSessions}"
             );
-            return BridgeResponse<int>.Success(healedSessions);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<int>.Success(healedSessions);
         }
         catch (OperationCanceledException)
         {
             HaloLogger.App.Info("[History] startup orphan scan cancelled.");
-            return BridgeResponse<int>.Fail("SCAN_CANCELLED", "扫描已取消");
+            return HaloAgent.Bridge.Contracts.BridgeResponse<int>.Fail("SCAN_CANCELLED", "扫描已取消");
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error("ScanAndHealAllSessions failed", ex);
-            return BridgeResponse<int>.Fail("SCAN_ERROR", "扫描失败");
+            return HaloAgent.Bridge.Contracts.BridgeResponse<int>.Fail("SCAN_ERROR", "扫描失败");
         }
     }
 
@@ -594,12 +617,12 @@ public sealed partial class HostBridgeFacade
         }
     }
 
-    public Task<BridgeResponse<CompactionRepairReport>> AnalyzeCompactionHistory(
+    public Task<HaloAgent.Bridge.Contracts.BridgeResponse<CompactionRepairReport>> AnalyzeCompactionHistory(
         string workspaceId,
         string sessionId
     ) => RepairCompactionHistory(workspaceId, sessionId, false);
 
-    public async Task<BridgeResponse<CompactionRepairReport>> RepairCompactionHistory(
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<CompactionRepairReport>> RepairCompactionHistory(
         string workspaceId,
         string sessionId,
         bool apply
@@ -608,38 +631,49 @@ public sealed partial class HostBridgeFacade
         try
         {
             if (string.IsNullOrWhiteSpace(workspaceId) || string.IsNullOrWhiteSpace(sessionId))
-                return BridgeResponse<CompactionRepairReport>.Fail("INVALID_SESSION", "工作区或会话不能为空");
+                return HaloAgent.Bridge.Contracts.BridgeResponse<CompactionRepairReport>.Fail(
+                    "INVALID_SESSION",
+                    "工作区或会话不能为空"
+                );
             if (await IsSubSessionAsync(workspaceId, sessionId).ConfigureAwait(false))
-                return BridgeResponse<CompactionRepairReport>.Fail("SUB_READONLY", "子会话不可操作");
-            if (_workspaceSessionService is not Services.WorkspaceSessionService concrete)
-                return BridgeResponse<CompactionRepairReport>.Fail(
+                return HaloAgent.Bridge.Contracts.BridgeResponse<CompactionRepairReport>.Fail(
+                    "SUB_READONLY",
+                    "子会话不可操作"
+                );
+            if (_workspaceSessionService is not WorkspaceSessionService concrete)
+                return HaloAgent.Bridge.Contracts.BridgeResponse<CompactionRepairReport>.Fail(
                     "UNSUPPORTED_SERVICE",
                     "当前会话服务不支持压缩历史修复"
                 );
             var lease = AcquireHistoryLock(workspaceId, sessionId, out var busyCode);
             if (lease == null)
-                return BridgeResponse<CompactionRepairReport>.Fail(
+                return HaloAgent.Bridge.Contracts.BridgeResponse<CompactionRepairReport>.Fail(
                     busyCode!,
                     HistoryErrorMessage(busyCode, "会话忙")
                 );
             using (lease)
             {
-                var repair = new Services.CompactionHistoryRepair(concrete);
+                var repair = new HaloAgent.Services.CompactionHistoryRepair(concrete);
                 var report = await repair
                     .RepairAsync(workspaceId, sessionId, apply)
                     .ConfigureAwait(false);
-                return BridgeResponse<CompactionRepairReport>.Success(report);
+                return HaloAgent.Bridge.Contracts.BridgeResponse<CompactionRepairReport>.Success(
+                    report
+                );
             }
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error($"RepairCompactionHistory failed for session '{sessionId}'", ex);
-            return BridgeResponse<CompactionRepairReport>.Fail("COMPACT_REPAIR_ERROR", "压缩历史修复失败");
+            return HaloAgent.Bridge.Contracts.BridgeResponse<CompactionRepairReport>.Fail(
+                "COMPACT_REPAIR_ERROR",
+                "压缩历史修复失败"
+            );
         }
     }
 
     /// <summary>压缩备份恢复入口：删桩与全量重写统一走历史写锁。</summary>
-    public async Task<BridgeResponse<HistoryRestoreResult>> RestoreCompactedHistory(
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<HistoryRestoreResult>> RestoreCompactedHistory(
         string workspaceId,
         string sessionId,
         string backupFileName
@@ -649,32 +683,37 @@ public sealed partial class HostBridgeFacade
         {
             var lease = AcquireHistoryLock(workspaceId, sessionId, out var busyCode);
             if (lease == null)
-                return BridgeResponse<HistoryRestoreResult>.Fail(
+                return HaloAgent.Bridge.Contracts.BridgeResponse<HistoryRestoreResult>.Fail(
                     busyCode!,
                     HistoryErrorMessage(busyCode, "会话忙")
                 );
             using (lease)
             {
-                if (_workspaceSessionService is not Services.WorkspaceSessionService concrete)
-                    return BridgeResponse<HistoryRestoreResult>.Fail(
+                if (_workspaceSessionService is not WorkspaceSessionService concrete)
+                    return HaloAgent.Bridge.Contracts.BridgeResponse<HistoryRestoreResult>.Fail(
                         "UNSUPPORTED_SERVICE",
                         "当前会话服务不支持恢复"
                     );
-                var tool = new Services.CompactionRestore(concrete);
+                var tool = new HaloAgent.Services.CompactionRestore(concrete);
                 var result = await tool.RestoreAsync(workspaceId, sessionId, backupFileName)
                     .ConfigureAwait(false);
                 if (!result.Success)
-                    return BridgeResponse<HistoryRestoreResult>.Fail(
+                    return HaloAgent.Bridge.Contracts.BridgeResponse<HistoryRestoreResult>.Fail(
                         result.ErrorCode ?? "RESTORE_FAILED",
                         HistoryErrorMessage(result.ErrorCode, "恢复失败")
                     );
-                return BridgeResponse<HistoryRestoreResult>.Success(result);
+                return HaloAgent.Bridge.Contracts.BridgeResponse<HistoryRestoreResult>.Success(
+                    result
+                );
             }
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error($"RestoreCompactedHistory failed for session '{sessionId}'", ex);
-            return BridgeResponse<HistoryRestoreResult>.Fail("RESTORE_ERROR", "恢复失败");
+            return HaloAgent.Bridge.Contracts.BridgeResponse<HistoryRestoreResult>.Fail(
+                "RESTORE_ERROR",
+                "恢复失败"
+            );
         }
     }
 }

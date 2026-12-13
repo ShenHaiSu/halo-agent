@@ -1,6 +1,6 @@
 using System.Text.Json;
+using HaloAgent.Tools;
 using Host.Desktop.Plugins;
-using Host.Desktop.Tools;
 using Xunit;
 
 namespace HaloAgent.Tests;
@@ -39,7 +39,7 @@ public sealed class PluginDemoToolboxEndToEndTests
     /// </summary>
     private static bool PythonAvailable()
     {
-        var probe = Host.Desktop.Tools.Process.CommandRunnerProbe.ProbePython();
+        var probe = HaloAgent.Tools.Process.CommandRunnerProbe.ProbePython();
         return probe.Found && !string.IsNullOrWhiteSpace(probe.ExePath);
     }
 

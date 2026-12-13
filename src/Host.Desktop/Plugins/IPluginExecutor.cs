@@ -1,4 +1,4 @@
-using Host.Desktop.Tools;
+using HaloAgent.Tools;
 
 namespace Host.Desktop.Plugins;
 

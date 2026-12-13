@@ -1,7 +1,7 @@
 using System.Text.Json;
-using Host.Desktop.Infrastructure.Logging;
-using Host.Desktop.Tools;
-using Host.Desktop.Tools.Safety;
+using HaloAgent.Infrastructure.Logging;
+using HaloAgent.Tools;
+using HaloAgent.Tools.Safety;
 
 namespace Host.Desktop.Mcp;
 

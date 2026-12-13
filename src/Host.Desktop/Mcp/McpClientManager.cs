@@ -2,9 +2,9 @@ using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using Host.Desktop.Infrastructure.Logging;
-using Host.Desktop.Tools;
-using Host.Desktop.Tools.Validation;
+using HaloAgent.Infrastructure.Logging;
+using HaloAgent.Tools;
+using HaloAgent.Tools.Validation;
 
 namespace Host.Desktop.Mcp;
 

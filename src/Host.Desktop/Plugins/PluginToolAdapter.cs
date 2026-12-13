@@ -1,6 +1,6 @@
 using System.Text.Json;
-using Host.Desktop.Tools;
-using Host.Desktop.Tools.Safety;
+using HaloAgent.Tools;
+using HaloAgent.Tools.Safety;
 
 namespace Host.Desktop.Plugins;
 
@@ -110,7 +110,7 @@ public sealed class PluginToolAdapter : IToolHandler
         }
         catch (Exception ex)
         {
-            var safe = Host.Desktop.Infrastructure.Logging.HaloLogger.MaskSensitiveText(ex.Message);
+            var safe = HaloAgent.Infrastructure.Logging.HaloLogger.MaskSensitiveText(ex.Message);
             return ToolResult.FailCode(PluginErrorCodes.ExecError, $"插件工具执行异常：{safe}");
         }
     }

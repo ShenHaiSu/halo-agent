@@ -1,6 +1,7 @@
 using System.Net;
+using HaloAgent.Infrastructure.Network;
+using HaloAgent.Infrastructure.Storage;
 using Host.Desktop.Core.Models;
-using Host.Desktop.Infrastructure.Network;
 using Host.Desktop.Infrastructure.Storage;
 using Host.Desktop.ModelCatalog.ModelsDev;
 using Xunit;

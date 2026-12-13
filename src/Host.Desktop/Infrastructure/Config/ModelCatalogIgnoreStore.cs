@@ -1,3 +1,4 @@
+using HaloAgent.Infrastructure.Storage;
 using Host.Desktop.Infrastructure.Storage;
 
 namespace Host.Desktop.Infrastructure.Config;

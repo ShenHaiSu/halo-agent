@@ -2,10 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using HaloAgent.Tools;
+using HaloAgent.Tools.Hooks;
+using HaloAgent.Tools.Validation;
 using Host.Desktop.Plugins;
-using Host.Desktop.Tools;
-using Host.Desktop.Tools.Hooks;
-using Host.Desktop.Tools.Validation;
 using Xunit;
 
 namespace HaloAgent.Tests;

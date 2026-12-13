@@ -1,8 +1,8 @@
 using System;
 using System.IO;
 using System.Threading.Tasks;
-using Host.Desktop.Tools;
-using Host.Desktop.Tools.Process;
+using HaloAgent.Tools;
+using HaloAgent.Tools.Process;
 using Xunit;
 
 namespace HaloAgent.Tests;
@@ -132,7 +132,7 @@ public sealed class Stage17PythonFallbackTests : IDisposable
         try
         {
             Assert.False(PythonAvailabilitySnapshot.Current.Found);
-            var def = new Host.Desktop.Tools.BuiltIn.ExecCommandTool().GetDefinition();
+            var def = new HaloAgent.Tools.BuiltIn.ExecCommandTool().GetDefinition();
             using var doc = System.Text.Json.JsonDocument.Parse(def.ParametersJson);
             string runnerDesc =
                 doc.RootElement.GetProperty("properties")
@@ -155,14 +155,14 @@ public sealed class Stage17PythonFallbackTests : IDisposable
         PythonAvailabilitySnapshot.OverrideForTests(NoPy());
         try
         {
-            var cfg = Host.Desktop.Core.Models.PromptDefaults.CreateDefault();
-            var ws = new Host.Desktop.Core.Models.WorkspaceInfo
+            var cfg = HaloAgent.Core.Models.PromptDefaults.CreateDefault();
+            var ws = new HaloAgent.Core.Models.WorkspaceInfo
             {
                 Id = "w",
                 Name = "w",
                 RootPath = Path.GetTempPath()
             };
-            var preview = Host.Desktop.Services.SystemPromptBuilder.BuildPreview(
+            var preview = HaloAgent.Services.SystemPromptBuilder.BuildPreview(
                 cfg,
                 ws,
                 "py",

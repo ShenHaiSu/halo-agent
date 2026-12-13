@@ -1,7 +1,7 @@
-using Host.Desktop.Core.Models;
-using Host.Desktop.Infrastructure.Logging;
-using Host.Desktop.Infrastructure.Storage;
-using Host.Desktop.Services;
+using HaloAgent.Core.Models;
+using HaloAgent.Infrastructure.Logging;
+using HaloAgent.Infrastructure.Storage;
+using HaloAgent.Services;
 
 namespace Host.Desktop.Bridge;
 
@@ -13,16 +13,15 @@ public sealed partial class HostBridgeFacade
         return new WorkspaceSessionStore(_storageManager, _sessionRepository);
     }
 
-    public async Task<BridgeResponse<List<TurnSummary>>> GetTimelineSummary(
-        string workspaceId,
-        string sessionId
-    )
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<
+        List<TurnSummary>
+    >> GetTimelineSummary(string workspaceId, string sessionId)
     {
         try
         {
             if (string.IsNullOrWhiteSpace(workspaceId) || string.IsNullOrWhiteSpace(sessionId))
             {
-                return BridgeResponse<List<TurnSummary>>.Fail(
+                return HaloAgent.Bridge.Contracts.BridgeResponse<List<TurnSummary>>.Fail(
                     "INVALID_SESSION",
                     "Workspace and session must not be empty."
                 );
@@ -63,26 +62,35 @@ public sealed partial class HostBridgeFacade
                 missingUsers,
                 hasActiveTurn
             );
-            return BridgeResponse<List<TurnSummary>>.Success(
+            return HaloAgent.Bridge.Contracts.BridgeResponse<List<TurnSummary>>.Success(
                 projected as List<TurnSummary> ?? new List<TurnSummary>(projected)
             );
         }
         catch (LegacySessionFormatException ex)
         {
-            return BridgeResponse<List<TurnSummary>>.Fail("LEGACY_SESSION", ex.Message);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<List<TurnSummary>>.Fail(
+                "LEGACY_SESSION",
+                ex.Message
+            );
         }
         catch (UnsupportedFormatException ex)
         {
-            return BridgeResponse<List<TurnSummary>>.Fail("UNSUPPORTED_FORMAT", ex.Message);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<List<TurnSummary>>.Fail(
+                "UNSUPPORTED_FORMAT",
+                ex.Message
+            );
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error("GetTimelineSummary failed for session '" + sessionId + "'", ex);
-            return BridgeResponse<List<TurnSummary>>.Fail("TIMELINE_ERROR", ex.Message);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<List<TurnSummary>>.Fail(
+                "TIMELINE_ERROR",
+                ex.Message
+            );
         }
     }
 
-    public async Task<BridgeResponse<TimelineBlockContentsResponse>> GetBlockContents(
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<TimelineBlockContentsResponse>> GetBlockContents(
         string workspaceId,
         string sessionId,
         string[] blockIds
@@ -92,7 +100,7 @@ public sealed partial class HostBridgeFacade
         {
             if (string.IsNullOrWhiteSpace(workspaceId) || string.IsNullOrWhiteSpace(sessionId))
             {
-                return BridgeResponse<TimelineBlockContentsResponse>.Fail(
+                return HaloAgent.Bridge.Contracts.BridgeResponse<TimelineBlockContentsResponse>.Fail(
                     "INVALID_SESSION",
                     "Workspace and session must not be empty."
                 );
@@ -104,14 +112,14 @@ public sealed partial class HostBridgeFacade
             }
             catch (LegacySessionFormatException ex)
             {
-                return BridgeResponse<TimelineBlockContentsResponse>.Fail(
+                return HaloAgent.Bridge.Contracts.BridgeResponse<TimelineBlockContentsResponse>.Fail(
                     "LEGACY_SESSION",
                     ex.Message
                 );
             }
             catch (UnsupportedFormatException ex)
             {
-                return BridgeResponse<TimelineBlockContentsResponse>.Fail(
+                return HaloAgent.Bridge.Contracts.BridgeResponse<TimelineBlockContentsResponse>.Fail(
                     "UNSUPPORTED_FORMAT",
                     ex.Message
                 );
@@ -120,18 +128,21 @@ public sealed partial class HostBridgeFacade
             var (items, missing) = await probe
                 .GetBlockContentsAsync(workspaceId, sessionId, blockIds ?? Array.Empty<string>())
                 .ConfigureAwait(false);
-            return BridgeResponse<TimelineBlockContentsResponse>.Success(
+            return HaloAgent.Bridge.Contracts.BridgeResponse<TimelineBlockContentsResponse>.Success(
                 new TimelineBlockContentsResponse { Items = items, Missing = missing }
             );
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error("GetBlockContents failed for session '" + sessionId + "'", ex);
-            return BridgeResponse<TimelineBlockContentsResponse>.Fail("TIMELINE_ERROR", ex.Message);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<TimelineBlockContentsResponse>.Fail(
+                "TIMELINE_ERROR",
+                ex.Message
+            );
         }
     }
 
-    public async Task<BridgeResponse<TimelineToolResult>> GetToolResult(
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<TimelineToolResult>> GetToolResult(
         string workspaceId,
         string sessionId,
         string turnId,
@@ -142,7 +153,7 @@ public sealed partial class HostBridgeFacade
         {
             if (string.IsNullOrWhiteSpace(workspaceId) || string.IsNullOrWhiteSpace(sessionId))
             {
-                return BridgeResponse<TimelineToolResult>.Fail(
+                return HaloAgent.Bridge.Contracts.BridgeResponse<TimelineToolResult>.Fail(
                     "INVALID_SESSION",
                     "Workspace and session must not be empty."
                 );
@@ -162,29 +173,38 @@ public sealed partial class HostBridgeFacade
             }
             catch (LegacySessionFormatException ex)
             {
-                return BridgeResponse<TimelineToolResult>.Fail("LEGACY_SESSION", ex.Message);
+                return HaloAgent.Bridge.Contracts.BridgeResponse<TimelineToolResult>.Fail(
+                    "LEGACY_SESSION",
+                    ex.Message
+                );
             }
             catch (UnsupportedFormatException ex)
             {
-                return BridgeResponse<TimelineToolResult>.Fail("UNSUPPORTED_FORMAT", ex.Message);
+                return HaloAgent.Bridge.Contracts.BridgeResponse<TimelineToolResult>.Fail(
+                    "UNSUPPORTED_FORMAT",
+                    ex.Message
+                );
             }
             if (result == null)
             {
-                return BridgeResponse<TimelineToolResult>.Fail(
+                return HaloAgent.Bridge.Contracts.BridgeResponse<TimelineToolResult>.Fail(
                     "BLOCK_MISSING",
                     "Tool result not found."
                 );
             }
-            return BridgeResponse<TimelineToolResult>.Success(result);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<TimelineToolResult>.Success(result);
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error("GetToolResult failed for session '" + sessionId + "'", ex);
-            return BridgeResponse<TimelineToolResult>.Fail("TIMELINE_ERROR", ex.Message);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<TimelineToolResult>.Fail(
+                "TIMELINE_ERROR",
+                ex.Message
+            );
         }
     }
 
-    public async Task<BridgeResponse<List<string>>> GetTurnBlockIds(
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<List<string>>> GetTurnBlockIds(
         string workspaceId,
         string sessionId,
         string turnId
@@ -194,7 +214,7 @@ public sealed partial class HostBridgeFacade
         {
             if (string.IsNullOrWhiteSpace(workspaceId) || string.IsNullOrWhiteSpace(sessionId))
             {
-                return BridgeResponse<List<string>>.Fail(
+                return HaloAgent.Bridge.Contracts.BridgeResponse<List<string>>.Fail(
                     "INVALID_SESSION",
                     "Workspace and session must not be empty."
                 );
@@ -209,11 +229,17 @@ public sealed partial class HostBridgeFacade
             }
             catch (LegacySessionFormatException ex)
             {
-                return BridgeResponse<List<string>>.Fail("LEGACY_SESSION", ex.Message);
+                return HaloAgent.Bridge.Contracts.BridgeResponse<List<string>>.Fail(
+                    "LEGACY_SESSION",
+                    ex.Message
+                );
             }
             catch (UnsupportedFormatException ex)
             {
-                return BridgeResponse<List<string>>.Fail("UNSUPPORTED_FORMAT", ex.Message);
+                return HaloAgent.Bridge.Contracts.BridgeResponse<List<string>>.Fail(
+                    "UNSUPPORTED_FORMAT",
+                    ex.Message
+                );
             }
             var ids = new List<string>(blocks.Count);
             foreach (var block in blocks)
@@ -223,12 +249,15 @@ public sealed partial class HostBridgeFacade
                     ids.Add(block.BlockId);
                 }
             }
-            return BridgeResponse<List<string>>.Success(ids);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<List<string>>.Success(ids);
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error("GetTurnBlockIds failed for session '" + sessionId + "'", ex);
-            return BridgeResponse<List<string>>.Fail("TIMELINE_ERROR", ex.Message);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<List<string>>.Fail(
+                "TIMELINE_ERROR",
+                ex.Message
+            );
         }
     }
 }

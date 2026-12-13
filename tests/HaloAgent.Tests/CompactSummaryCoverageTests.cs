@@ -1,10 +1,10 @@
 using System.Text.Json;
-using Host.Desktop.Core.Models;
-using Host.Desktop.Infrastructure.Network;
-using Host.Desktop.Infrastructure.Storage;
-using Host.Desktop.LlmGateway.Models;
-using Host.Desktop.Services;
-using Host.Desktop.Services.Context;
+using HaloAgent.Core.Models;
+using HaloAgent.Infrastructure.Network;
+using HaloAgent.Infrastructure.Storage;
+using HaloAgent.LlmGateway.Models;
+using HaloAgent.Services;
+using HaloAgent.Services.Context;
 using Xunit;
 
 namespace HaloAgent.Tests;

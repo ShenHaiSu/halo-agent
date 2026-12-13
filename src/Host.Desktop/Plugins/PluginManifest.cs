@@ -1,7 +1,7 @@
 using System.Reflection;
 using System.Text;
 using System.Text.Json;
-using Host.Desktop.Tools.Validation;
+using HaloAgent.Tools.Validation;
 
 namespace Host.Desktop.Plugins;
 

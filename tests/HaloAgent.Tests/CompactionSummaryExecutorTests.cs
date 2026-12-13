@@ -1,9 +1,10 @@
 using System.Net.Http;
+using HaloAgent.Core.Models;
+using HaloAgent.Infrastructure.Network;
+using HaloAgent.LlmGateway;
+using HaloAgent.LlmGateway.Models;
+using HaloAgent.Services;
 using Host.Desktop.Core.Models;
-using Host.Desktop.Infrastructure.Network;
-using Host.Desktop.LlmGateway;
-using Host.Desktop.LlmGateway.Models;
-using Host.Desktop.Services;
 using Xunit;
 
 namespace HaloAgent.Tests;
@@ -220,7 +221,7 @@ public sealed class CompactionSummaryExecutorTests
 
     private static CompactionSummaryExecutionContext CreateContext() =>
         new(
-            new ProviderConfig { Id = "provider-compact", Name = "Compact Provider" },
+            new ProviderConfigView { Id = "provider-compact", Name = "Compact Provider" },
             new ModelConfig
             {
                 Id = "model-compact",

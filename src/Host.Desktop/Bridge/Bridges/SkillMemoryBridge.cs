@@ -1,6 +1,7 @@
-using Host.Desktop.Core.Models;
-using Host.Desktop.Infrastructure.Logging;
-using Host.Desktop.Services;
+using HaloAgent.Bridge.Contracts;
+using HaloAgent.Core.Models;
+using HaloAgent.Infrastructure.Logging;
+using HaloAgent.Services;
 
 namespace Host.Desktop.Bridge;
 
@@ -113,18 +114,16 @@ public sealed partial class HostBridgeFacade
     }
 
     /// <summary>need10-02：列表。scope=all 拼 Global+Project（Project 同名覆盖 Global），name 升序。无工作区+project → Project 视为空。</summary>
-    public async Task<BridgeResponse<List<SkillMemoryListItemDto>>> ListSkillMemory(
-        string kind,
-        string scope,
-        string? workspaceId
-    )
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<
+        List<SkillMemoryListItemDto>
+    >> ListSkillMemory(string kind, string scope, string? workspaceId)
     {
         try
         {
             var k = ParseSkillKind(kind);
             string s = (scope ?? "all").Trim().ToLowerInvariant();
             if (s != "global" && s != "project" && s != "all")
-                return BridgeResponse<List<SkillMemoryListItemDto>>.Fail(
+                return HaloAgent.Bridge.Contracts.BridgeResponse<List<SkillMemoryListItemDto>>.Fail(
                     "SKILL_VALIDATION",
                     $"未知 scope：'{scope}'（仅支持 global|project|all）。"
                 );
@@ -132,11 +131,13 @@ public sealed partial class HostBridgeFacade
             var svc = SkillMemoryServiceInternal;
 
             if (s == "global")
-                return BridgeResponse<List<SkillMemoryListItemDto>>.Success(
-                    svc.List(SkillMemoryScope.Global, k, null).Select(ToListDto).ToList()
-                );
+                return HaloAgent.Bridge.Contracts.BridgeResponse<
+                    List<SkillMemoryListItemDto>
+                >.Success(svc.List(SkillMemoryScope.Global, k, null).Select(ToListDto).ToList());
             if (s == "project")
-                return BridgeResponse<List<SkillMemoryListItemDto>>.Success(
+                return HaloAgent.Bridge.Contracts.BridgeResponse<
+                    List<SkillMemoryListItemDto>
+                >.Success(
                     svc.List(SkillMemoryScope.Project, k, wsRoot).Select(ToListDto).ToList(),
                     wsRoot == null ? "(no workspace)" : null
                 );
@@ -156,19 +157,22 @@ public sealed partial class HostBridgeFacade
                 .OrderBy(e => e.Name, StringComparer.Ordinal)
                 .Select(ToListDto)
                 .ToList();
-            return BridgeResponse<List<SkillMemoryListItemDto>>.Success(
+            return HaloAgent.Bridge.Contracts.BridgeResponse<List<SkillMemoryListItemDto>>.Success(
                 merged,
                 wsRoot == null ? "(no workspace)" : null
             );
         }
         catch (SkillMemoryValidationException vex)
         {
-            return BridgeResponse<List<SkillMemoryListItemDto>>.Fail(vex.Code, vex.Message);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<List<SkillMemoryListItemDto>>.Fail(
+                vex.Code,
+                vex.Message
+            );
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error("ListSkillMemory failed", ex);
-            return BridgeResponse<List<SkillMemoryListItemDto>>.Fail(
+            return HaloAgent.Bridge.Contracts.BridgeResponse<List<SkillMemoryListItemDto>>.Fail(
                 "SKILL_BRIDGE_ERROR",
                 ex.Message
             );
@@ -176,7 +180,7 @@ public sealed partial class HostBridgeFacade
     }
 
     /// <summary>need10-02：详情。正文截断 8000→前 800 字 + truncated。</summary>
-    public async Task<BridgeResponse<SkillMemoryDetailDto?>> GetSkillMemoryDetail(
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<SkillMemoryDetailDto?>> GetSkillMemoryDetail(
         string kind,
         string scope,
         string name,
@@ -188,7 +192,7 @@ public sealed partial class HostBridgeFacade
             var k = ParseSkillKind(kind);
             string s = (scope ?? string.Empty).Trim().ToLowerInvariant();
             if (s != "global" && s != "project")
-                return BridgeResponse<SkillMemoryDetailDto?>.Fail(
+                return HaloAgent.Bridge.Contracts.BridgeResponse<SkillMemoryDetailDto?>.Fail(
                     "SKILL_VALIDATION",
                     $"详情 scope 须为 global|project（收到 '{scope}'）。"
                 );
@@ -196,7 +200,7 @@ public sealed partial class HostBridgeFacade
             var sc = s == "global" ? SkillMemoryScope.Global : SkillMemoryScope.Project;
             var entry = SkillMemoryServiceInternal.Get(sc, k, name ?? string.Empty, wsRoot);
             if (entry == null)
-                return BridgeResponse<SkillMemoryDetailDto?>.Fail(
+                return HaloAgent.Bridge.Contracts.BridgeResponse<SkillMemoryDetailDto?>.Fail(
                     "SKILL_NOT_FOUND",
                     $"条目不存在：{(name ?? string.Empty).Trim()}。"
                 );
@@ -223,21 +227,27 @@ public sealed partial class HostBridgeFacade
                 Truncated = body.Length > previewLen,
                 BodyPreview = body.Length > previewLen ? body.Substring(0, previewLen) : body,
             };
-            return BridgeResponse<SkillMemoryDetailDto?>.Success(detail);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<SkillMemoryDetailDto?>.Success(detail);
         }
         catch (SkillMemoryValidationException vex)
         {
-            return BridgeResponse<SkillMemoryDetailDto?>.Fail(vex.Code, vex.Message);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<SkillMemoryDetailDto?>.Fail(
+                vex.Code,
+                vex.Message
+            );
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error("GetSkillMemoryDetail failed", ex);
-            return BridgeResponse<SkillMemoryDetailDto?>.Fail("SKILL_BRIDGE_ERROR", ex.Message);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<SkillMemoryDetailDto?>.Fail(
+                "SKILL_BRIDGE_ERROR",
+                ex.Message
+            );
         }
     }
 
     /// <summary>need10-02：开关。scope 必须 global|project；成功 Publish config:skill-memory-changed。</summary>
-    public async Task<BridgeResponse<SkillMemoryOpResult>> SetSkillMemoryEnabled(
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<SkillMemoryOpResult>> SetSkillMemoryEnabled(
         string kind,
         string scope,
         string name,
@@ -250,13 +260,13 @@ public sealed partial class HostBridgeFacade
             var k = ParseSkillKind(kind);
             string s = (scope ?? string.Empty).Trim().ToLowerInvariant();
             if (s != "global" && s != "project")
-                return BridgeResponse<SkillMemoryOpResult>.Fail(
+                return HaloAgent.Bridge.Contracts.BridgeResponse<SkillMemoryOpResult>.Fail(
                     "SKILL_VALIDATION",
                     "写操作 scope 须明确为 global|project（all 已拒绝）。"
                 );
             string? wsRoot = await ResolveWorkspaceRootAsync(workspaceId).ConfigureAwait(false);
             if (s == "project" && string.IsNullOrWhiteSpace(wsRoot))
-                return BridgeResponse<SkillMemoryOpResult>.Fail(
+                return HaloAgent.Bridge.Contracts.BridgeResponse<SkillMemoryOpResult>.Fail(
                     "SKILL_VALIDATION",
                     "Project 域须先选工作区或改用 global。"
                 );
@@ -267,7 +277,10 @@ public sealed partial class HostBridgeFacade
             }
             catch (SkillMemoryValidationException vex)
             {
-                return BridgeResponse<SkillMemoryOpResult>.Fail(vex.Code, vex.Message);
+                return HaloAgent.Bridge.Contracts.BridgeResponse<SkillMemoryOpResult>.Fail(
+                    vex.Code,
+                    vex.Message
+                );
             }
             string normalized = SkillMemoryService.NormalizeAndValidateName(name);
             JsEventDispatcher.Publish(
@@ -281,7 +294,7 @@ public sealed partial class HostBridgeFacade
             );
             string action = enabled ? "启用" : "停用";
             string kindCn = k == SkillMemoryKind.Skill ? "技能" : "记忆";
-            return BridgeResponse<SkillMemoryOpResult>.Success(
+            return HaloAgent.Bridge.Contracts.BridgeResponse<SkillMemoryOpResult>.Success(
                 new SkillMemoryOpResult
                 {
                     Ok = true,
@@ -291,17 +304,23 @@ public sealed partial class HostBridgeFacade
         }
         catch (SkillMemoryValidationException vex)
         {
-            return BridgeResponse<SkillMemoryOpResult>.Fail(vex.Code, vex.Message);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<SkillMemoryOpResult>.Fail(
+                vex.Code,
+                vex.Message
+            );
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error("SetSkillMemoryEnabled failed", ex);
-            return BridgeResponse<SkillMemoryOpResult>.Fail("SKILL_BRIDGE_ERROR", ex.Message);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<SkillMemoryOpResult>.Fail(
+                "SKILL_BRIDGE_ERROR",
+                ex.Message
+            );
         }
     }
 
     /// <summary>need10-02：删除（留 .bak）。scope 必须 global|project；成功 Publish config:skill-memory-changed。</summary>
-    public async Task<BridgeResponse<SkillMemoryOpResult>> DeleteSkillMemory(
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<SkillMemoryOpResult>> DeleteSkillMemory(
         string kind,
         string scope,
         string name,
@@ -313,13 +332,13 @@ public sealed partial class HostBridgeFacade
             var k = ParseSkillKind(kind);
             string s = (scope ?? string.Empty).Trim().ToLowerInvariant();
             if (s != "global" && s != "project")
-                return BridgeResponse<SkillMemoryOpResult>.Fail(
+                return HaloAgent.Bridge.Contracts.BridgeResponse<SkillMemoryOpResult>.Fail(
                     "SKILL_VALIDATION",
                     "写操作 scope 须明确为 global|project（all 已拒绝）。"
                 );
             string? wsRoot = await ResolveWorkspaceRootAsync(workspaceId).ConfigureAwait(false);
             if (s == "project" && string.IsNullOrWhiteSpace(wsRoot))
-                return BridgeResponse<SkillMemoryOpResult>.Fail(
+                return HaloAgent.Bridge.Contracts.BridgeResponse<SkillMemoryOpResult>.Fail(
                     "SKILL_VALIDATION",
                     "Project 域须先选工作区或改用 global。"
                 );
@@ -331,7 +350,10 @@ public sealed partial class HostBridgeFacade
             }
             catch (SkillMemoryValidationException vex)
             {
-                return BridgeResponse<SkillMemoryOpResult>.Fail(vex.Code, vex.Message);
+                return HaloAgent.Bridge.Contracts.BridgeResponse<SkillMemoryOpResult>.Fail(
+                    vex.Code,
+                    vex.Message
+                );
             }
             string? bak = FindLatestBak(s, k, normalized, wsRoot);
             JsEventDispatcher.Publish(
@@ -344,7 +366,7 @@ public sealed partial class HostBridgeFacade
                 }
             );
             string kindCn = k == SkillMemoryKind.Skill ? "技能" : "记忆";
-            return BridgeResponse<SkillMemoryOpResult>.Success(
+            return HaloAgent.Bridge.Contracts.BridgeResponse<SkillMemoryOpResult>.Success(
                 new SkillMemoryOpResult
                 {
                     Ok = true,
@@ -355,12 +377,18 @@ public sealed partial class HostBridgeFacade
         }
         catch (SkillMemoryValidationException vex)
         {
-            return BridgeResponse<SkillMemoryOpResult>.Fail(vex.Code, vex.Message);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<SkillMemoryOpResult>.Fail(
+                vex.Code,
+                vex.Message
+            );
         }
         catch (Exception ex)
         {
             HaloLogger.App.Error("DeleteSkillMemory failed", ex);
-            return BridgeResponse<SkillMemoryOpResult>.Fail("SKILL_BRIDGE_ERROR", ex.Message);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<SkillMemoryOpResult>.Fail(
+                "SKILL_BRIDGE_ERROR",
+                ex.Message
+            );
         }
     }
 }

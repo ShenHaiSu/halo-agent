@@ -2,8 +2,8 @@ using System.Net;
 using System.Net.Http;
 using System.Text;
 using System.Text.Json;
+using HaloAgent.Tools;
 using Host.Desktop.Mcp;
-using Host.Desktop.Tools;
 using Xunit;
 
 namespace HaloAgent.Tests;

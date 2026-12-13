@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
-using Host.Desktop.Core.Models;
-using Host.Desktop.Services;
+using HaloAgent.Core.Models;
+using HaloAgent.Services;
 using Xunit;
 
 namespace HaloAgent.Tests;
