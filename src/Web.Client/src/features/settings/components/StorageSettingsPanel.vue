@@ -109,7 +109,7 @@
             </div>
             <div class="text-[11px] text-secondary">瞬时估算，不等同于文件系统实际分配；统计失败行不计入可回收估算。</div>
             <div
-              v-for="detail in databaseDetails"
+              v-for="detail in visibleDatabaseDetails"
               :key="detail.workspaceId"
               class="font-mono text-[11px]"
               :data-testid="`database-detail-${detail.workspaceId}`"
@@ -142,6 +142,25 @@
                   {{ detail.workspaceId }} </n-button
                 >：数据库明细不可用（{{ detail.warning || '未测量' }}），不显示 0 字节进度
               </template>
+            </div>
+            <div
+              v-if="sortedDatabaseDetails.length > TOP_WORKSPACE_COUNT"
+              class="flex items-center gap-2 flex-wrap pt-1 text-[11px] text-secondary"
+              data-testid="storage-list-fold-hint"
+            >
+              <span>
+                共 {{ sortedDatabaseDetails.length }} 个工作区，仅显示占用前 {{ TOP_WORKSPACE_COUNT }} 名
+                <template v-if="hiddenCount > 0">（其余 {{ hiddenCount }} 个已折叠）</template>
+              </span>
+              <n-button
+                text
+                size="tiny"
+                type="primary"
+                data-testid="storage-list-toggle"
+                @click="storageListExpanded = !storageListExpanded"
+              >
+                {{ storageListExpanded ? '收起' : '展开全部' }}
+              </n-button>
             </div>
             <div class="flex items-center gap-2 flex-wrap pt-1">
               <n-input
@@ -436,6 +455,7 @@ import {
   isLogChannelEmpty,
 } from '../composables/storageDisplay';
 import { selectDatabaseDetails, summarizeDatabaseDetails, useStorageMaintenance } from '../composables/useStorageMaintenance';
+import { TOP_WORKSPACE_COUNT, selectVisibleWorkspaceStorage, sortWorkspaceStorageByOccupancy } from '../composables/workspaceStorageList';
 import { copyTextToClipboard } from '@features/session/utils/historyAnchor';
 import StorageDiagnosticCard from './StorageDiagnosticCard.vue';
 import StorageEventTimelineCard from './StorageEventTimelineCard.vue';
@@ -456,6 +476,13 @@ const activeMaintenanceWorkspaceId = computed(() => {
   const firstMeasured = databaseDetails.value.find((d) => d.measured);
   return firstMeasured?.workspaceId ?? databaseDetails.value[0]?.workspaceId ?? '';
 });
+
+const storageListExpanded = ref(false);
+const sortedDatabaseDetails = computed(() => sortWorkspaceStorageByOccupancy(databaseDetails.value));
+const visibleDatabaseDetails = computed(() =>
+  selectVisibleWorkspaceStorage(sortedDatabaseDetails.value, '', new Map(), storageListExpanded.value)
+);
+const hiddenCount = computed(() => Math.max(0, sortedDatabaseDetails.value.length - visibleDatabaseDetails.value.length));
 
 const showMigrationDialog = ref(false);
 const pendingTargetPath = ref('');

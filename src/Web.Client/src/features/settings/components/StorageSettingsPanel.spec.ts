@@ -2,6 +2,9 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 import { createPinia, setActivePinia, type Pinia } from 'pinia';
 import naive from 'naive-ui';
+import type { WorkspaceDatabaseStorageDetail } from '@shared/bridge/hostBridge';
+import { summarizeDatabaseDetails } from '../composables/useStorageMaintenance';
+import { formatSmartBytesShort } from '@shared/utils/formatSmartBytes';
 
 const { bridgeStub, messageStub, dialogStub, supportsStub } = vi.hoisted(() => ({
   bridgeStub: {
@@ -86,6 +89,49 @@ const baseConfig = {
 };
 
 const emptyBreakdown = { rootPath: 'D:\\HaloAgentData', totalBytes: 0, items: [] };
+
+function makeDetail(partial: Partial<WorkspaceDatabaseStorageDetail> & { workspaceId: string }): WorkspaceDatabaseStorageDetail {
+  return {
+    databasePath: `D:\\HaloAgentData\\sessions\\${partial.workspaceId}\\history.db`,
+    physicalBytes: 0,
+    pageSizeBytes: 4096,
+    pageCount: 0,
+    freePageCount: 0,
+    usedPageBytes: 0,
+    reclaimablePageBytes: 0,
+    backupBytes: 0,
+    walBytes: 0,
+    shmBytes: 0,
+    tempBytes: 0,
+    measured: true,
+    warning: null,
+    measuredAtUtc: '2026-12-13T00:00:00Z',
+    ...partial,
+  };
+}
+
+const fiveWorkspaceDetails: WorkspaceDatabaseStorageDetail[] = [
+  makeDetail({ workspaceId: 'ws_low', physicalBytes: 100, usedPageBytes: 100, reclaimablePageBytes: 10 }),
+  makeDetail({ workspaceId: 'ws_top', physicalBytes: 500, usedPageBytes: 500, reclaimablePageBytes: 50 }),
+  makeDetail({ workspaceId: 'ws_mid', physicalBytes: 300, usedPageBytes: 300, reclaimablePageBytes: 30 }),
+  makeDetail({ workspaceId: 'ws_second', physicalBytes: 400, usedPageBytes: 400, reclaimablePageBytes: 40 }),
+  makeDetail({
+    workspaceId: 'ws_unmeasured',
+    measured: false,
+    backupBytes: 9999,
+    walBytes: 64,
+    shmBytes: 32,
+    warning: 'READ_FAILED',
+  }),
+];
+
+function breakdownWith(details: WorkspaceDatabaseStorageDetail[]) {
+  return {
+    rootPath: 'D:\\HaloAgentData',
+    totalBytes: 4096,
+    items: [{ name: 'sessions', sizeBytes: 2048, fileCount: 8, databaseDetails: details }],
+  };
+}
 
 async function mountPanel(pinia: Pinia) {
   const wrapper = mount(StorageSettingsPanel, { global: { plugins: [naive, pinia] } });
@@ -488,5 +534,77 @@ describe('StorageSettingsPanel（存储与日志面板展示增强）', () => {
     await wrapper.find('[data-testid="cleanup-all-backups-btn"]').trigger('click');
     await flushPromises();
     expect(bridgeStub.cleanupAllToolBackups).not.toHaveBeenCalled();
+  });
+
+  it('默认只渲染占用前 3 名，未测量行不在其中', async () => {
+    bridgeStub.getStorageBreakdown.mockResolvedValue({ ok: true, data: breakdownWith(fiveWorkspaceDetails) });
+    const wrapper = await mountPanel(pinia);
+    const rows = wrapper.findAll('[data-testid^="database-detail-"]');
+    expect(rows).toHaveLength(3);
+    expect(rows.map((r) => r.attributes('data-testid'))).toEqual([
+      'database-detail-ws_top',
+      'database-detail-ws_second',
+      'database-detail-ws_mid',
+    ]);
+  });
+
+  it('折叠提示显示总数与折叠数，展开/收起切换渲染行数', async () => {
+    bridgeStub.getStorageBreakdown.mockResolvedValue({ ok: true, data: breakdownWith(fiveWorkspaceDetails) });
+    const wrapper = await mountPanel(pinia);
+    const hint = wrapper.find('[data-testid="storage-list-fold-hint"]');
+    expect(hint.exists()).toBe(true);
+    expect(hint.text()).toContain('共 5 个工作区');
+    expect(hint.text()).toContain('前 3 名');
+    expect(hint.text()).toContain('其余 2 个已折叠');
+    expect(wrapper.find('[data-testid="storage-list-toggle"]').text()).toContain('展开全部');
+
+    await wrapper.find('[data-testid="storage-list-toggle"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.findAll('[data-testid^="database-detail-"]')).toHaveLength(5);
+    expect(wrapper.find('[data-testid="storage-list-toggle"]').text()).toContain('收起');
+
+    await wrapper.find('[data-testid="storage-list-toggle"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.findAll('[data-testid^="database-detail-"]')).toHaveLength(3);
+  });
+
+  it('工作区数不超过 3 时不显示展开控件且全部渲染', async () => {
+    bridgeStub.getStorageBreakdown.mockResolvedValue({ ok: true, data: breakdownWith(fiveWorkspaceDetails.slice(0, 2)) });
+    const wrapper = await mountPanel(pinia);
+    expect(wrapper.find('[data-testid="storage-list-fold-hint"]').exists()).toBe(false);
+    expect(wrapper.findAll('[data-testid^="database-detail-"]')).toHaveLength(2);
+  });
+
+  it('展开前后统计汇总文本一致且等于全量口径', async () => {
+    bridgeStub.getStorageBreakdown.mockResolvedValue({ ok: true, data: breakdownWith(fiveWorkspaceDetails) });
+    const wrapper = await mountPanel(pinia);
+    const normalize = (s: string) => s.replace(/\s+/g, ' ').trim();
+    const summary = summarizeDatabaseDetails(fiveWorkspaceDetails);
+    const expected = `主库已用页 ${formatSmartBytesShort(summary.totalUsedPageBytes)} · 可压缩回收 ${formatSmartBytesShort(
+      summary.totalReclaimableBytes
+    )} · 备份 ${formatSmartBytesShort(summary.totalBackupBytes)} · WAL/SHM ${formatSmartBytesShort(summary.totalWalBytes)}`;
+    const before = normalize(wrapper.find('[data-testid="storage-database-summary"]').text());
+    expect(before).toContain(expected);
+
+    await wrapper.find('[data-testid="storage-list-toggle"]').trigger('click');
+    await flushPromises();
+    expect(normalize(wrapper.find('[data-testid="storage-database-summary"]').text())).toBe(before);
+  });
+
+  it('维护默认工作区取全量首个已测量，而非展示首行', async () => {
+    bridgeStub.getStorageBreakdown.mockResolvedValue({ ok: true, data: breakdownWith(fiveWorkspaceDetails) });
+    const wrapper = await mountPanel(pinia);
+    expect(wrapper.findAll('[data-testid^="database-detail-"]')[0].attributes('data-testid')).toBe('database-detail-ws_top');
+    await wrapper.find('[data-testid="compact-history-btn"]').trigger('click');
+    await flushPromises();
+    expect(bridgeStub.compactWorkspaceHistory).toHaveBeenCalledWith('ws_low');
+  });
+
+  it('两行 fixture 仍全部渲染，既有双口径断言不回归', async () => {
+    bridgeStub.getStorageBreakdown.mockResolvedValue({ ok: true, data: breakdownWith(fiveWorkspaceDetails.slice(0, 2)) });
+    const wrapper = await mountPanel(pinia);
+    expect(wrapper.find('[data-testid="database-detail-ws_low"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="database-detail-ws_top"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="storage-database-summary"]').text()).toContain('可压缩回收');
   });
 });
