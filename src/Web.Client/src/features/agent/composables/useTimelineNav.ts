@@ -26,6 +26,7 @@ export interface TimelineNav {
   clear(): void;
   setContainer(el: HTMLElement | null): void;
   setOrder(keys: string[]): void;
+  setBottomSettler(fn: (() => void) | null): void;
   scrollToAnchor(key: string, opts?: ScrollToAnchorOptions): Promise<boolean>;
   scrollToBottom(): void;
   keys(): string[];
@@ -43,6 +44,7 @@ export function createTimelineNav(): TimelineNav {
   let activeEl: HTMLElement | null = null;
   let activeTimer: number | null = null;
   let epoch = 0;
+  let bottomSettler: (() => void) | null = null;
 
   function highlight(el: HTMLElement, ms: number): void {
     try {
@@ -81,6 +83,94 @@ export function createTimelineNav(): TimelineNav {
     return null;
   }
 
+  function lastRegisteredKey(): string {
+    for (let j = order.length - 1; j >= 0; j--) {
+      const k = order[j];
+      if (k && registry.get(k)) return k;
+    }
+    const keys = [...registry.keys()];
+    return keys.length > 0 ? keys[keys.length - 1] : '';
+  }
+
+  function waitScrollSettled(box: HTMLElement, isStale: () => boolean): Promise<boolean> {
+    return new Promise((resolve) => {
+      let finished = false;
+      const finish = (value: boolean) => {
+        if (finished) return;
+        finished = true;
+        try {
+          box.removeEventListener('scrollend', onEnd);
+        } catch {
+          /* ignore */
+        }
+        if (timer !== null) {
+          try {
+            clearTimeout(timer);
+          } catch {
+            /* ignore */
+          }
+          timer = null;
+        }
+        if (raf !== 0) {
+          try {
+            cancelAnimationFrame(raf);
+          } catch {
+            /* ignore */
+          }
+          raf = 0;
+        }
+        resolve(value);
+      };
+      const onEnd = () => finish(true);
+      let timer: ReturnType<typeof setTimeout> | null = setTimeout(() => finish(true), 600);
+      let raf = 0;
+      let lastTop = Number.NaN;
+      let stableFrames = 0;
+      const hasScrollEnd = (() => {
+        try {
+          return typeof box.addEventListener === 'function' && 'onscrollend' in box;
+        } catch {
+          return false;
+        }
+      })();
+      if (hasScrollEnd) {
+        try {
+          box.addEventListener('scrollend', onEnd, { once: true, passive: true });
+        } catch {
+          /* 无 scrollend 时走三帧不变兜底 */
+        }
+      }
+      const step = () => {
+        if (finished) return;
+        if (isStale()) return finish(false);
+        let top = 0;
+        try {
+          top = box.scrollTop;
+        } catch {
+          return finish(false);
+        }
+        if (top === lastTop) {
+          stableFrames += 1;
+          if (stableFrames >= 3) return finish(true);
+        } else {
+          stableFrames = 0;
+          lastTop = top;
+        }
+        try {
+          raf = requestAnimationFrame(step);
+        } catch {
+          finish(true);
+        }
+      };
+      try {
+        raf = requestAnimationFrame(step);
+      } catch {
+        finish(true);
+      }
+      void timer;
+    });
+  }
+
   async function scrollToAnchor(rawKey: string, opts: ScrollToAnchorOptions = {}): Promise<boolean> {
     const myEpoch = ++epoch;
     try {
@@ -96,6 +186,14 @@ export function createTimelineNav(): TimelineNav {
         }
       }
       if (myEpoch !== epoch) return false;
+      if (bottomSettler && rawKey === lastRegisteredKey()) {
+        try {
+          bottomSettler();
+        } catch {
+          /* settle 入口异常不冒泡 */
+        }
+        return true;
+      }
       const paddingTop = opts.paddingTop ?? 12;
       const direct = registry.get(rawKey);
       const resolved = direct ? { el: direct, key: rawKey } : resolveKey(rawKey, opts.fallbackNearest !== false);
@@ -103,13 +201,17 @@ export function createTimelineNav(): TimelineNav {
       if (resolved.key !== rawKey) {
         try {
           opts.onFallback?.(resolved.key, rawKey);
-        } catch { /* toast never blocks nav */ }
+        } catch {
+          /* toast never blocks nav */
+        }
       }
       const { el } = resolved;
       if (!container) {
         try {
           if (typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'center' });
-        } catch { /* jsdom may lack scrollIntoView */ }
+        } catch {
+          /* jsdom may lack scrollIntoView */
+        }
       } else {
         try {
           const cRect = container.getBoundingClientRect();
@@ -123,7 +225,30 @@ export function createTimelineNav(): TimelineNav {
         } catch {
           try {
             if (typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'center' });
-          } catch { /* ignore */ }
+          } catch {
+            /* ignore */
+          }
+        }
+        // 跳后校正：等平滑动画落定后按目标元素偏移重算，吸收正文实高变化带来的漂移。
+        try {
+          const done = await waitScrollSettled(container, () => myEpoch !== epoch || !!opts.signal?.aborted);
+          if (myEpoch !== epoch) return false;
+          if (done && container) {
+            await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+            if (myEpoch !== epoch) return false;
+            const cRect2 = container.getBoundingClientRect();
+            const eRect2 = el.getBoundingClientRect();
+            const want = container.scrollTop + (eRect2.top - cRect2.top) - paddingTop;
+            const max2 = Math.max(0, container.scrollHeight - container.clientHeight);
+            const top2 = Math.max(0, Math.min(max2, want));
+            if (Math.abs(top2 - container.scrollTop) > 1) {
+              const c2 = container as HTMLElement & { scrollTo?: (o: ScrollToOptions | number, y?: number) => void };
+              if (typeof c2.scrollTo === 'function') c2.scrollTo({ top: top2, behavior: 'auto' });
+              else container.scrollTop = top2;
+            }
+          }
+        } catch {
+          /* 校正失败保持首次落位 */
         }
       }
       if (opts.highlight !== false) highlight(el, opts.highlightMs ?? 1200);
@@ -157,7 +282,14 @@ export function createTimelineNav(): TimelineNav {
     navEpoch() {
       return epoch;
     },
+    setBottomSettler(fn) {
+      bottomSettler = fn;
+    },
     scrollToBottom() {
+      if (bottomSettler) {
+        bottomSettler();
+        return;
+      }
       if (container) container.scrollTop = container.scrollHeight;
     },
     keys() {
@@ -182,6 +314,7 @@ export function useTimelineNav(): TimelineNav {
     clear() {},
     setContainer() {},
     setOrder() {},
+    setBottomSettler() {},
     async scrollToAnchor() {
       return false;
     },
@@ -204,6 +337,11 @@ export interface BottomPinOpts {
    * `pinnedRef` 是意图的真相源，几何距离只是它的近似——两者冲突时以意图为准。
    */
   isFollowing?(): boolean;
+  /**
+   * 落位前等待末轮正文就绪（由窗口装配层注入注册表等待，上限由注入方保证不挂起）。
+   * 返回 Promise；内部以序号作废过期等待。
+   */
+  whenReady?: () => Promise<unknown>;
 }
 /**
  * M2-2：视为「贴底」的容差。
@@ -239,11 +377,13 @@ export interface BottomPin {
 export function createBottomPin(getEl: () => HTMLElement | null, opts: BottomPinOpts): BottomPin {
   let raf = 0;
   let timer: number | null = null;
+  let settleSeq = 0;
   function cancelScheduled(): void {
     if (raf) cancelAnimationFrame(raf);
     if (timer !== null) window.clearTimeout(timer);
     raf = 0;
     timer = null;
+    settleSeq += 1;
   }
   function isPinnedToBottom(): boolean {
     const el = getEl();
@@ -281,8 +421,40 @@ export function createBottomPin(getEl: () => HTMLElement | null, opts: BottomPin
     el.scrollTop = nextScrollTop(el.scrollTop, maxScroll, el.clientHeight, !!force);
     return true;
   }
+  async function settleToBottom(force: boolean): Promise<void> {
+    const mine = ++settleSeq;
+    try {
+      if (opts.whenReady) {
+        const ready = opts.whenReady() as Promise<unknown> & { catch?: unknown };
+        if (ready && typeof ready.catch === 'function') {
+          await Promise.race([Promise.resolve(ready).catch(() => undefined), new Promise<void>((resolve) => setTimeout(resolve, 3000))]);
+        } else {
+          await ready;
+        }
+      }
+      if (mine !== settleSeq) return;
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      if (mine !== settleSeq) return;
+      let last = -1;
+      for (let i = 0; i < 8; i++) {
+        if (mine !== settleSeq) return;
+        const el = getEl();
+        if (!el) return;
+        // 复用既有“合不合该滚”判定：锁期/脱离跟随的非强制路径在此短路，不抢控制权。
+        if (!scrollIfNeeded(force)) return;
+        const h = el.scrollHeight;
+        if (h === last) return;
+        last = h;
+        await new Promise<void>((resolve) => setTimeout(resolve, 30));
+      }
+    } catch {
+      /* 稳定收敛永不冒泡，失败保持当前落位 */
+    }
+  }
   function forceToBottom(): void {
-    scrollIfNeeded(true);
+    if (opts.whenReady) void settleToBottom(true);
+    else scrollIfNeeded(true);
   }
   function scheduleToBottom(): void {
     if (raf) cancelAnimationFrame(raf);
