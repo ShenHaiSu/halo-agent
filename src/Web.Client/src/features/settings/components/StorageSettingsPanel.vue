@@ -102,6 +102,21 @@
           <div class="text-[11px] text-secondary font-mono">合计：{{ formatBytes(breakdown.totalBytes) }}</div>
           <div v-if="databaseDetails.length > 0" class="space-y-1.5 border-t border-subtle pt-2" data-testid="storage-database-details">
             <div class="text-xs font-medium text-secondary">历史库双口径（物理总量不变，仅解释“删会话后文件为何没立刻缩小”）</div>
+            <div class="flex items-center gap-2 flex-wrap pt-0.5" data-testid="storage-list-search-bar">
+              <n-input
+                v-model:value="storageSearchQuery"
+                size="small"
+                placeholder="搜索工作区名称或 ID"
+                clearable
+                class="font-mono text-xs min-w-52 flex-1"
+                data-testid="storage-list-search"
+              >
+                <template #prefix><Search class="w-3.5 h-3.5 text-secondary" /></template>
+              </n-input>
+              <span v-if="hasQuery" class="text-[11px] text-secondary font-mono" data-testid="storage-list-match-count">
+                命中 {{ matchCount }} 个
+              </span>
+            </div>
             <div class="text-[11px] text-secondary font-mono" data-testid="storage-database-summary">
               主库已用页 {{ formatBytes(maintenanceSummary.totalUsedPageBytes) }} · 可压缩回收
               {{ formatBytes(maintenanceSummary.totalReclaimableBytes) }} · 备份 {{ formatBytes(maintenanceSummary.totalBackupBytes) }} ·
@@ -109,7 +124,7 @@
             </div>
             <div class="text-[11px] text-secondary">瞬时估算，不等同于文件系统实际分配；统计失败行不计入可回收估算。</div>
             <div
-              v-for="detail in databaseDetails"
+              v-for="detail in visibleDatabaseDetails"
               :key="detail.workspaceId"
               class="font-mono text-[11px]"
               :data-testid="`database-detail-${detail.workspaceId}`"
@@ -124,7 +139,11 @@
                   :data-testid="`copy-workspace-${detail.workspaceId}`"
                   @click="handleCopyWorkspaceId(detail.workspaceId)"
                 >
-                  {{ detail.workspaceId }} </n-button
+                  {{
+                    displayNameOf(detail.workspaceId, workspaceNameMap) === detail.workspaceId
+                      ? detail.workspaceId
+                      : `${displayNameOf(detail.workspaceId, workspaceNameMap)}（${detail.workspaceId}）`
+                  }} </n-button
                 >：已用 {{ formatBytes(detail.usedPageBytes) }} / 空闲 {{ formatBytes(detail.reclaimablePageBytes) }} / 备份
                 {{ formatBytes(detail.backupBytes) }} / WAL
                 {{ formatBytes(detail.walBytes + detail.shmBytes) }}
@@ -139,16 +158,45 @@
                   :data-testid="`copy-workspace-${detail.workspaceId}`"
                   @click="handleCopyWorkspaceId(detail.workspaceId)"
                 >
-                  {{ detail.workspaceId }} </n-button
+                  {{
+                    displayNameOf(detail.workspaceId, workspaceNameMap) === detail.workspaceId
+                      ? detail.workspaceId
+                      : `${displayNameOf(detail.workspaceId, workspaceNameMap)}（${detail.workspaceId}）`
+                  }} </n-button
                 >：数据库明细不可用（{{ detail.warning || '未测量' }}），不显示 0 字节进度
               </template>
             </div>
+            <div v-if="hasQuery && matchCount === 0" class="text-[11px] text-secondary py-1" data-testid="storage-list-no-match">
+              没有匹配「{{ storageSearchQuery.trim() }}」的工作区，清空搜索可恢复列表
+            </div>
+            <div
+              v-if="!hasQuery && sortedDatabaseDetails.length > TOP_WORKSPACE_COUNT"
+              class="flex items-center gap-2 flex-wrap pt-1 text-[11px] text-secondary"
+              data-testid="storage-list-fold-hint"
+            >
+              <span>
+                共 {{ sortedDatabaseDetails.length }} 个工作区，仅显示占用前 {{ TOP_WORKSPACE_COUNT }} 名
+                <template v-if="hiddenCount > 0">（其余 {{ hiddenCount }} 个已折叠）</template>
+              </span>
+              <n-button
+                text
+                size="tiny"
+                type="primary"
+                data-testid="storage-list-toggle"
+                @click="storageListExpanded = !storageListExpanded"
+              >
+                {{ storageListExpanded ? '收起' : '展开全部' }}
+              </n-button>
+            </div>
             <div class="flex items-center gap-2 flex-wrap pt-1">
-              <n-input
+              <n-select
                 v-model:value="maintenanceWorkspaceId"
                 size="small"
-                placeholder="输入工作区 ID（如 ws_xxx），默认首个已测量工作区"
-                class="font-mono text-xs min-w-52 flex-1"
+                filterable
+                clearable
+                :options="maintenanceWorkspaceOptions"
+                placeholder="选择或搜索工作区（名称 / ID），默认首个已测量工作区"
+                class="min-w-52 flex-1"
                 data-testid="maintenance-workspace-input"
               />
               <n-button
@@ -422,8 +470,10 @@ import {
   Trash2,
   History,
   PieChart,
+  Search,
 } from 'lucide-vue-next';
 import { useSystemStore } from '@/stores/systemStore';
+import { useWorkspaceStore } from '@/stores/workspaceStore';
 import { formatSmartBytesShort } from '@shared/utils/formatSmartBytes';
 import type { StorageBreakdown, StorageValidationResult } from '@shared/bridge/hostBridge';
 import {
@@ -436,11 +486,20 @@ import {
   isLogChannelEmpty,
 } from '../composables/storageDisplay';
 import { selectDatabaseDetails, summarizeDatabaseDetails, useStorageMaintenance } from '../composables/useStorageMaintenance';
+import {
+  TOP_WORKSPACE_COUNT,
+  buildWorkspaceDisplayNameMap,
+  displayNameOf,
+  filterWorkspaceStorage,
+  selectVisibleWorkspaceStorage,
+  sortWorkspaceStorageByOccupancy,
+} from '../composables/workspaceStorageList';
 import { copyTextToClipboard } from '@features/session/utils/historyAnchor';
 import StorageDiagnosticCard from './StorageDiagnosticCard.vue';
 import StorageEventTimelineCard from './StorageEventTimelineCard.vue';
 
 const systemStore = useSystemStore();
+const workspaceStore = useWorkspaceStore();
 const message = useMessage();
 const dialog = useDialog();
 const maintenance = useStorageMaintenance();
@@ -451,11 +510,40 @@ const maintenanceWorkspaceId = ref('');
 const databaseDetails = computed(() => selectDatabaseDetails(breakdown.value));
 const maintenanceSummary = computed(() => summarizeDatabaseDetails(databaseDetails.value));
 const activeMaintenanceWorkspaceId = computed(() => {
-  const input = maintenanceWorkspaceId.value.trim();
+  const input = (maintenanceWorkspaceId.value ?? '').trim();
   if (input) return input;
   const firstMeasured = databaseDetails.value.find((d) => d.measured);
   return firstMeasured?.workspaceId ?? databaseDetails.value[0]?.workspaceId ?? '';
 });
+
+const storageSearchQuery = ref('');
+const storageListExpanded = ref(false);
+const workspaceNameMap = computed(() => buildWorkspaceDisplayNameMap(workspaceStore.workspaces || []));
+const sortedDatabaseDetails = computed(() => sortWorkspaceStorageByOccupancy(databaseDetails.value));
+const matchedDatabaseDetails = computed(() =>
+  filterWorkspaceStorage(sortedDatabaseDetails.value, storageSearchQuery.value, workspaceNameMap.value)
+);
+const visibleDatabaseDetails = computed(() =>
+  selectVisibleWorkspaceStorage(sortedDatabaseDetails.value, storageSearchQuery.value, workspaceNameMap.value, storageListExpanded.value)
+);
+const hiddenCount = computed(() => Math.max(0, matchedDatabaseDetails.value.length - visibleDatabaseDetails.value.length));
+const matchCount = computed(() => matchedDatabaseDetails.value.length);
+const hasQuery = computed(() => storageSearchQuery.value.trim().length > 0);
+
+interface WorkspaceOption {
+  label: string;
+  value: string;
+}
+
+const maintenanceWorkspaceOptions = computed<WorkspaceOption[]>(() =>
+  sortedDatabaseDetails.value.map((d) => {
+    const title = displayNameOf(d.workspaceId, workspaceNameMap.value);
+    return {
+      label: title === d.workspaceId ? d.workspaceId : `${title}（${d.workspaceId}）`,
+      value: d.workspaceId,
+    };
+  })
+);
 
 const showMigrationDialog = ref(false);
 const pendingTargetPath = ref('');
@@ -552,6 +640,9 @@ watch(pendingTargetPath, (value) => {
 
 onMounted(() => {
   void loadBreakdown();
+  void workspaceStore.loadWorkspaces().catch(() => {
+    /* 名称映射失败不阻断存储分布：未命中回退 workspaceId */
+  });
 });
 onUnmounted(() => {
   if (validationTimer) clearTimeout(validationTimer);
