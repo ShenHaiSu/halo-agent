@@ -39,7 +39,7 @@ public sealed partial class WorkspaceSessionService : IWorkspaceSessionService
         _cancelSessionTree = cancelSessionTree;
     }
 
-    internal SessionOperationCoordinator OperationCoordinator => _operationCoordinator;
+    public SessionOperationCoordinator OperationCoordinator => _operationCoordinator;
 
     internal WorkspaceLifecycleGate LifecycleGate => _lifecycleGate;
 
@@ -345,6 +345,7 @@ public sealed partial class WorkspaceSessionService : IWorkspaceSessionService
             .ConfigureAwait(false);
         return sessions
             .Where(s => !string.Equals(s.AgentRole, "sub", StringComparison.OrdinalIgnoreCase))
+            .Where(s => s.DeletedAtUtc == null)
             .OrderByDescending(s => s.IsPinned)
             .ThenByDescending(s => s.UpdatedAtUtc)
             .ToList();

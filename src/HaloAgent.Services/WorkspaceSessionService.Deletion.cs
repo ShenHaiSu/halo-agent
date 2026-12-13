@@ -16,6 +16,228 @@ public sealed partial class WorkspaceSessionService : IWorkspaceSessionService
     private static readonly TimeSpan WorkspaceExclusiveTimeout = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan AppendLockTimeout = TimeSpan.FromSeconds(5);
 
+    // 挂起删除（墓碑）续删闸门：同一时刻只允许一个 sweep 在途，与 append 锁无关、永不掐写。
+    private readonly SemaphoreSlim _pendingDeletionSweepGate = new(1, 1);
+    private int _pendingDeletionInFlight;
+
+    /// <summary>
+    /// 挂起删除：仅在会话级追加锁内落盘墓碑（DeletedAtUtc），不取消任何回合、不排队工作区独占门，
+    /// 因此在途回合的共享租约与后续 append 不受影响；回合自然收尾后由 sweep 物理清树。
+    /// 标记与 AppendSessionMessageAsync 的读-改-写共用同一把追加锁，墓碑不会被在途旧拷贝冲掉。
+    /// </summary>
+    public async Task<SessionDeletionResult> MarkSessionPendingDeletionAsync(
+        string workspaceId,
+        string sessionId,
+        CancellationToken ct = default
+    )
+    {
+        if (string.IsNullOrWhiteSpace(workspaceId) || string.IsNullOrWhiteSpace(sessionId))
+            return DeletionFailure("INVALID_SESSION", "工作区 ID 与会话 ID 不能为空");
+
+        string wsId = workspaceId.Trim();
+        string rootId = sessionId.Trim();
+        if (
+            !SessionDirectoryDeletion.TryResolveWorkspaceDirectory(
+                _sessionRepository.Storage,
+                wsId,
+                out _
+            )
+            || !SessionDirectoryDeletion.TryResolveSessionDirectory(
+                _sessionRepository.Storage,
+                wsId,
+                rootId,
+                out _
+            )
+        )
+            return DeletionFailure("INVALID_SESSION", "工作区 ID 或会话 ID 路径不合法");
+
+        try
+        {
+            // 整树收集（墓碑节点保留在索引中，收集不受墓碑过滤影响）。
+            var sessions = await _sessionRepository
+                .LoadSessionsIndexStrictAsync(wsId, ct)
+                .ConfigureAwait(false);
+            var tree = await CollectDeletionTreeAsync(wsId, rootId, sessions, ct)
+                .ConfigureAwait(false);
+            if (tree.RootMissing)
+                return DeletionNotFound();
+            if (tree.ErrorCode != null)
+                return DeletionFailure(tree.ErrorCode, "会话树结构无效，未执行删除");
+
+            var deletedAt = DateTime.UtcNow;
+            foreach (SessionDeletionNode node in tree.Nodes)
+            {
+                var appendLock = GetSessionAppendLock(node.SessionId);
+                await appendLock.WaitAsync(ct).ConfigureAwait(false);
+                try
+                {
+                    var meta = await _sessionRepository
+                        .LoadSessionMetaAsync(wsId, node.SessionId, ct)
+                        .ConfigureAwait(false);
+                    if (meta == null)
+                    {
+                        // meta 缺失（含已删后重试）按索引条目合成状态写回，避免整对象回写丢字段。
+                        var indexed = sessions.FirstOrDefault(s =>
+                            string.Equals(s.Id, node.SessionId, StringComparison.OrdinalIgnoreCase)
+                        );
+                        if (indexed == null)
+                            continue;
+                        meta = indexed;
+                    }
+                    if (meta.DeletedAtUtc != null)
+                        continue;
+                    meta.DeletedAtUtc = deletedAt;
+                    meta.UpdatedAtUtc = deletedAt;
+                    await _sessionRepository
+                        .SaveSessionMetaAsync(wsId, meta, ct)
+                        .ConfigureAwait(false);
+                    await _sessionRepository
+                        .MutateSessionsIndexAsync(
+                            wsId,
+                            list =>
+                            {
+                                int idx = list.FindIndex(s =>
+                                    string.Equals(
+                                        s.Id,
+                                        node.SessionId,
+                                        StringComparison.OrdinalIgnoreCase
+                                    )
+                                );
+                                if (idx >= 0)
+                                {
+                                    list[idx].DeletedAtUtc = meta!.DeletedAtUtc;
+                                    list[idx].UpdatedAtUtc = meta.UpdatedAtUtc;
+                                }
+                            },
+                            ct
+                        )
+                        .ConfigureAwait(false);
+                }
+                finally
+                {
+                    appendLock.Release();
+                }
+            }
+
+            LogDeletion(
+                $"workspaceId={wsId} root={rootId} stage=PendingDeletionMarked sessions={string.Join(",", tree.Nodes.Select(node => node.SessionId))}"
+            );
+            SchedulePendingDeletionSweep();
+            return new SessionDeletionResult
+            {
+                Outcome = SessionDeletionOutcome.PendingDeletion,
+                ErrorCode = "SESSION_DELETION_PENDING",
+                DestructiveCommitCompleted = false,
+                DeletedSessionIds = Array.Empty<string>(),
+                ResidualSessionIds = tree.Nodes.Select(node => node.SessionId).ToList(),
+                Database = SessionDeletionStage.NotRequested,
+                Directories = SessionDeletionStage.NotRequested,
+                Index = SessionDeletionStage.NotRequested,
+            };
+        }
+        catch (OperationCanceledException)
+        {
+            return DeletionFailure("DELETE_CANCELLED", $"workspaceId={wsId} sessionId={rootId}");
+        }
+        catch (Exception ex)
+        {
+            return DeletionFailure(
+                "SESSION_DELETE_ERROR",
+                $"workspaceId={wsId} sessionId={rootId} stage=PendingDeletion exception={ex.GetType().Name}"
+            );
+        }
+    }
+
+    /// <summary>
+    /// 扫描全部工作区的墓碑会话并物理清树（经 DeleteSessionTreeAsync 的既有链：先备份、单事务删 DB、再删目录与索引）。
+    /// 供回合收尾调度与启动恢复调用；忙碌中的树跳过、由下一次 sweep 或启动恢复续删。幂等。
+    /// </summary>
+    public async Task<int> DeletePendingSessionsAsync(CancellationToken ct = default)
+    {
+        if (!await _pendingDeletionSweepGate.WaitAsync(0, ct).ConfigureAwait(false))
+            return 0;
+        try
+        {
+            int deleted = 0;
+            foreach (
+                var workspace in await _sessionRepository
+                    .LoadWorkspacesIndexAsync(ct)
+                    .ConfigureAwait(false)
+            )
+            {
+                List<SessionMetadata> sessions;
+                try
+                {
+                    sessions = await _sessionRepository
+                        .LoadSessionsIndexStrictAsync(workspace.Id, ct)
+                        .ConfigureAwait(false);
+                }
+                catch
+                {
+                    continue;
+                }
+                var roots = sessions
+                    .Where(s => s.DeletedAtUtc != null)
+                    .Where(s => string.IsNullOrWhiteSpace(s.ParentSessionId))
+                    .Select(s => s.Id.Trim())
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+                foreach (string rootId in roots)
+                {
+                    var result = await DeleteSessionTreeAsync(workspace.Id, rootId, ct)
+                        .ConfigureAwait(false);
+                    if (result.Outcome == SessionDeletionOutcome.Deleted)
+                        deleted++;
+                    else if (result.Outcome == SessionDeletionOutcome.PendingDeletion)
+                    {
+                        // 仍有回合在途：保留墓碑，等待收尾后下一次 sweep（或启动恢复）续删。
+                    }
+                    else
+                    {
+                        LogDeletion(
+                            $"workspaceId={workspace.Id} root={rootId} stage=PendingDeletionSweep outcome={result.Outcome} code={result.ErrorCode}"
+                        );
+                    }
+                }
+            }
+            return deleted;
+        }
+        finally
+        {
+            _pendingDeletionSweepGate.Release();
+        }
+    }
+
+    private void SchedulePendingDeletionSweep()
+    {
+        if (Interlocked.Exchange(ref _pendingDeletionInFlight, 1) == 1)
+            return;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await DeletePendingSessionsAsync(CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                try
+                {
+                    HaloLogger.App.Warn(
+                        "[SessionDeletion] pending sweep failed exception=" + ex.GetType().Name
+                    );
+                }
+                catch
+                {
+                    // 日志失败不得改变删除阶段结果。
+                }
+            }
+            finally
+            {
+                Volatile.Write(ref _pendingDeletionInFlight, 0);
+            }
+        });
+    }
+
     public async Task<SessionDeletionResult> DeleteSessionTreeAsync(
         string workspaceId,
         string sessionId,
@@ -54,16 +276,16 @@ public sealed partial class WorkspaceSessionService : IWorkspaceSessionService
             if (tree.ErrorCode != null)
                 return DeletionFailure(tree.ErrorCode, "会话树结构无效，未执行删除");
 
-            try
+            // 已墓碑（挂起删除在途）：回合租约仍在则直接回 PendingDeletion 等收尾；
+            // 租约已释放（sweep/启动恢复续删）则继续走既有物理删链，不在此短路。
+            bool rootTombstoned = initialSessions.Any(s =>
+                string.Equals(s.Id, rootId, StringComparison.OrdinalIgnoreCase)
+                && s.DeletedAtUtc != null
+            );
+            if (rootTombstoned && _operationCoordinator.IsHeld(wsId, rootId))
             {
-                (cancelSessionTree ?? _cancelSessionTree)?.Invoke(rootId);
-            }
-            catch (Exception ex)
-            {
-                return DeletionFailure(
-                    "CANCEL_FAILED",
-                    $"workspaceId={wsId} sessionId={rootId} stage=Cancel exception={ex.GetType().Name}"
-                );
+                SchedulePendingDeletionSweep();
+                return PendingDeletionResult(tree);
             }
 
             using var workspaceLease = await _lifecycleGate
@@ -85,11 +307,35 @@ public sealed partial class WorkspaceSessionService : IWorkspaceSessionService
 
             string? busyCode = FindBusyCode(wsId, tree.Nodes, finalSessions);
             if (busyCode != null)
+            {
+                // 忙碌时若根已墓碑 → 挂起等待回合收尾（不取消、不失败）；未墓碑保持原失败语义。
+                if (
+                    finalSessions.Any(s =>
+                        string.Equals(s.Id, rootId, StringComparison.OrdinalIgnoreCase)
+                        && s.DeletedAtUtc != null
+                    )
+                )
+                {
+                    SchedulePendingDeletionSweep();
+                    return PendingDeletionResult(tree);
+                }
                 return DeletionFailure(
                     busyCode,
                     $"workspaceId={wsId} stage=BusyCheck sessions={string.Join(",", tree.Nodes.Select(node => node.SessionId))}"
                 );
-
+            }
+            // 忙碌检查通过后才掐子代理：不再在独占门排队期取消，避免不可回滚的先掐后查。
+            try
+            {
+                (cancelSessionTree ?? _cancelSessionTree)?.Invoke(rootId);
+            }
+            catch (Exception ex)
+            {
+                return DeletionFailure(
+                    "CANCEL_FAILED",
+                    $"workspaceId={wsId} sessionId={rootId} stage=Cancel exception={ex.GetType().Name}"
+                );
+            }
             if (
                 !_operationCoordinator.TryAcquireBatch(
                     wsId,
@@ -210,6 +456,19 @@ public sealed partial class WorkspaceSessionService : IWorkspaceSessionService
             );
         }
     }
+
+    private static SessionDeletionResult PendingDeletionResult(SessionDeletionTreeResult tree) =>
+        new()
+        {
+            Outcome = SessionDeletionOutcome.PendingDeletion,
+            ErrorCode = "SESSION_DELETION_PENDING",
+            DestructiveCommitCompleted = false,
+            DeletedSessionIds = Array.Empty<string>(),
+            ResidualSessionIds = tree.Nodes.Select(node => node.SessionId).ToList(),
+            Database = SessionDeletionStage.NotRequested,
+            Directories = SessionDeletionStage.NotRequested,
+            Index = SessionDeletionStage.NotRequested,
+        };
 
     private async Task<SessionDeletionTreeResult> CollectDeletionTreeAsync(
         string workspaceId,

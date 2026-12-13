@@ -99,6 +99,19 @@ public interface IWorkspaceSessionService : ITokenBudgetSessionSource
         CancellationToken ct = default
     );
 
+    /// <summary>
+    /// 挂起删除：仅在会话级追加锁内落盘墓碑（不取消任何回合、不排队工作区独占门），
+    /// 并登记后台续删。回合自然收尾后由 DeletePendingSessionsAsync 物理清树。
+    /// </summary>
+    Task<SessionDeletionResult> MarkSessionPendingDeletionAsync(
+        string workspaceId,
+        string sessionId,
+        CancellationToken ct = default
+    );
+
+    /// <summary>扫描全部工作区的墓碑会话并清树；供回合收尾与启动恢复调用，幂等。</summary>
+    Task<int> DeletePendingSessionsAsync(CancellationToken ct = default);
+
     /// <summary>严格级联删除会话树：先备份，数据库单事务提交，再清理目录与索引并报告残留。</summary>
     Task<SessionDeletionResult> DeleteSessionTreeAsync(
         string workspaceId,

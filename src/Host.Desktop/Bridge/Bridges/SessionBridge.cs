@@ -10,6 +10,7 @@ using HaloAgent.Infrastructure.Network;
 using HaloAgent.Infrastructure.Storage;
 using HaloAgent.LlmGateway;
 using HaloAgent.LlmGateway.Models;
+using HaloAgent.Services;
 using HaloAgent.Tools;
 using Host.Desktop.Infrastructure.Config;
 
@@ -429,11 +430,23 @@ public sealed partial class HostBridgeFacade
 
         try
         {
-            Action<string>? cancelTree =
-                _subCoordinator == null ? null : id => _subCoordinator.CancelTree(id);
-            var result = await _workspaceSessionService
-                .DeleteSessionTreeAsync(workspaceId.Trim(), sessionId.Trim(), default, cancelTree)
-                .ConfigureAwait(false);
+            // 运行中/忙碌会话走挂起删除：仅落墓碑、回合自然收尾后物理清树，不取消任何 CTS；
+            // 空闲会话直接物理删除。
+            bool busy =
+                _workspaceSessionService is WorkspaceSessionService concrete
+                && concrete.OperationCoordinator.IsHeld(workspaceId.Trim(), sessionId.Trim());
+            var result = busy
+                ? await _workspaceSessionService
+                    .MarkSessionPendingDeletionAsync(workspaceId.Trim(), sessionId.Trim())
+                    .ConfigureAwait(false)
+                : await _workspaceSessionService
+                    .DeleteSessionTreeAsync(
+                        workspaceId.Trim(),
+                        sessionId.Trim(),
+                        default,
+                        _subCoordinator == null ? null : id => _subCoordinator.CancelTree(id)
+                    )
+                    .ConfigureAwait(false);
             return HaloAgent.Bridge.Contracts.BridgeResponse<SessionDeletionResultDto>.Success(
                 SessionDeletionResultDto.FromResult(result),
                 result.Outcome switch
@@ -441,6 +454,7 @@ public sealed partial class HostBridgeFacade
                     SessionDeletionOutcome.Deleted => "会话已删除",
                     SessionDeletionOutcome.Partial => "会话数据已删除，但存在目录或索引残留",
                     SessionDeletionOutcome.NotFound => "会话不存在",
+                    SessionDeletionOutcome.PendingDeletion => "会话正在运行，已挂起：生成结束将自动删除",
                     _ => DeletionErrorMessage(result.ErrorCode),
                 }
             );

@@ -12,6 +12,7 @@ public enum SessionDeletionOutcome
     Partial,
     Failed,
     NotFound,
+    PendingDeletion,
 }
 
 /// <summary>会话树删除的存储阶段状态。</summary>
