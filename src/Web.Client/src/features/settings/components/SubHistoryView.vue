@@ -5,7 +5,7 @@
       class="sticky top-0 z-10 rounded-md border border-subtle bg-elevated px-3 py-2 text-xs flex items-center gap-2 flex-wrap"
     >
       <span>子会话 {{ detail?.label || activeLabel }} </span>
-      <span data-testid="sub-status-badge" class="font-mono">{{ detail?.status || 'unknown' }}</span>
+      <span data-testid="sub-status-badge" class="font-mono" :title="detail?.status || 'unknown'">{{ statusLabel }}</span>
       <span v-if="detail?.taskPrompt" class="text-secondary truncate max-w-[320px]" :title="detail.taskPrompt"
         >{{ taskShort }} <button data-testid="sub-task-toggle" @click="showFull = !showFull">{{ showFull ? '收起' : '展开' }}</button></span
       >
@@ -57,6 +57,7 @@ import { computed, onMounted, onUnmounted, ref, watch, type ComponentPublicInsta
 import { useSubSessionStore } from '@/stores/subSessionStore';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
 import { useTimelineNav } from '@features/agent/composables/useTimelineNav';
+import { getSubSessionStatusMeta } from '@shared/ui/subSessionStatus';
 import type { UnifiedChatMessage } from '@shared/bridge/hostBridge';
 import { useMessage } from 'naive-ui';
 
@@ -71,6 +72,7 @@ const messages = computed(() => sub.messages);
 const loading = computed(() => sub.loading);
 const error = computed(() => sub.error);
 const activeLabel = computed(() => sub.activeSubLabel || sub.activeSubId.slice(-6));
+const statusLabel = computed(() => getSubSessionStatusMeta(detail.value?.status || 'unknown').label);
 const isRunning = computed(() => detail.value?.status === 'running' || detail.value?.status === 'pending');
 const taskShort = computed(() => {
   const t = detail.value?.taskPrompt || '';
@@ -78,9 +80,7 @@ const taskShort = computed(() => {
   return t.length > 80 ? t.slice(0, 80) + '…' : t;
 });
 const items = computed(() => buildTimelineItems(messages.value || []));
-function buildTimelineItems(
-  msgs: UnifiedChatMessage[]
-): Array<{
+function buildTimelineItems(msgs: UnifiedChatMessage[]): Array<{
   key: string;
   kind: string;
   msg?: UnifiedChatMessage;

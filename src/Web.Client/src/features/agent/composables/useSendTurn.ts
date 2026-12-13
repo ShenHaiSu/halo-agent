@@ -26,15 +26,16 @@ export function useSendTurn(c: ComposerApi) {
   const subWaiting = computed(() => cards.subAgents?.waiting === true);
   const subDone = computed(() => cards.subAgents?.done ?? 0);
   const subTotal = computed(() => cards.subAgents?.total ?? 0);
-  async function openFirstSub(): Promise<void> {
+  /** 打开最新创建的子会话（列表按创建时间倒序，首项即最新创建）。 */
+  async function openLatestSub(): Promise<void> {
     try {
       const s = useSubSessionStore();
       const wsId = workspaceStore.activeWorkspaceId || '';
       const parent = workspaceStore.activeSessionId || '';
       if (!wsId || !parent) return;
       await s.refreshList(wsId, parent);
-      const first = s.subs[0];
-      if (first) await s.enterSub(wsId, parent, first.id);
+      const latest = s.subs[0];
+      if (latest) await s.enterSub(wsId, parent, latest.id);
     } catch {
       /* ignore */
     }
@@ -211,6 +212,6 @@ export function useSendTurn(c: ComposerApi) {
     }
     unsubs = [];
   });
-  return { canSend, subWaiting, subDone, subTotal, openFirstSub, handleSend, handleStop };
+  return { canSend, subWaiting, subDone, subTotal, openLatestSub, handleSend, handleStop };
 }
 export type SendTurn = ReturnType<typeof useSendTurn>;

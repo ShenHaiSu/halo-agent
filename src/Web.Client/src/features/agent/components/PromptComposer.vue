@@ -30,7 +30,7 @@
     @open-picker="c.openPicker()"
     @send="send.handleSend()"
     @stop="send.handleStop()"
-    @open-sub="send.openFirstSub()"
+    @open-sub="send.openLatestSub()"
     @slash-select="c.slash.select($event)"
     @slash-hover="c.slash.index = $event"
     @slash-close="c.slash.close()"
