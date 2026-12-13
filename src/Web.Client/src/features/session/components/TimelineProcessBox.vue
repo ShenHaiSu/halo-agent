@@ -110,7 +110,11 @@
             <button class="underline" :data-testid="`timeline-final-retry-${turn.turnId}`" @click.stop="reloadFinal">重试</button>
           </span>
         </template>
-        <div v-else-if="finalLoading" class="text-[11px] text-secondary" :data-testid="`timeline-final-loading-${turn.turnId}`">
+        <div
+          v-else-if="finalLoading"
+          class="text-[11px] text-secondary final-loading-skeleton"
+          :data-testid="`timeline-final-loading-${turn.turnId}`"
+        >
           全文加载中…<span v-if="turn.finalPreview" class="opacity-70">{{ turn.finalPreview }}</span>
         </div>
         <div v-else-if="finalError" class="text-[11px] text-secondary" :data-testid="`timeline-final-error-${turn.turnId}`">
@@ -592,6 +596,18 @@ onUnmounted(() => {
   ++finalRequestVersion; // 丢弃在途响应
   clearCollapseTimer();
 });
+
+defineExpose({
+  /** 正文是否仍在异步加载中。 */
+  isFinalLoading: computed(() => finalLoading.value),
+  /** 已就绪：非加载中，且（有全文 / 已确认缺失 / 加载失败已落定错误态 / 本就无正文块）。 */
+  isFinalReady: computed(
+    () => !finalLoading.value && (!!finalMarkdown.value || !!finalMissing.value || !!finalError.value || !hasFinalBlock.value)
+  ),
+  hasFinalBlock,
+  finalMarkdown: computed(() => finalMarkdown.value),
+  reloadFinal,
+});
 </script>
 
 <style scoped>
@@ -621,5 +637,9 @@ onUnmounted(() => {
 .timeline-process-body {
   content-visibility: auto;
   contain-intrinsic-size: auto 120px;
+}
+/* 加载期占位，就绪后该行被全文替换、占位自然消失，不留白。 */
+.final-loading-skeleton {
+  min-height: 120px;
 }
 </style>

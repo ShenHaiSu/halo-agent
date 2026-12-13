@@ -4,6 +4,7 @@ import type { ComponentPublicInstance } from 'vue';
 import type { TimelineEntry } from '@features/session/utils/turnGroup';
 import { createBottomPin, PIN_TOLERANCE_PX, useFollowMode } from './useTimelineNav';
 import type { TimelineNav } from './useTimelineNav';
+import { waitForLatestReady } from './timelineReadyRegistry';
 import { isP4SubOn } from '@features/need02/utils/need02Flags';
 import type { Need02Flags } from '@features/need02/utils/need02Flags';
 import { useUiStore } from '@/stores/uiStore';
@@ -38,7 +39,9 @@ export function useTimelineWindow(deps: WindowDeps) {
     isLocked: () => performance.now() < uiStore.jumpLockUntil,
     release: () => uiStore.releaseJumpLock(),
     isFollowing: () => follow.pinnedRef.value === true,
+    whenReady: () => waitForLatestReady(3000),
   });
+  deps.nav.setBottomSettler(() => pin.forceToBottom());
   const paneVisible = ref(true);
   const setPaneVisible = (v: boolean): void => {
     paneVisible.value = v;

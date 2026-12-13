@@ -4,8 +4,8 @@
     class="right-rail-trigger"
     :class="{ 'is-open': ui.rightRailOpen }"
     data-testid="right-rail-trigger"
-    :title="`历史目录与目标${pctText}`"
-    aria-label="打开右侧栏：历史目录与目标"
+    :title="`目标、历史目录与子会话${pctText}`"
+    aria-label="打开右侧栏：目标、历史目录与子会话"
     @click="onClick"
   >
     <component :is="ui.rightRailOpen ? PanelRightClose : PanelRightOpen" class="w-4 h-4" />

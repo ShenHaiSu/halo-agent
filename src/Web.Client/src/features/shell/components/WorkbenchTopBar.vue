@@ -16,11 +16,13 @@
         </button>
         <template v-if="subStore.mode === 'sub'">
           <span class="text-secondary/60 shrink-0">/</span>
-          <n-dropdown :options="subOptions" trigger="click" data-testid="topbar-sub-dropdown" @select="onSelectSub">
-            <span data-testid="topbar-sub-crumb" class="truncate max-w-[260px] cursor-pointer text-accent" :title="subCrumbTitle"
-              >{{ subStore.activeSubLabel }}({{ subStore.shortId }}) ▾</span
-            >
-          </n-dropdown>
+          <SubSessionSwitcher
+            :subs="subStore.subs"
+            :active-sub-id="subStore.activeSubId"
+            :trigger-label="subStore.activeSubLabel"
+            @select="onSelectSub"
+            @open="onSubPanelOpen"
+          />
         </template>
       </div>
     </div>
@@ -212,6 +214,8 @@ import { useAgentTurn } from '@features/agent/stores/useAgentTurn';
 import { useAgentTelemetry } from '@features/agent/stores/useAgentTelemetry';
 import { useAskUserStore } from '@/stores/askUserStore';
 import { useSubSessionStore } from '@/stores/subSessionStore';
+import SubSessionSwitcher from '@features/shell/components/SubSessionSwitcher.vue';
+import { getSubSessionStatusMeta } from '@shared/ui/subSessionStatus';
 import type { ModelConfig } from '@shared/bridge/hostBridge';
 
 const emit = defineEmits<{
@@ -226,49 +230,18 @@ const agentTelemetry = useAgentTelemetry();
 const subStore = useSubSessionStore();
 const { activeSession, budgetStatus, budgetError } = storeToRefs(workspaceStore);
 
-// 子会话专注模式：状态胶囊（detail 优先，列表 subStatus 兜底）
-const subRawStatus = computed(() => {
-  const d = String(subStore.detail?.status || '').toLowerCase();
-  if (d) return d;
+// 子会话专注模式：状态胶囊（detail 优先，列表 subStatus 兜底；文案/类型走共享纯函数，取数优先级不变）
+const subStatusMeta = computed(() => {
+  const detailStatus = String(subStore.detail?.status || '').trim();
+  if (detailStatus) return getSubSessionStatusMeta(detailStatus);
   const hit = subStore.subs.find((s) => s.id === subStore.activeSubId);
-  return String(hit?.subStatus || 'unknown').toLowerCase();
+  return getSubSessionStatusMeta(hit?.subStatus || 'unknown');
 });
-const subStatusText = computed(() => {
-  switch (subRawStatus.value) {
-    case 'running':
-      return '子会话运行中';
-    case 'pending':
-      return '子会话排队中';
-    case 'succeeded':
-      return '子会话已完成';
-    case 'failed':
-      return '子会话失败';
-    case 'cancelled':
-      return '子会话已取消';
-    case 'truncated':
-      return '子会话截断停止';
-    default:
-      return '子会话';
-  }
-});
-const subStatusType = computed<'info' | 'warning' | 'success' | 'error' | 'default'>(() => {
-  switch (subRawStatus.value) {
-    case 'running':
-      return 'info';
-    case 'pending':
-    case 'truncated':
-      return 'warning';
-    case 'succeeded':
-      return 'success';
-    case 'failed':
-      return 'error';
-    default:
-      return 'default';
-  }
-});
+const subStatusText = computed(() => subStatusMeta.value.capsuleLabel);
+const subStatusType = computed(() => subStatusMeta.value.tagType);
 const subStatusTitle = computed(() => {
   const d = subStore.detail;
-  const bits = [`status=${d?.status || subRawStatus.value}`, `label=${d?.label || subStore.activeSubLabel || '-'}`];
+  const bits = [`status=${d?.status || subStatusMeta.value.status || 'unknown'}`, `label=${d?.label || subStore.activeSubLabel || '-'}`];
   if (d?.errorMessage) bits.push(`原因:${d.errorMessage}`);
   return bits.join(' · ');
 });
@@ -277,7 +250,6 @@ const subTokenText = computed(() => {
   if (!d) return '';
   return `IN ${d.inputTokens} / OUT ${d.outputTokens}`;
 });
-const subCrumbTitle = computed(() => `${subStore.activeSubLabel} (${subStore.shortId})`);
 // need22-P3 G6：budget/refreshAll 失败顶栏⚠角标（统一 {code,message}，点击重试）
 const budgetWarnText = computed(() => {
   const b = budgetError.value;
@@ -292,9 +264,6 @@ function onBudgetWarnClick(): void {
   }
 }
 const { providersDoc, activeProvider, activeModel } = storeToRefs(configStore);
-const subOptions = computed(() =>
-  subStore.subs.map((s) => ({ label: `${(s.subLabel || s.title || '').slice(0, 12)}(${String(s.id).slice(-6)})`, key: s.id }))
-);
 function onBackMain() {
   subStore.exitSub();
 }
@@ -304,7 +273,16 @@ function onCrumbMain() {
 function onSelectSub(key: string) {
   const wsId = workspaceStore.activeWorkspaceId || '';
   const parent = workspaceStore.activeSessionId || '';
-  if (wsId && parent && key) void subStore.enterSub(wsId, parent, key);
+  if (!wsId || !parent || !key) return;
+  // 同 id 短路在切换面板组件层已处理（仅关面板）；到此一律为异 id 才进子会话。
+  if (key === subStore.activeSubId) return;
+  void subStore.enterSub(wsId, parent, key);
+}
+function onSubPanelOpen() {
+  // 打开面板时后台刷新一次列表（不阻塞开面板；失败沿用现列表，沿用 store 既有静默降级）。
+  const wsId = workspaceStore.activeWorkspaceId || '';
+  const parent = workspaceStore.activeSessionId || subStore.parentId || '';
+  if (wsId && parent) void subStore.refreshList(wsId, parent);
 }
 
 function formatTokens(count: number): string {

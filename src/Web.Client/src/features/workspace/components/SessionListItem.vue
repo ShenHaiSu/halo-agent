@@ -74,12 +74,12 @@
         :data-armed="armed ? 'true' : 'false'"
         :type="armed ? 'error' : 'default'"
         :loading="deleting"
-        :disabled="generating || running || !canDeleteSession"
+        :disabled="generating || !canDeleteSession"
         :title="
           !canDeleteSession
             ? '当前宿主不支持安全会话删除，请升级'
             : running
-              ? '会话运行中，请先取消'
+              ? '删除后将挂起：生成结束自动删除'
               : generating
                 ? '标题生成中，请稍候'
                 : armed

@@ -68,10 +68,6 @@ export function useSessionList() {
       message.warning('当前宿主不支持安全会话删除，请升级后重试');
       return;
     }
-    if (isSessionRunning(sessId)) {
-      message.warning('会话正在运行，请先取消后再删除');
-      return;
-    }
     pendingDeleteSessionId.value = sessId;
     if (pendingDeleteTimer !== null) clearTimeout(pendingDeleteTimer);
     pendingDeleteTimer = window.setTimeout(() => {
@@ -106,16 +102,14 @@ export function useSessionList() {
       message.warning('当前宿主不支持安全会话删除，请升级后重试');
       return;
     }
-    if (isSessionRunning(sessId)) {
-      message.warning('会话正在运行，请先取消后再删除');
-      return;
-    }
     deletingSessionId.value = sessId;
     try {
       cancelDeleteConfirm();
       openMenuSessionId.value = null;
       const result = await workspaceStore.deleteSession(sessId);
-      if (result.outcome === 'deleted') {
+      if (result.outcome === 'pendingDeletion') {
+        message.info('会话正在运行，已挂起删除：生成结束将自动删除');
+      } else if (result.outcome === 'deleted') {
         message.success(result.backupFileName ? `会话已删除（备份：${result.backupFileName}）` : '会话已删除');
       } else if (result.outcome === 'partial') {
         message.warning(`会话数据已删除，但 ${result.residualSessionIds.length} 个目录或索引项残留，请查看日志/重试`);

@@ -233,6 +233,10 @@ public sealed partial class HostBridgeFacade
                         cts.Dispose();
                         operationLease?.Dispose();
                         workspaceLease?.Dispose();
+                        // 回合已自然收尾：若该会话已墓碑（挂起删除），此处触发物理续删。
+                        _ = _workspaceSessionService.DeletePendingSessionsAsync(
+                            CancellationToken.None
+                        );
                     }
                 },
                 CancellationToken.None

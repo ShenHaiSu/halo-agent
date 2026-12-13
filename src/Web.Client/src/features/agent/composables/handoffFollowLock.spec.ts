@@ -12,6 +12,7 @@ const noopNav = {
   clear() {},
   setContainer() {},
   setOrder() {},
+  setBottomSettler() {},
   async scrollToAnchor() {
     return false;
   },

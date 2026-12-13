@@ -7,6 +7,7 @@ import {
   type SubSessionDetailDto,
   type UnifiedChatMessage,
 } from '@shared/bridge/hostBridge';
+import { useWorkspaceStore } from '@/stores/workspaceStore';
 
 /** need22-P3 G4：事件驱动（后端推 sub-event，复用 P1 事件通道 haloEventBus），轮询仅降级。 */
 export const SUB_POLL_FALLBACK_MS = 15000;
@@ -33,14 +34,57 @@ export const useSubSessionStore = defineStore('subSession', () => {
   });
   const shortId = computed(() => (activeSubId.value || '').slice(-6));
 
+  let listRefreshSeq = 0;
+  let listRefreshing = false;
+
   async function refreshList(ws: string, parent: string) {
+    const seq = ++listRefreshSeq;
     try {
       const bridge = getHostBridge();
       const res = await bridge.getSubSessions(ws, parent);
+      if (seq !== listRefreshSeq) return;
       if (res.ok && res.data) subs.value = res.data;
     } catch (e) {
       console.warn('[sub-session] refreshList failed:', e);
     }
+  }
+
+  /** 事件驱动列表保鲜（单飞）：已有刷新在途时跳过叠加调用，下一次事件再刷。 */
+  async function refreshListSingleFlight(ws: string, parent: string): Promise<void> {
+    if (listRefreshing) return;
+    listRefreshing = true;
+    try {
+      await refreshList(ws, parent);
+    } finally {
+      listRefreshing = false;
+    }
+  }
+
+  let listEventsBound = false;
+
+  /**
+   * 子代理聚合事件驱动的列表保鲜订阅（幂等绑定，仿卡片监听的模块级开关范式）。
+   * 只刷列表不刷消息、不触事件驱动/轮询生命周期；父会话不命中当前归属时不刷（防串话）。
+   */
+  function bindListEvents(): void {
+    if (listEventsBound) return;
+    listEventsBound = true;
+    haloEventBus.on<{ sessionId?: string; kind?: string }>('agent:turn-event', (evt) => {
+      if (!evt || typeof evt.kind !== 'string') return;
+      if (evt.kind !== 'SubAgentsStarted' && evt.kind !== 'SubAgentProgress' && evt.kind !== 'SubAgentsBarrierReleased') return;
+      const sid = String(evt.sessionId ?? '').trim();
+      if (!sid) return;
+      let ws: ReturnType<typeof useWorkspaceStore>;
+      try {
+        ws = useWorkspaceStore();
+      } catch {
+        return;
+      }
+      const wsId = ws.activeWorkspaceId || '';
+      const currentParent = mode.value === 'sub' ? parentId.value || '' : ws.activeSessionId || '';
+      if (!wsId || sid !== currentParent) return;
+      void refreshListSingleFlight(wsId, sid);
+    });
   }
 
   async function refreshMessages(ws: string) {
@@ -241,6 +285,8 @@ export const useSubSessionStore = defineStore('subSession', () => {
     enterSub,
     exitSub,
     refreshList,
+    refreshListSingleFlight,
+    bindListEvents,
     refreshMessages,
     refreshDetail,
     startPoll,

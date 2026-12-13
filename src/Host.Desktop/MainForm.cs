@@ -105,6 +105,34 @@ public sealed class MainForm : Form
         _chromeBrowser.LoadError += OnLoadError;
 
         Controls.Add(_chromeBrowser);
+        // 挂起删除启动恢复：上一进程已墓碑但未物理删除的会话整树续删（后台执行，不阻塞 UI）。
+        _ = Task.Run(
+            async () =>
+            {
+                try
+                {
+                    int deleted = await _hostBridgeFacade
+                        .DeletePendingSessionsAsync(_orphanScanCts.Token)
+                        .ConfigureAwait(false);
+                    if (deleted > 0)
+                    {
+                        HaloLogger.App.Info(
+                            $"[SessionDeletion] startup pending sweep deleted={deleted}"
+                        );
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    HaloLogger.App.Info("[SessionDeletion] startup pending sweep cancelled.");
+                }
+                catch (Exception ex)
+                {
+                    HaloLogger.App.Error("[SessionDeletion] startup pending sweep failed", ex);
+                }
+            },
+            _orphanScanCts.Token
+        );
+
         // need22-P4 H9：启动时孤儿 tool_calls 全量扫描（后台执行，不阻塞 UI；随窗体关闭取消；异常进日志不吞）
         _ = Task.Run(
             async () =>

@@ -39,7 +39,7 @@ public sealed partial class WorkspaceSessionService : IWorkspaceSessionService
         _cancelSessionTree = cancelSessionTree;
     }
 
-    internal SessionOperationCoordinator OperationCoordinator => _operationCoordinator;
+    public SessionOperationCoordinator OperationCoordinator => _operationCoordinator;
 
     internal WorkspaceLifecycleGate LifecycleGate => _lifecycleGate;
 
@@ -345,6 +345,7 @@ public sealed partial class WorkspaceSessionService : IWorkspaceSessionService
             .ConfigureAwait(false);
         return sessions
             .Where(s => !string.Equals(s.AgentRole, "sub", StringComparison.OrdinalIgnoreCase))
+            .Where(s => s.DeletedAtUtc == null)
             .OrderByDescending(s => s.IsPinned)
             .ThenByDescending(s => s.UpdatedAtUtc)
             .ToList();
@@ -633,7 +634,9 @@ public sealed partial class WorkspaceSessionService : IWorkspaceSessionService
         return fixedCount;
     }
 
-    /// <summary>need13：查主下全部子（创建时间正序）。</summary>
+    /// <summary>
+    /// 查主下全部子：按创建时间倒序（最新在最上面），同刻以 Id 降序保稳定；坏时间（零值/年份早于 2000 的老数据）垫底。
+    /// </summary>
     public async Task<List<SessionMetadata>> GetSubSessionsAsync(
         string workspaceId,
         string parentSessionId,
@@ -653,9 +656,14 @@ public sealed partial class WorkspaceSessionService : IWorkspaceSessionService
                     StringComparison.OrdinalIgnoreCase
                 )
             )
-            .OrderBy(s => s.CreatedAtUtc)
+            .OrderBy(s => IsBadCreatedAt(s.CreatedAtUtc))
+            .ThenByDescending(s => s.CreatedAtUtc)
+            .ThenByDescending(s => s.Id, StringComparer.OrdinalIgnoreCase)
             .ToList();
     }
+
+    private static bool IsBadCreatedAt(DateTime createdAtUtc) =>
+        createdAtUtc == default || createdAtUtc.Year < 2000;
 
     public async Task<SessionMetadata?> GetSubSessionAsync(
         string workspaceId,

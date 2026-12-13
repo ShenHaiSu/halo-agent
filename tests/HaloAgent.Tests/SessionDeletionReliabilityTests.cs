@@ -636,6 +636,83 @@ public sealed class SessionDeletionReliabilityTests : IDisposable
         );
     }
 
+    [Fact]
+    public async Task PendingDeletionMarksTombstoneWithoutCancellingOrDeleting()
+    {
+        await SeedMessageAsync(_root.Id, "root-pending");
+        // 模拟在途回合持有 Agent 租约：标记墓碑不得取消它、不得物理删。
+        Assert.True(
+            _coordinator.TryAcquire(
+                _workspace.Id,
+                _root.Id,
+                SessionOperationKind.Agent,
+                out var agentLease
+            )
+        );
+        using (agentLease)
+        {
+            SessionDeletionResult marked = await _service.MarkSessionPendingDeletionAsync(
+                _workspace.Id,
+                _root.Id
+            );
+            Assert.Equal(SessionDeletionOutcome.PendingDeletion, marked.Outcome);
+            Assert.Equal("SESSION_DELETION_PENDING", marked.ErrorCode);
+            Assert.False(marked.DestructiveCommitCompleted);
+            Assert.Contains(_root.Id, marked.ResidualSessionIds);
+
+            // 墓碑已落盘（meta + index），列表已过滤，在途写入（含追加）继续可用。
+            var metaAfter = await _repository.LoadSessionMetaAsync(_workspace.Id, _root.Id);
+            Assert.NotNull(metaAfter!.DeletedAtUtc);
+            var indexed = (await _repository.LoadSessionsIndexStrictAsync(_workspace.Id)).Single(
+                s => s.Id == _root.Id
+            );
+            Assert.NotNull(indexed.DeletedAtUtc);
+            Assert.Empty(await _service.GetSessionsByWorkspaceAsync(_workspace.Id));
+            Assert.True(
+                await _service.AppendSessionMessageAsync(
+                    _workspace.Id,
+                    _root.Id,
+                    UnifiedChatMessage.Assistant("在途写入")
+                )
+            );
+            Assert.Equal(
+                2,
+                await CountRowsAsync(
+                    _storage.GetWorkspaceDbPath(_workspace.Id),
+                    "messages",
+                    _root.Id
+                )
+            );
+            // 墓碑不能被在途 append 的整对象回写冲掉。
+            var metaAfterAppend = await _repository.LoadSessionMetaAsync(_workspace.Id, _root.Id);
+            Assert.NotNull(metaAfterAppend!.DeletedAtUtc);
+            // 物理删除入口对已墓碑会话只回 PendingDeletion，不实际删。
+            SessionDeletionResult direct = await _service.DeleteSessionTreeAsync(
+                _workspace.Id,
+                _root.Id
+            );
+            Assert.Equal(SessionDeletionOutcome.PendingDeletion, direct.Outcome);
+            Assert.Equal(
+                2,
+                await CountRowsAsync(
+                    _storage.GetWorkspaceDbPath(_workspace.Id),
+                    "messages",
+                    _root.Id
+                )
+            );
+        }
+
+        // 回合收尾后 sweep 物理清树。
+        int deleted = await _service.DeletePendingSessionsAsync();
+        Assert.Equal(1, deleted);
+        Assert.Equal(
+            0,
+            await CountRowsAsync(_storage.GetWorkspaceDbPath(_workspace.Id), "messages", _root.Id)
+        );
+        Assert.Empty(await _repository.LoadSessionsIndexStrictAsync(_workspace.Id));
+        Assert.False(File.Exists(_repository.GetSessionMetaPath(_workspace.Id, _root.Id)));
+    }
+
     private async Task<SessionMetadata> CreateChildAsync(string parentId, string title)
     {
         return await _service.CreateSubSessionAsync(

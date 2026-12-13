@@ -157,8 +157,12 @@ public sealed partial class HostBridgeFacade : IHostBridgeFacade
     }
 
     /// <summary>
-    /// 跨线程 UI 调度辅助方法：确保任何 WinForms 主窗体或原生对话框操作均在 STAThread 主线程执行。
+    /// 挂起删除启动恢复与回合收尾续删入口：扫描全部工作区墓碑并经既有物理删链清树。幂等静默。
     /// </summary>
+    public Task<int> DeletePendingSessionsAsync(CancellationToken ct = default) =>
+        _workspaceSessionService.DeletePendingSessionsAsync(ct);
+
+    /// <summary>
     public Task<T> InvokeOnUiThreadAsync<T>(Func<T> action)
     {
         var tcs = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);

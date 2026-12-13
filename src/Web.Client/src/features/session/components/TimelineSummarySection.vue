@@ -4,6 +4,7 @@
       <CompactTurn v-if="isCompactTurn(turn)" :turn="turn" />
       <TimelineProcessBox
         v-else
+        :ref="(el: unknown) => registerBox(turn.turnId, el)"
         :turn="turn"
         :hide-final="handoffActive && turn.key === lastTurnKey"
         :initial-markdown="handoffActive && turn.key === lastTurnKey ? handoffFinalText : finalSeedForTurn(turn)"
@@ -37,6 +38,7 @@ import { setTurnExpanded } from '../utils/timelineExpansion';
 import { flatBlocks, isEmptyTerminalTurn, summaryAnchorKeys } from '../utils/timelineSummary';
 import type { FlatTimelineTurn } from '../utils/timelineSummary';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
+import { registerTurnBox, registerAnchorTurn, clearReadyRegistry } from '@features/agent/composables/timelineReadyRegistry';
 
 const props = defineProps<{
   summaries: TurnSummary[];
@@ -115,6 +117,26 @@ watch(
   { immediate: true }
 );
 
+function registerBox(turnId: string, el: unknown): void {
+  registerTurnBox(turnId, el);
+}
+
+/** 一次拉齐未命中的正文块填缓存；子盒随种子首帧渲染全文。失败静默，不阻断渲染。 */
+async function prewarmFinalSeeds(): Promise<void> {
+  try {
+    const cache = workspaceStore.blockContentsCache ?? {};
+    const ids: string[] = [];
+    for (const t of flatTurns.value) {
+      if (isCompactTurn(t)) continue;
+      const fid = String(t.finalBlockId || '').trim();
+      if (fid && !cache[fid] && !ids.includes(fid)) ids.push(fid);
+    }
+    if (ids.length) await workspaceStore.getBlockContents(ids);
+  } catch {
+    /* 预热失败不阻断渲染 */
+  }
+}
+
 function onExpandChange(turnId: string, expanded: boolean): void {
   try {
     setTurnExpanded(turnId, expanded);
@@ -145,6 +167,9 @@ function collectAnchors(): void {
   const keys: string[] = [];
   for (const turn of flatTurns.value) {
     const anchors = summaryAnchorKeys(turn.turnId, turn.finalBlockId);
+    registerAnchorTurn(anchors.user, turn.turnId);
+    registerAnchorTurn(anchors.process, turn.turnId);
+    registerAnchorTurn(anchors.final, turn.turnId);
     const safeId = selectorEscape(turn.turnId);
     const turnEl = root.querySelector(`[data-turn-key="${safeId}"]`);
     if (turnEl instanceof HTMLElement) {
@@ -171,9 +196,12 @@ function collectAnchors(): void {
 
 onMounted(() => {
   void nextTick(collectAnchors);
+  void prewarmFinalSeeds();
 });
 watch([flatTurns, () => props.handoffActive], () => {
+  clearReadyRegistry();
   void nextTick(collectAnchors);
+  void prewarmFinalSeeds();
 });
 onUnmounted(releaseAnchors);
 </script>

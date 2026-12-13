@@ -139,6 +139,12 @@ public sealed class SessionMetadata
 
     /// <summary>P007：会话级压缩模型冻结：null = 继承全局；首次写桩后固化为 stub。</summary>
     public string? CompactMode { get; set; }
+
+    /// <summary>
+    /// 挂起删除墓碑：非 null = 用户已要求删除该会话（整树），物理删除等待进行中回合自然收尾。
+    /// 老数据缺省 null 兼容；列表与常规读取以此过滤，删除树收集与启动 sweep 以此续删。
+    /// </summary>
+    public DateTime? DeletedAtUtc { get; set; }
 }
 
 /// <summary>
