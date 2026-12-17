@@ -43,16 +43,10 @@ export function useTimelineWindow(deps: WindowDeps) {
   });
   deps.nav.setBottomSettler(() => pin.forceToBottom());
   const paneVisible = ref(true);
-  const setPaneVisible = (v: boolean): void => {
-    paneVisible.value = v;
-  };
+  const setPaneVisible = (v: boolean): void => void (paneVisible.value = v);
   const readingWindow = ref(false);
-  const setReadingWindow = (v: boolean): void => {
-    readingWindow.value = v;
-  };
-  const clearReadingWindow = (): void => {
-    readingWindow.value = false;
-  };
+  const setReadingWindow = (v: boolean): void => void (readingWindow.value = v);
+  const clearReadingWindow = (): void => void (readingWindow.value = false);
   const transcriptRunning = computed(() => stream.isGenerating && !readingWindow.value);
   const hiddenAbove = ref(0);
   const visibleHistoryEntries = computed<TimelineEntry[]>(() => deps.historyEntries.value.slice(hiddenAbove.value));

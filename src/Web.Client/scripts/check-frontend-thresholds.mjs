@@ -38,15 +38,12 @@ const SFC_FILES = [
   'components/MessageTimeline.vue',
   'components/TimelineView.vue',
   'components/TimelineRow.vue',
-  'components/UserTurnBlock.vue',
   'components/ToolCallCard.vue',
   'components/timeline/TimelineEmptyState.vue',
   'components/timeline/TimelineJumpButton.vue',
   'components/timeline/TimelineAlerts.vue',
   'components/userturn/UserBubble.vue',
   'components/userturn/UserTurnLiveBody.vue',
-  'components/userturn/UserTurnSteady.vue',
-  'components/userturn/UserTurnProcessBody.vue',
   'components/toolcard/ToolCardHeader.vue',
   'components/toolcard/ToolDiffView.vue',
   'components/toolcard/ToolExecView.vue',
@@ -55,12 +52,8 @@ const SFC_FILES = [
 ];
 
 const MODULE_FILES = [
-  'composables/useTimeline.ts',
-  'composables/useTimelineProjection.ts',
   'composables/useTimelineWindow.ts',
   'composables/useTimelineExpansion.ts',
-  'composables/useTimelineCards.ts',
-  'composables/useTimelineImages.ts',
   'composables/useTimelineViewModel.ts',
   'composables/useImageThumb.ts',
   'composables/useToolCardActions.ts',
@@ -79,12 +72,13 @@ const IMPORT_EXCEPTIONS = {
   // 唯一的跨 store 装配扇出点：聚合 6 个子 composable + turn/stream/cards/telemetry/menu/nav，
   // 容器只允许在这里一次抓多个 store（职责即如此，不可再拆）。
   'composables/useTimelineViewModel.ts': { limit: 22, reason: 'designated cross-store assembly fan-out' },
-  // 投影唯一真相源：按拆分映射扇入 turn/stream/store + 会话纯函数，11 个来源模块是下限。
-  'composables/useTimelineProjection.ts': { limit: 14, reason: 'projection fan-in over session utils and stores' },
-  // 卡片派生 + 记忆化 + 遥测行：扇入卡片/错误文本/图片工具 + 三个 store。
-  'composables/useTimelineCards.ts': { limit: 14, reason: 'card derivation fan-in with telemetry' },
   // 滚动 pin/窗口/顶部锚定/事件绑定：扇入导航 + 窗口算法 + 跟随模式。
   'composables/useTimelineWindow.ts': { limit: 12, reason: 'scroll and window assembly over nav utils' },
+  // 消息主链顶层装配视图：摘要区 + Live 条 + 全局区 + 右键菜单 + 交接 + 遥测 + 恢复条一次扇入。
+  'components/TimelineView.vue': {
+    limit: 12,
+    reason: 'assembly view fan-in: summary section + live turn + global notices + context menu + handoff + telemetry + replay recovery',
+  },
 };
 
 const failures = [];
