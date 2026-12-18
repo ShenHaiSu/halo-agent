@@ -20,6 +20,7 @@ public sealed partial class StoragePathManager : IStoragePathProvider
         "config",
         "workspaces",
         "sessions",
+        "roleplay",
         "logs",
         "cef-cache",
         "skills",
@@ -34,6 +35,7 @@ public sealed partial class StoragePathManager : IStoragePathProvider
         "config",
         "workspaces",
         "sessions",
+        "roleplay",
         "logs",
         "skills",
         "memory",
@@ -91,6 +93,7 @@ public sealed partial class StoragePathManager : IStoragePathProvider
     public string ConfigDirectory => Path.Combine(CurrentDataRoot, "config");
     public string WorkspacesDirectory => Path.Combine(CurrentDataRoot, "workspaces");
     public string SessionsDirectory => Path.Combine(CurrentDataRoot, "sessions");
+    public string RoleplayDirectory => Path.Combine(CurrentDataRoot, "roleplay");
     public string LogsDirectory => Path.Combine(CurrentDataRoot, "logs");
     public string CefCacheDirectory => Path.Combine(CurrentDataRoot, "cef-cache");
 
@@ -118,6 +121,10 @@ public sealed partial class StoragePathManager : IStoragePathProvider
 
     public string GetWorkspaceDbPath(string workspaceId) =>
         Path.Combine(SessionsDirectory, workspaceId ?? string.Empty, "history.db");
+
+    /// <summary>角色扮演独立库路径：每个空间实例一个 history.db（含 WAL/SHM 旁路文件）。</summary>
+    public string GetRoleplayDbPath(string rpWs) =>
+        Path.Combine(RoleplayDirectory, rpWs ?? string.Empty, "history.db");
 
     public string GetWorkspaceDbWalPath(string workspaceId) =>
         GetWorkspaceDbPath(workspaceId) + "-wal";

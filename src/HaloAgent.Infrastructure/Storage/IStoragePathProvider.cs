@@ -23,6 +23,7 @@ public interface IStoragePathProvider
     string ConfigDirectory { get; }
     string WorkspacesDirectory { get; }
     string SessionsDirectory { get; }
+    string RoleplayDirectory { get; }
     string LogsDirectory { get; }
     string CefCacheDirectory { get; }
     string GlobalSkillsDirectory { get; }
@@ -42,6 +43,7 @@ public interface IStoragePathProvider
     // ---- 会话/工作区路径计算（纯函数） ----
     string GetSessionDirectory(string workspaceId, string sessionId);
     string GetWorkspaceDbPath(string workspaceId);
+    string GetRoleplayDbPath(string rpWs);
     string GetWorkspaceBackupPath(string workspaceId);
     string GetSessionToolOutputsDir(string workspaceId, string sessionId);
 
