@@ -132,6 +132,42 @@ export function mcpErrorMessage(code?: string | null, fallback = 'MCP 操作失�
   return MCP_ERROR_MESSAGES[code] ?? fallback;
 }
 
+/** 空间会话（角色扮演）稳定错误码：与后端 HaloErrorCodes 的 ROLEPLAY_* 一一对应。QUOTA 仅登记、首版不触发。 */
+export const ROLEPLAY_ERROR_CODES = [
+  'ROLEPLAY_CONFIG_REQUIRED',
+  'ROLEPLAY_CARD_LOCKED',
+  'ROLEPLAY_TOOL_NOT_ALLOWED',
+  'ROLEPLAY_TOOL_PARAM_DENIED',
+  'ROLEPLAY_FIELD_NOT_WRITABLE',
+  'ROLEPLAY_CROSS_SESSION_WRITE',
+  'ROLEPLAY_WRITE_CONFLICT',
+  'ROLEPLAY_STAGING_UNAVAILABLE',
+  'ROLEPLAY_BRANCH_UNCONFIGURED',
+  'ROLEPLAY_BRANCH_NO_SNAPSHOT',
+  'ROLEPLAY_QUOTA_EXCEEDED',
+] as const;
+
+export type RoleplayErrorCode = (typeof ROLEPLAY_ERROR_CODES)[number];
+
+const ROLEPLAY_ERROR_MESSAGES: Record<RoleplayErrorCode, string> = {
+  ROLEPLAY_CONFIG_REQUIRED: '角色扮演配置未完成，请先补全角色卡等必填项',
+  ROLEPLAY_CARD_LOCKED: '角色卡已锁定，人格字段不可修改（元数据仍可编辑）',
+  ROLEPLAY_TOOL_NOT_ALLOWED: '该工具不在角色扮演白名单内，已被拦截',
+  ROLEPLAY_TOOL_PARAM_DENIED: '工具参数含禁止字段，已被拦截',
+  ROLEPLAY_FIELD_NOT_WRITABLE: '该字段不可由模型写入，已被拦截',
+  ROLEPLAY_CROSS_SESSION_WRITE: '跨会话写入被拒绝',
+  ROLEPLAY_WRITE_CONFLICT: '写入冲突，请刷新后重试',
+  ROLEPLAY_STAGING_UNAVAILABLE: '回合暂存不可用，请稍后重试',
+  ROLEPLAY_BRANCH_UNCONFIGURED: '当前会话未完成配置，无法创建分支',
+  ROLEPLAY_BRANCH_NO_SNAPSHOT: '锚点回合没有可用快照，无法创建分支',
+  ROLEPLAY_QUOTA_EXCEEDED: '本回合工具调用达到上限',
+};
+
+export function roleplayErrorMessage(code?: string | null, fallback = '角色扮演操作失败'): string {
+  if (!code) return fallback;
+  return ROLEPLAY_ERROR_MESSAGES[code as RoleplayErrorCode] ?? fallback;
+}
+
 export type BridgeErrorCode =
   | 'BRIDGE_HANDSHAKE_FAILED'
   | 'BRIDGE_NOT_CONNECTED'
@@ -146,6 +182,17 @@ export type BridgeErrorCode =
   | 'SEND_FAILED'
   | 'BUDGET_FAILED'
   | 'REFRESH_FAILED'
+  | 'ROLEPLAY_CONFIG_REQUIRED'
+  | 'ROLEPLAY_CARD_LOCKED'
+  | 'ROLEPLAY_TOOL_NOT_ALLOWED'
+  | 'ROLEPLAY_TOOL_PARAM_DENIED'
+  | 'ROLEPLAY_FIELD_NOT_WRITABLE'
+  | 'ROLEPLAY_CROSS_SESSION_WRITE'
+  | 'ROLEPLAY_WRITE_CONFLICT'
+  | 'ROLEPLAY_STAGING_UNAVAILABLE'
+  | 'ROLEPLAY_BRANCH_UNCONFIGURED'
+  | 'ROLEPLAY_BRANCH_NO_SNAPSHOT'
+  | 'ROLEPLAY_QUOTA_EXCEEDED'
   | 'UNKNOWN';
 
 export interface BridgeError {

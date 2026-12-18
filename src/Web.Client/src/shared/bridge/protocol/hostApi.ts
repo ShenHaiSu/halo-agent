@@ -66,6 +66,81 @@ import type {
   WorkspaceInfo,
 } from './domain';
 
+/** 空间会话桥 DTO（与后端 SpaceSessionContracts 对齐，camelCase；实现属后续阶段）。 */
+export interface SpaceInstanceDto {
+  sessionId: string;
+  title: string;
+  setupComplete: boolean;
+  cardLocked: boolean;
+  activeCardId?: string | null;
+  createdAtUtc: string;
+  updatedAtUtc: string;
+}
+
+export interface SpaceSessionCreateRequest {
+  title?: string | null;
+  cardId?: string | null;
+  cardJson?: string | null;
+}
+
+export interface RoleplayCardMetadataDto {
+  displayName?: string | null;
+  avatarRef?: string | null;
+  tags: string[];
+  note?: string | null;
+}
+
+export interface SpaceConfigDto {
+  sessionId: string;
+  setupComplete: boolean;
+  cardLocked: boolean;
+  activeCardId?: string | null;
+  cardMetadata?: RoleplayCardMetadataDto | null;
+  worldbookOrder: string[];
+  stateJson: string;
+  providerId?: string | null;
+  modelId?: string | null;
+  updatedAtUtc: string;
+}
+
+export interface SaveSpaceConfigRequest {
+  sessionId: string;
+  activeCardId?: string | null;
+  cardMetadata?: RoleplayCardMetadataDto | null;
+  worldbookOrder?: string[] | null;
+  setupComplete?: boolean | null;
+}
+
+export interface PreviewSpacePromptRequest {
+  sessionId: string;
+  cardJson?: string | null;
+  worldbookOrder?: string[] | null;
+}
+
+export interface SpacePromptPreviewDto {
+  prompt: string;
+  missing: string[];
+  ready: boolean;
+}
+
+export interface BranchSpaceSessionRequest {
+  sessionId: string;
+  anchorMessageId: string;
+  title?: string | null;
+}
+
+export interface SpaceBranchResult {
+  sessionId: string;
+  sourceSessionId: string;
+  anchorSnapshotId?: string | null;
+  anchorTurnId?: string | null;
+  snapshotCount: number;
+  cardDisplayName?: string | null;
+  worldbookCount: number;
+  eventCount: number;
+  frozenAtUtc: string;
+}
+
 export interface HostBridgeApi {
   // Stage 01
   getSystemInfo: () => Promise<BridgeResponse<SystemRuntimeInfo>>;
@@ -308,4 +383,12 @@ export interface HostBridgeApi {
   setMcpServerEnabled: (id: string, enabled: boolean) => Promise<BridgeResponse<McpOpResult>>;
   listMcpTools: (id: string) => Promise<BridgeResponse<McpToolView[]>>;
   refreshMcpServer: (id: string) => Promise<BridgeResponse<McpOpResult>>;
+
+  // 空间会话桥方法：签名冻结，宿主实现与编排在后续阶段落地。
+  createSpaceSession: (request: SpaceSessionCreateRequest) => Promise<BridgeResponse<SpaceInstanceDto>>;
+  listSpaceSessions: () => Promise<BridgeResponse<SpaceInstanceDto[]>>;
+  getSpaceConfig: (sessionId: string) => Promise<BridgeResponse<SpaceConfigDto>>;
+  saveSpaceConfig: (request: SaveSpaceConfigRequest) => Promise<BridgeResponse<SpaceConfigDto>>;
+  previewSpacePrompt: (request: PreviewSpacePromptRequest) => Promise<BridgeResponse<SpacePromptPreviewDto>>;
+  branchSpaceSession: (request: BranchSpaceSessionRequest) => Promise<BridgeResponse<SpaceBranchResult>>;
 }
