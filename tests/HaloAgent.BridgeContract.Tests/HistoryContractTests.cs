@@ -6,13 +6,13 @@ using Xunit;
 
 namespace HaloAgent.BridgeContract.Tests;
 
-/// <summary>历史扩展 DTO 的桥契约：camelCase、能力位、版本 2 与回滚残留字段。</summary>
+/// <summary>历史扩展 DTO 的桥契约：camelCase、能力位、版本 3 与回滚残留字段。</summary>
 public sealed class HistoryContractTests
 {
     [Fact]
-    public void ProtocolVersionStaysTwo()
+    public void ProtocolVersionIsThree()
     {
-        Assert.Equal(2, BridgeVersion.ProtocolVersion);
+        Assert.Equal(3, BridgeVersion.ProtocolVersion);
     }
 
     [Fact]

@@ -34,7 +34,7 @@ public sealed class BridgeVersionTests
     [Fact]
     public void BackendProtocolVersion_IsExpected()
     {
-        Assert.Equal(2, BridgeVersion.ProtocolVersion);
+        Assert.Equal(3, BridgeVersion.ProtocolVersion);
     }
 
     [Fact]

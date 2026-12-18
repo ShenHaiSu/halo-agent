@@ -14,9 +14,9 @@ const full = {
 };
 
 describe('历史能力位与协议版本契约', () => {
-  it('桥协议保持版本 2，新旧后端可握手', () => {
-    expect(BRIDGE_VERSION).toBe(2);
-    expect(assertBridgeVersion(2)).toBe(2);
+  it('桥协议保持版本 3，新旧后端可握手', () => {
+    expect(BRIDGE_VERSION).toBe(3);
+    expect(assertBridgeVersion(3)).toBe(3);
   });
 
   it('相邻版本反例：期望 3 后端 2 时必须阻断', () => {
@@ -33,7 +33,7 @@ describe('历史能力位与协议版本契约', () => {
   });
 
   it('Cef 通道：旧后端无能力方法时归一为不支持且不抛错', async () => {
-    const api = createHostBridgeApi(new CefTransport({ getBridgeVersion: async () => 2 }));
+    const api = createHostBridgeApi(new CefTransport({ getBridgeVersion: async () => 3 }));
     const response = await api.getHistoryCapabilities('ws', 'sess');
     expect(response.ok).toBe(true);
     expect(response.data).toEqual(UnsupportedHistoryCapabilities);

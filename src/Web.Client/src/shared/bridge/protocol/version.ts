@@ -4,7 +4,7 @@
  */
 import { reportBridgeError, toBridgeError } from './errors';
 
-export const BRIDGE_VERSION = 2;
+export const BRIDGE_VERSION = 3;
 
 /** 版本断言核心：显式期望值与后端值比较，供相邻版本反例回归使用。 */
 export function assertBridgeVersionAgainst(backendVersion: number | null | undefined, expected: number): number {
