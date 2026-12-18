@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using HaloAgent.Bridge.Contracts;
 using HaloAgent.Core.Models;
 using HaloAgent.Core.Results;
 using HaloAgent.Infrastructure.Network;
@@ -11,6 +13,7 @@ using HaloAgent.LlmGateway;
 using HaloAgent.LlmGateway.Models;
 using HaloAgent.Services;
 using HaloAgent.Services.Agent;
+using HaloAgent.Services.Roleplay;
 using HaloAgent.Tools;
 
 namespace HaloAgent.Services;
@@ -119,16 +122,48 @@ public sealed partial class AgentOrchestrator
                     ModelSupportsVision = ctx.SnapVision,
                 };
                 // need17-01/02/联调：执行走本轮冻结集 + strict 闭合开关（与声明同源；Off 回滚时未知字段降级 warning）。
-                toolResult = await _toolRegistry
-                    .DispatchAsync(
-                        dto,
-                        toolContext,
-                        ctx.TurnActiveSet,
-                        tokens.Linked,
-                        ctx.CfgClosedWorld,
-                        ctx.CfgEnableJsonRepair
-                    )
-                    .ConfigureAwait(false);
+                // roleplay 中央校验：白名单外的任何 tool_call 一律 ROLEPLAY_TOOL_NOT_ALLOWED 硬拒（fail-closed）。
+                if (ctx.DomainTools != null)
+                {
+                    if (!RoleplayDomainToolSet.IsDomainTool(call.FunctionName))
+                    {
+                        toolResult = ToolResult.FailCode(
+                            HaloErrorCodes.RoleplayToolNotAllowed,
+                            $"角色扮演会话不允许调用工具 '{call.FunctionName}'。"
+                        );
+                    }
+                    else if (ctx.RoleplayIdentity == null || ctx.RoleplayStaging == null)
+                    {
+                        toolResult = ToolResult.FailCode(
+                            HaloErrorCodes.RoleplayStagingUnavailable,
+                            "领域工具身份或回合暂存不可用。"
+                        );
+                    }
+                    else
+                    {
+                        toolResult = await ctx
+                            .DomainTools.DispatchAsync(
+                                dto,
+                                ctx.RoleplayIdentity,
+                                ctx.RoleplayStaging,
+                                tokens.Linked
+                            )
+                            .ConfigureAwait(false);
+                    }
+                }
+                else
+                {
+                    toolResult = await _toolRegistry
+                        .DispatchAsync(
+                            dto,
+                            toolContext,
+                            ctx.TurnActiveSet,
+                            tokens.Linked,
+                            ctx.CfgClosedWorld,
+                            ctx.CfgEnableJsonRepair
+                        )
+                        .ConfigureAwait(false);
+                }
                 toolResult ??= ToolResult.Fail($"工具 '{call.FunctionName}' 返回空结果，请重试。");
             }
             catch (OperationCanceledException)
@@ -365,7 +400,29 @@ public sealed partial class AgentOrchestrator
         }
         if (spawnCalls.Count > 0)
         {
-            if (!string.Equals(AgentRole, "main", StringComparison.OrdinalIgnoreCase))
+            // roleplay：领域 registry 无 spawn，任何 spawn 调用中央硬拒。
+            if (ctx.DomainTools != null)
+            {
+                foreach (var s in spawnCalls)
+                {
+                    await AppendToolTextAsync(
+                            workspaceId,
+                            sessionId,
+                            s.CallId,
+                            "spawn_subagent",
+                            ToolResult
+                                .FailCode(
+                                    HaloErrorCodes.RoleplayToolNotAllowed,
+                                    "角色扮演会话不允许调用 spawn_subagent。"
+                                )
+                                .Error!,
+                            tokens.Linked
+                        )
+                        .ConfigureAwait(false);
+                    ctx.ToolExecutions++;
+                }
+            }
+            else if (!string.Equals(AgentRole, "main", StringComparison.OrdinalIgnoreCase))
             {
                 foreach (var s in spawnCalls)
                 {

@@ -3,6 +3,8 @@ using HaloAgent.Core.Results;
 using HaloAgent.LlmGateway.Models;
 using HaloAgent.Services;
 using HaloAgent.Services.Agent;
+using HaloAgent.Services.Roleplay;
+using HaloAgent.Services.Spaces;
 
 namespace HaloAgent.Services;
 
@@ -44,6 +46,21 @@ public sealed class TurnContext
     public bool CfgClosedWorld { get; set; } = true;
     public bool CfgEnableJsonRepair { get; set; } = true;
     public HashSet<string> TurnActiveSet { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>空间类型：roleplay 走领域工具独立路径，其余保持工作台行为。</summary>
+    public SpaceKind SpaceKind { get; set; } = SpaceKind.Workbench;
+
+    /// <summary>roleplay 空间实例 id；工作台为空。</summary>
+    public string? SpaceInstanceId { get; set; }
+
+    /// <summary>领域工具集：null=走工作区工具原路径；非 null=走领域 registry（可能声明零工具）。</summary>
+    public IRoleplayDomainToolRegistry? DomainTools { get; set; }
+
+    /// <summary>roleplay 回合作用域暂存；领域写入只入此对象，回合末提交或丢弃。</summary>
+    public IRoleplayTurnStaging? RoleplayStaging { get; set; }
+
+    /// <summary>领域工具服务端身份：空间/会话/回合标识由编排注入，模型不可覆盖。</summary>
+    public RoleplayToolIdentity? RoleplayIdentity { get; set; }
 
     public int ToolExecutions { get; set; }
     public long TurnBilledIn { get; set; }

@@ -82,6 +82,46 @@ public sealed partial class HostBridgeFacade
                     "用户输入不能为空"
                 );
             }
+
+            // roleplay 硬门禁（真相源在后端）：未 ready 立即返回，不进 TurnSetup、不落消息、不调模型、不降级。
+            // 判据为 scope（workspaceId 的 rp: 前缀），不读 SessionMetadata.Mode。
+            if (
+                HaloAgent.Infrastructure.Storage.RoleplayWorkspaceScope.TryDecodeWorkspaceId(
+                    workspaceId.Trim(),
+                    out string rpWs
+                )
+            )
+            {
+                var definition = HaloAgent.Services.Spaces.SpaceRegistry.Instance.Get(
+                    HaloAgent.Services.Spaces.SpaceKind.Roleplay
+                );
+                HaloAgent.Services.Spaces.SpacePreflightResult preflight;
+                try
+                {
+                    var rpRoot = new HaloAgent.Infrastructure.Storage.RoleplayStorageRoot(
+                        _storageManager
+                    );
+                    rpRoot.EnsureDatabase(rpWs);
+                    using var rpConn = rpRoot.OpenConnection(rpWs);
+                    preflight = definition.ValidatePreflight(rpConn, sessionId.Trim());
+                }
+                catch
+                {
+                    preflight = HaloAgent.Services.Spaces.SpacePreflightResult.Fail(
+                        HaloAgent.Services.Spaces.ConfigSectionKey.ActiveCard,
+                        HaloAgent.Services.Spaces.ConfigSectionKey.Worldbook,
+                        HaloAgent.Services.Spaces.ConfigSectionKey.Events
+                    );
+                }
+                if (!preflight.Ok)
+                {
+                    return HaloAgent.Bridge.Contracts.BridgeResponse<string>.Fail(
+                        HaloAgent.Bridge.Contracts.HaloErrorCodes.RoleplayConfigRequired,
+                        "角色扮演配置未就绪，缺少：" + string.Join("、", preflight.Missing)
+                    );
+                }
+            }
+
             workspaceLease = _workspaceSessionService.TryAcquireWorkspaceSharedLease(
                 workspaceId.Trim()
             );

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using HaloAgent.Bridge.Contracts;
 using HaloAgent.Core.Models;
 using HaloAgent.Core.Results;
 using HaloAgent.Infrastructure.Network;
@@ -509,10 +510,21 @@ public sealed partial class AgentOrchestrator
         );
 
         // need17-01/联调：声明走本轮冻结集（与执行同源；用户 preset 生效，不再是写死的 Coding）。
-        var toolDefs = _toolRegistry
-            .GetActiveDefinitions(ctx.TurnActiveSet)
-            .Select(d => UnifiedToolDefinition.Create(d.Name, d.Description, d.ParametersJson))
-            .ToList();
+        // roleplay：只声明独立领域 registry 的恰四条，绝不暴露工作区/MCP 工具；coding 原路径逐字节不变。
+        var toolDefs =
+            ctx.DomainTools != null
+                ? ctx
+                    .DomainTools.GetDefinitions()
+                    .Select(d =>
+                        UnifiedToolDefinition.Create(d.Name, d.Description, d.ParametersJson)
+                    )
+                    .ToList()
+                : _toolRegistry
+                    .GetActiveDefinitions(ctx.TurnActiveSet)
+                    .Select(d =>
+                        UnifiedToolDefinition.Create(d.Name, d.Description, d.ParametersJson)
+                    )
+                    .ToList();
         // need11-01：读盘→dataURL 本轮内存缓存（重启/多会话安全，无全局锁；null 也缓存避免重复读丢失文件）
         // S5 §4.3 ②：当轮盘（raw 口径）——当前 user 轮 + 本 turn view_image 工具图共享，
         // 上限 VisionDefaults.MaxTurnImageBytes（32M 十进制 raw）；历史图不占此盘（历史已由①按历史盘过滤）。
@@ -732,6 +744,23 @@ public sealed partial class AgentOrchestrator
                 }
             );
             FlushUsageRows(ctx.UsageRows, sessionId, workspaceId);
+            // roleplay：回合成功末单事务固化 staging + 快照；提交失败即整回合失败（零落盘）。
+            if (ctx.DomainTools != null && !ctx.StreamTruncated)
+            {
+                bool committed = await CommitRoleplayTurnAsync(ctx).ConfigureAwait(false);
+                if (!committed)
+                {
+                    return (
+                        PhaseOutcome.End(
+                            AgentTurnResult.Failed(
+                                HaloErrorCodes.RoleplayWriteConflict,
+                                "角色扮演回合提交失败"
+                            )
+                        ),
+                        false
+                    );
+                }
+            }
             return (
                 PhaseOutcome.End(AgentTurnResult.Completed(iteration, ctx.ToolExecutions)),
                 false

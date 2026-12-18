@@ -1,0 +1,826 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using HaloAgent.Bridge.Contracts;
+using HaloAgent.Infrastructure.Storage;
+using Microsoft.Data.Sqlite;
+
+namespace HaloAgent.Services.Roleplay;
+
+/// <summary>
+/// 回合成功末的原子固化器：在 roleplay 独立库上用单事务完成五步——
+/// ① assistant 消息 + blocks + summary；② staging 写入（世界书乐观锁 + 事件幂等 + change_log）；
+/// ③ 重算 state_json；④ 仅状态变化回合固化 turn_snapshot；⑤ commit。
+/// 任一步失败整事务回滚，零数据落盘、零快照。所有连接只经 RoleplayStorage.OpenConnection()。
+/// </summary>
+public sealed class RoleplayTurnCommitter
+{
+    private static readonly string[] InjectionMarkers =
+    {
+        "[SYSTEM]",
+        "[INST]",
+        "[/INST]",
+        "<<SYS>>",
+        "<|im_start|>",
+        "<|im_end|>",
+        "<|assistant|>",
+        "<|user|>",
+    };
+
+    private static readonly HashSet<string> AllowedBlockKinds =
+        new(StringComparer.Ordinal) { "reasoning", "text", "tool_call", "tool_result", };
+
+    private readonly RoleplayStorage _storage;
+    private readonly RoleplayToolIdentity _identity;
+
+    public RoleplayTurnCommitter(RoleplayStorage storage, RoleplayToolIdentity identity)
+    {
+        _storage = storage ?? throw new ArgumentNullException(nameof(storage));
+        _identity = identity ?? throw new ArgumentNullException(nameof(identity));
+    }
+
+    /// <summary>仅 Completed 且非 Truncated 的终态允许提交；其余一律丢弃。</summary>
+    public static bool ShouldCommit(string? terminalStatus)
+    {
+        if (string.IsNullOrWhiteSpace(terminalStatus))
+        {
+            return false;
+        }
+        if (terminalStatus.Contains("Truncated", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+        return string.Equals(
+            terminalStatus.Trim(),
+            "Completed",
+            StringComparison.OrdinalIgnoreCase
+        );
+    }
+
+    public async Task<RoleplayCommitResult> CommitAsync(
+        RoleplayTurnCommitInput input,
+        CancellationToken ct = default
+    )
+    {
+        await Task.CompletedTask.ConfigureAwait(false);
+        if (input == null)
+        {
+            return RoleplayCommitResult.Fail(HaloErrorCodes.InvalidArgs, "提交输入不可为空");
+        }
+
+        if (
+            !string.Equals(
+                _identity.SpaceInstanceId,
+                _storage.SpaceInstanceId,
+                StringComparison.Ordinal
+            )
+        )
+        {
+            return RoleplayCommitResult.Fail(
+                HaloErrorCodes.RoleplayCrossSessionWrite,
+                "空间实例身份与存储门面不一致"
+            );
+        }
+        if (
+            !string.Equals(_identity.SessionId, input.SessionId, StringComparison.Ordinal)
+            || !string.Equals(_identity.TurnId, input.TurnId, StringComparison.Ordinal)
+        )
+        {
+            return RoleplayCommitResult.Fail(
+                HaloErrorCodes.RoleplayCrossSessionWrite,
+                "回合身份与提交输入不一致"
+            );
+        }
+
+        string? validation = ValidateBeforeCommit(input);
+        if (validation != null)
+        {
+            return RoleplayCommitResult.Fail(HaloErrorCodes.ValidationFailed, validation);
+        }
+
+        try
+        {
+            _storage.EnsureDatabase();
+            string utc = DateTime.UtcNow.ToString("o");
+            using SqliteConnection conn = _storage.OpenConnection();
+            using SqliteTransaction tx = conn.BeginTransaction();
+            try
+            {
+                // 取消/截断在提交前检查：一旦命中立即回滚，绝不出现“已落盘却报失败”。
+                ct.ThrowIfCancellationRequested();
+
+                // ① assistant 消息 + blocks + summary
+                StepOne_WriteAssistantTurn(conn, tx, input, utc);
+
+                // ② staging 写入：世界书 / 事件 / change_log
+                StepTwo_ApplyStagedWrites(conn, tx, input, utc);
+
+                // ③ 重算 state_json 并写回 session_config
+                StatePayload state = StepThree_RecomputeState(conn, tx, input, utc);
+
+                // ④ 仅 staging 非空回合固化 turn_snapshot
+                string? snapshotId = null;
+                if (!input.StagedWrites.IsEmpty)
+                {
+                    snapshotId = StepFour_FreezeSnapshot(conn, tx, input, state, utc);
+                }
+
+                ct.ThrowIfCancellationRequested();
+
+                // ⑤ 单事务提交
+                tx.Commit();
+                return RoleplayCommitResult.Ok(snapshotId);
+            }
+            catch (Exception)
+            {
+                try
+                {
+                    tx.Rollback();
+                }
+                catch
+                {
+                    // 回滚失败不改变 fail-closed 结论
+                }
+                throw;
+            }
+        }
+        catch (RoleplayDomainException ex)
+        {
+            return RoleplayCommitResult.Fail(ex.Code, ex.Message);
+        }
+        catch (OperationCanceledException)
+        {
+            return RoleplayCommitResult.Fail(HaloErrorCodes.Cancelled, "提交被取消");
+        }
+        catch (Exception ex)
+        {
+            return RoleplayCommitResult.Fail(HaloErrorCodes.Internal, "提交失败：" + ex.Message);
+        }
+    }
+
+    /// <summary>提交前二次校验：字段白名单边界、注入标记扫描、checksum 可计算。</summary>
+    private static string? ValidateBeforeCommit(RoleplayTurnCommitInput input)
+    {
+        var staged = input.StagedWrites;
+        foreach (StagedWorldbookWrite write in staged.WorldbookWrites)
+        {
+            if (write.Key.Length is < 1 or > 64)
+            {
+                return "世界书 key 长度越界";
+            }
+            if (write.Content.Length is < 1 or > 2000)
+            {
+                return "世界书 content 长度越界";
+            }
+            if (ContainsInjectionMarker(write.Content))
+            {
+                return "世界书 content 命中注入标记";
+            }
+        }
+        foreach (StagedEventWrite write in staged.EventWrites)
+        {
+            if (write.Summary.Length is < 1 or > 500)
+            {
+                return "事件 summary 长度越界";
+            }
+            if (ContainsInjectionMarker(write.Summary))
+            {
+                return "事件 summary 命中注入标记";
+            }
+        }
+        if (ContainsInjectionMarker(input.AssistantText))
+        {
+            return "assistant 文本命中注入标记";
+        }
+        if (input.SummaryJson != null && ContainsInjectionMarker(input.SummaryJson))
+        {
+            return "摘要命中注入标记";
+        }
+        // checksum 可计算性探针：确定性序列化不得抛异常。
+        try
+        {
+            _ = JsonSerializer.Serialize(staged);
+        }
+        catch (Exception ex)
+        {
+            return "写入快照序列化失败：" + ex.Message;
+        }
+        return null;
+    }
+
+    private static bool ContainsInjectionMarker(string? text)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return false;
+        }
+        foreach (string marker in InjectionMarkers)
+        {
+            if (text.Contains(marker, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void StepOne_WriteAssistantTurn(
+        SqliteConnection conn,
+        SqliteTransaction tx,
+        RoleplayTurnCommitInput input,
+        string utc
+    )
+    {
+        string sid = _identity.SessionId;
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.Transaction = tx;
+            cmd.CommandText =
+                "INSERT OR IGNORE INTO sessions(session_id, storage_format, session_kind, created_utc)"
+                + " VALUES($sid, 1, 'main', $utc);";
+            cmd.Parameters.AddWithValue("$sid", sid);
+            cmd.Parameters.AddWithValue("$utc", utc);
+            cmd.ExecuteNonQuery();
+        }
+
+        long nextSeq = ReadMaxMessageSeq(conn, tx, sid);
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.Transaction = tx;
+            cmd.CommandText =
+                "INSERT OR IGNORE INTO messages(session_id, seq, id, role, content, reasoning,"
+                + " tool_calls_json, tool_call_id, name, images_json, input_tokens, output_tokens,"
+                + " cached_tokens, kind, meta_json, created_utc)"
+                + " VALUES($sid, $seq, $id, 'assistant', $content, NULL, NULL, NULL, NULL, NULL,"
+                + " NULL, NULL, NULL, NULL, NULL, $utc);";
+            cmd.Parameters.AddWithValue("$sid", sid);
+            cmd.Parameters.AddWithValue("$seq", ++nextSeq);
+            cmd.Parameters.AddWithValue("$id", "msg_" + Guid.NewGuid().ToString("N"));
+            cmd.Parameters.AddWithValue("$content", input.AssistantText ?? string.Empty);
+            cmd.Parameters.AddWithValue("$utc", utc);
+            cmd.ExecuteNonQuery();
+        }
+
+        if (!string.IsNullOrWhiteSpace(input.BlocksJson))
+        {
+            InsertBlocks(conn, tx, sid, input.TurnId, input.BlocksJson);
+        }
+
+        if (!string.IsNullOrWhiteSpace(input.SummaryJson))
+        {
+            using var cmd = conn.CreateCommand();
+            cmd.Transaction = tx;
+            cmd.CommandText =
+                "INSERT OR IGNORE INTO messages(session_id, seq, id, role, content, reasoning,"
+                + " tool_calls_json, tool_call_id, name, images_json, input_tokens, output_tokens,"
+                + " cached_tokens, kind, meta_json, created_utc)"
+                + " VALUES($sid, $seq, $id, 'assistant', $content, NULL, NULL, NULL, NULL, NULL,"
+                + " NULL, NULL, NULL, 'summary', NULL, $utc);";
+            cmd.Parameters.AddWithValue("$sid", sid);
+            cmd.Parameters.AddWithValue("$seq", ++nextSeq);
+            cmd.Parameters.AddWithValue("$id", "sum_" + Guid.NewGuid().ToString("N"));
+            cmd.Parameters.AddWithValue("$content", input.SummaryJson);
+            cmd.Parameters.AddWithValue("$utc", utc);
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    private static long ReadMaxMessageSeq(SqliteConnection conn, SqliteTransaction tx, string sid)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = "SELECT COALESCE(MAX(seq), 0) FROM messages WHERE session_id = $sid;";
+        cmd.Parameters.AddWithValue("$sid", sid);
+        object? value = cmd.ExecuteScalar();
+        return value == null || value == DBNull.Value ? 0 : Convert.ToInt64(value);
+    }
+
+    private static void InsertBlocks(
+        SqliteConnection conn,
+        SqliteTransaction tx,
+        string sid,
+        string turnId,
+        string blocksJson
+    )
+    {
+        JsonDocument doc;
+        try
+        {
+            doc = JsonDocument.Parse(blocksJson);
+        }
+        catch (JsonException ex)
+        {
+            throw new RoleplayDomainException(
+                HaloErrorCodes.ValidationFailed,
+                "blocks JSON 解析失败：" + ex.Message
+            );
+        }
+        using (doc)
+        {
+            if (doc.RootElement.ValueKind != JsonValueKind.Array)
+            {
+                throw new RoleplayDomainException(
+                    HaloErrorCodes.ValidationFailed,
+                    "blocks JSON 必须是数组"
+                );
+            }
+            int index = 0;
+            foreach (JsonElement block in doc.RootElement.EnumerateArray())
+            {
+                if (block.ValueKind != JsonValueKind.Object)
+                {
+                    index++;
+                    continue;
+                }
+                string blockId = GetString(block, "block_id", "blockId", "id") ?? string.Empty;
+                if (string.IsNullOrWhiteSpace(blockId))
+                {
+                    blockId = "blk_" + Guid.NewGuid().ToString("N");
+                }
+                string kind = NormalizeKind(GetString(block, "kind"));
+                string tag = NormalizeTag(GetString(block, "tag"));
+                int iter = GetInt(block, 0, "iter", "iteration");
+                int seq = GetInt(block, index, "seq");
+                bool? success = GetBoolOrNull(block, "success");
+                if (!string.Equals(kind, "tool_result", StringComparison.Ordinal))
+                {
+                    success = null;
+                }
+
+                using var cmd = conn.CreateCommand();
+                cmd.Transaction = tx;
+                cmd.CommandText =
+                    "INSERT OR REPLACE INTO blocks(session_id, block_id, turn_id, iter, seq, kind,"
+                    + " tag, call_id, function_name, success, char_count, preview, content,"
+                    + " content_ref, truncated)"
+                    + " VALUES($sid, $bid, $tid, $iter, $seq, $kind, $tag, $call, $fn, $success,"
+                    + " $chars, $preview, $content, $ref, $trunc);";
+                cmd.Parameters.AddWithValue("$sid", sid);
+                cmd.Parameters.AddWithValue("$bid", blockId);
+                cmd.Parameters.AddWithValue("$tid", turnId);
+                cmd.Parameters.AddWithValue("$iter", iter);
+                cmd.Parameters.AddWithValue("$seq", seq);
+                cmd.Parameters.AddWithValue("$kind", kind);
+                cmd.Parameters.AddWithValue("$tag", tag);
+                cmd.Parameters.AddWithValue(
+                    "$call",
+                    (object?)GetString(block, "call_id", "callId") ?? DBNull.Value
+                );
+                cmd.Parameters.AddWithValue(
+                    "$fn",
+                    (object?)GetString(block, "function_name", "functionName") ?? DBNull.Value
+                );
+                cmd.Parameters.AddWithValue("$success", (object?)success ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("$chars", GetInt(block, 0, "char_count", "charCount"));
+                cmd.Parameters.AddWithValue(
+                    "$preview",
+                    GetString(block, "preview") ?? string.Empty
+                );
+                cmd.Parameters.AddWithValue(
+                    "$content",
+                    GetString(block, "content") ?? string.Empty
+                );
+                cmd.Parameters.AddWithValue(
+                    "$ref",
+                    (object?)GetString(block, "content_ref", "contentRef") ?? DBNull.Value
+                );
+                cmd.Parameters.AddWithValue("$trunc", GetBool(block, "truncated") ? 1 : 0);
+                cmd.ExecuteNonQuery();
+                index++;
+            }
+        }
+    }
+
+    private static string NormalizeKind(string? kind) =>
+        kind != null && AllowedBlockKinds.Contains(kind) ? kind : "text";
+
+    private static string NormalizeTag(string? tag) =>
+        string.Equals(tag, "final", StringComparison.Ordinal) ? "final" : "process";
+
+    private static string? GetString(JsonElement obj, params string[] names)
+    {
+        foreach (string name in names)
+        {
+            if (
+                obj.TryGetProperty(name, out JsonElement el)
+                && el.ValueKind == JsonValueKind.String
+            )
+            {
+                return el.GetString();
+            }
+        }
+        return null;
+    }
+
+    private static int GetInt(JsonElement obj, int fallback, params string[] names)
+    {
+        foreach (string name in names)
+        {
+            if (
+                obj.TryGetProperty(name, out JsonElement el)
+                && el.ValueKind == JsonValueKind.Number
+                && el.TryGetInt32(out int value)
+            )
+            {
+                return value;
+            }
+        }
+        return fallback;
+    }
+
+    private static bool GetBool(JsonElement obj, string name)
+    {
+        return obj.TryGetProperty(name, out JsonElement el)
+            && (el.ValueKind == JsonValueKind.True || el.ValueKind == JsonValueKind.False)
+            && el.GetBoolean();
+    }
+
+    private static bool? GetBoolOrNull(JsonElement obj, string name)
+    {
+        if (!obj.TryGetProperty(name, out JsonElement el))
+        {
+            return null;
+        }
+        if (el.ValueKind == JsonValueKind.True)
+        {
+            return true;
+        }
+        if (el.ValueKind == JsonValueKind.False)
+        {
+            return false;
+        }
+        return null;
+    }
+
+    private void StepTwo_ApplyStagedWrites(
+        SqliteConnection conn,
+        SqliteTransaction tx,
+        RoleplayTurnCommitInput input,
+        string utc
+    )
+    {
+        string sid = _identity.SessionId;
+        foreach (StagedWorldbookWrite write in input.StagedWrites.WorldbookWrites)
+        {
+            if (string.IsNullOrWhiteSpace(write.OriginalEntryId))
+            {
+                int nextOrder = ReadMaxWorldbookOrder(conn, tx, sid) + 1;
+                using var cmd = conn.CreateCommand();
+                cmd.Transaction = tx;
+                cmd.CommandText =
+                    "INSERT INTO worldbook(entry_id, session_id, source, card_id, key, content,"
+                    + " order_no, enabled, version, updated_utc)"
+                    + " VALUES($eid, $sid, 'model', NULL, $key, $content, $order, $enabled, 1, $utc);";
+                cmd.Parameters.AddWithValue("$eid", write.EntryId);
+                cmd.Parameters.AddWithValue("$sid", sid);
+                cmd.Parameters.AddWithValue("$key", write.Key);
+                cmd.Parameters.AddWithValue("$content", write.Content);
+                cmd.Parameters.AddWithValue("$order", nextOrder);
+                cmd.Parameters.AddWithValue("$enabled", write.Enabled ? 1 : 0);
+                cmd.Parameters.AddWithValue("$utc", utc);
+                cmd.ExecuteNonQuery();
+            }
+            else
+            {
+                using var cmd = conn.CreateCommand();
+                cmd.Transaction = tx;
+                cmd.CommandText =
+                    "UPDATE worldbook SET key=$key, content=$content, enabled=$enabled,"
+                    + " version=$ver, updated_utc=$utc"
+                    + " WHERE session_id=$sid AND entry_id=$eid AND version=$expected;";
+                cmd.Parameters.AddWithValue("$key", write.Key);
+                cmd.Parameters.AddWithValue("$content", write.Content);
+                cmd.Parameters.AddWithValue("$enabled", write.Enabled ? 1 : 0);
+                cmd.Parameters.AddWithValue("$ver", write.ResultVersion);
+                cmd.Parameters.AddWithValue("$utc", utc);
+                cmd.Parameters.AddWithValue("$sid", sid);
+                cmd.Parameters.AddWithValue("$eid", write.OriginalEntryId);
+                cmd.Parameters.AddWithValue("$expected", write.ExpectedVersion);
+                if (cmd.ExecuteNonQuery() == 0)
+                {
+                    if (EntryExistsInSession(conn, tx, sid, write.OriginalEntryId))
+                    {
+                        throw new RoleplayDomainException(
+                            HaloErrorCodes.RoleplayWriteConflict,
+                            "世界书版本冲突：" + write.OriginalEntryId
+                        );
+                    }
+                    throw new RoleplayDomainException(
+                        HaloErrorCodes.RoleplayCrossSessionWrite,
+                        "世界书条目不属于当前会话：" + write.OriginalEntryId
+                    );
+                }
+            }
+
+            using var log = conn.CreateCommand();
+            log.Transaction = tx;
+            log.CommandText =
+                "INSERT INTO worldbook_change_log(change_id, session_id, source, op, target_id,"
+                + " before_json, after_json, origin_turn_id, origin_call_id, changed_utc)"
+                + " VALUES($cid, $sid, 'model', 'upsert', $tid, NULL, $after, $turn, $call, $utc);";
+            log.Parameters.AddWithValue("$cid", "chg_" + Guid.NewGuid().ToString("N"));
+            log.Parameters.AddWithValue("$sid", sid);
+            log.Parameters.AddWithValue("$tid", write.EntryId);
+            log.Parameters.AddWithValue(
+                "$after",
+                JsonSerializer.Serialize(
+                    new
+                    {
+                        entry_id = write.EntryId,
+                        key = write.Key,
+                        content = write.Content,
+                        enabled = write.Enabled,
+                        version = write.ResultVersion,
+                    }
+                )
+            );
+            log.Parameters.AddWithValue("$turn", write.TurnId);
+            log.Parameters.AddWithValue("$call", write.CallId);
+            log.Parameters.AddWithValue("$utc", utc);
+            log.ExecuteNonQuery();
+        }
+
+        foreach (StagedEventWrite write in input.StagedWrites.EventWrites)
+        {
+            using (var exists = conn.CreateCommand())
+            {
+                exists.Transaction = tx;
+                exists.CommandText =
+                    "SELECT COUNT(*) FROM events WHERE session_id=$sid AND origin_call_id=$call;";
+                exists.Parameters.AddWithValue("$sid", sid);
+                exists.Parameters.AddWithValue("$call", write.CallId);
+                if (Convert.ToInt64(exists.ExecuteScalar()) > 0)
+                {
+                    // 重放：origin_call_id 唯一，幂等跳过。
+                    continue;
+                }
+            }
+
+            long nextSeq = ReadMaxEventSeq(conn, tx, sid) + 1;
+            using var cmd = conn.CreateCommand();
+            cmd.Transaction = tx;
+            cmd.CommandText =
+                "INSERT INTO events(event_id, session_id, happened_utc, summary, tag, seq, source,"
+                + " origin_turn_id, origin_call_id)"
+                + " VALUES($eid, $sid, $utc, $summary, $tag, $seq, 'model', $turn, $call);";
+            cmd.Parameters.AddWithValue("$eid", write.EventId);
+            cmd.Parameters.AddWithValue("$sid", sid);
+            cmd.Parameters.AddWithValue("$utc", utc);
+            cmd.Parameters.AddWithValue("$summary", write.Summary);
+            cmd.Parameters.AddWithValue("$tag", (object?)write.Tag ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("$seq", nextSeq);
+            cmd.Parameters.AddWithValue("$turn", write.TurnId);
+            cmd.Parameters.AddWithValue("$call", write.CallId);
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    private static bool EntryExistsInSession(
+        SqliteConnection conn,
+        SqliteTransaction tx,
+        string sid,
+        string entryId
+    )
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = "SELECT COUNT(*) FROM worldbook WHERE session_id=$sid AND entry_id=$eid;";
+        cmd.Parameters.AddWithValue("$sid", sid);
+        cmd.Parameters.AddWithValue("$eid", entryId);
+        return Convert.ToInt64(cmd.ExecuteScalar()) > 0;
+    }
+
+    private static int ReadMaxWorldbookOrder(
+        SqliteConnection conn,
+        SqliteTransaction tx,
+        string sid
+    )
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = "SELECT COALESCE(MAX(order_no), 0) FROM worldbook WHERE session_id=$sid;";
+        cmd.Parameters.AddWithValue("$sid", sid);
+        object? value = cmd.ExecuteScalar();
+        return value == null || value == DBNull.Value ? 0 : Convert.ToInt32(value);
+    }
+
+    private static long ReadMaxEventSeq(SqliteConnection conn, SqliteTransaction tx, string sid)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = "SELECT COALESCE(MAX(seq), 0) FROM events WHERE session_id=$sid;";
+        cmd.Parameters.AddWithValue("$sid", sid);
+        object? value = cmd.ExecuteScalar();
+        return value == null || value == DBNull.Value ? 0 : Convert.ToInt64(value);
+    }
+
+    private StatePayload StepThree_RecomputeState(
+        SqliteConnection conn,
+        SqliteTransaction tx,
+        RoleplayTurnCommitInput input,
+        string utc
+    )
+    {
+        string sid = _identity.SessionId;
+        var worldbook = new List<WorldbookStateItem>();
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.Transaction = tx;
+            cmd.CommandText =
+                "SELECT entry_id, key, content, enabled, order_no, version, source FROM worldbook"
+                + " WHERE session_id=$sid ORDER BY order_no, key;";
+            cmd.Parameters.AddWithValue("$sid", sid);
+            using SqliteDataReader reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                worldbook.Add(
+                    new WorldbookStateItem(
+                        reader.GetString(0),
+                        reader.GetString(1),
+                        reader.IsDBNull(2) ? string.Empty : reader.GetString(2),
+                        reader.GetInt32(3) != 0,
+                        reader.GetInt32(4),
+                        reader.GetInt32(5),
+                        reader.IsDBNull(6) ? null : reader.GetString(6)
+                    )
+                );
+            }
+        }
+
+        var events = new List<EventStateItem>();
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.Transaction = tx;
+            cmd.CommandText =
+                "SELECT seq, summary, tag, source, origin_turn_id, origin_call_id FROM events"
+                + " WHERE session_id=$sid ORDER BY seq;";
+            cmd.Parameters.AddWithValue("$sid", sid);
+            using SqliteDataReader reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                events.Add(
+                    new EventStateItem(
+                        reader.GetInt64(0),
+                        reader.IsDBNull(1) ? string.Empty : reader.GetString(1),
+                        reader.IsDBNull(2) ? null : reader.GetString(2),
+                        reader.IsDBNull(3) ? null : reader.GetString(3),
+                        reader.IsDBNull(4) ? null : reader.GetString(4),
+                        reader.IsDBNull(5) ? null : reader.GetString(5)
+                    )
+                );
+            }
+        }
+
+        var state = new StatePayload(worldbook, events, input.SetupComplete, input.ActiveCardId);
+        string stateJson = JsonSerializer.Serialize(state, JsonOptions);
+        string orderJson = JsonSerializer.Serialize(worldbook.Select(w => w.EntryId).ToList());
+
+        using var write = conn.CreateCommand();
+        write.Transaction = tx;
+        write.CommandText =
+            "INSERT INTO session_config(session_id, setup_complete, active_card_id, card_locked,"
+            + " state_json, worldbook_order_json, updated_utc)"
+            + " VALUES($sid, $setup, $card, $locked, $state, $order, $utc)"
+            + " ON CONFLICT(session_id) DO UPDATE SET"
+            + " setup_complete=excluded.setup_complete,"
+            + " active_card_id=excluded.active_card_id,"
+            + " card_locked=excluded.card_locked,"
+            + " state_json=excluded.state_json,"
+            + " worldbook_order_json=excluded.worldbook_order_json,"
+            + " updated_utc=excluded.updated_utc;";
+        write.Parameters.AddWithValue("$sid", sid);
+        write.Parameters.AddWithValue("$setup", input.SetupComplete ? 1 : 0);
+        write.Parameters.AddWithValue("$card", (object?)input.ActiveCardId ?? DBNull.Value);
+        write.Parameters.AddWithValue("$locked", input.CardLocked ? 1 : 0);
+        write.Parameters.AddWithValue("$state", stateJson);
+        write.Parameters.AddWithValue("$order", orderJson);
+        write.Parameters.AddWithValue("$utc", utc);
+        write.ExecuteNonQuery();
+        return state;
+    }
+
+    private static readonly JsonSerializerOptions JsonOptions =
+        new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = false, };
+
+    private string? StepFour_FreezeSnapshot(
+        SqliteConnection conn,
+        SqliteTransaction tx,
+        RoleplayTurnCommitInput input,
+        StatePayload state,
+        string utc
+    )
+    {
+        string sid = _identity.SessionId;
+        long nextSnapshotSeq = ReadMaxSnapshotSeq(conn, tx, sid) + 1;
+        string? sourceSnapshotId = ReadLatestSnapshotId(conn, tx, sid);
+
+        string worldbookJson = JsonSerializer.Serialize(state.Worldbook, JsonOptions);
+        string eventsJson = JsonSerializer.Serialize(state.Events, JsonOptions);
+        string stateJson = JsonSerializer.Serialize(state, JsonOptions);
+        var hashPayload = new SnapshotHashPayload(
+            stateJson,
+            input.TurnId,
+            input.ProviderId,
+            input.ModelId,
+            input.ActiveCardId,
+            input.CardLocked,
+            input.SetupComplete,
+            nextSnapshotSeq
+        );
+        string hashSource = JsonSerializer.Serialize(hashPayload, JsonOptions);
+        string contentHash = Convert.ToHexString(
+            SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(hashSource))
+        );
+
+        string snapshotId = "snap_" + Guid.NewGuid().ToString("N");
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText =
+            "INSERT INTO turn_snapshot(snapshot_id, session_id, turn_id, snapshot_seq, kind,"
+            + " source_snapshot_id, content_hash, worldbook_json, events_json, state_json,"
+            + " active_card_id, card_locked, setup_complete, provider_id, model_id,"
+            + " schema_version, created_utc)"
+            + " VALUES($id, $sid, $tid, $seq, 'turn_end', $src, $hash, $wb, $ev, $state,"
+            + " $card, $locked, $setup, $provider, $model, 1, $utc);";
+        cmd.Parameters.AddWithValue("$id", snapshotId);
+        cmd.Parameters.AddWithValue("$sid", sid);
+        cmd.Parameters.AddWithValue("$tid", input.TurnId);
+        cmd.Parameters.AddWithValue("$seq", nextSnapshotSeq);
+        cmd.Parameters.AddWithValue("$src", (object?)sourceSnapshotId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$hash", contentHash);
+        cmd.Parameters.AddWithValue("$wb", worldbookJson);
+        cmd.Parameters.AddWithValue("$ev", eventsJson);
+        cmd.Parameters.AddWithValue("$state", stateJson);
+        cmd.Parameters.AddWithValue("$card", (object?)input.ActiveCardId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$locked", input.CardLocked ? 1 : 0);
+        cmd.Parameters.AddWithValue("$setup", input.SetupComplete ? 1 : 0);
+        cmd.Parameters.AddWithValue("$provider", (object?)input.ProviderId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$model", (object?)input.ModelId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$utc", utc);
+        cmd.ExecuteNonQuery();
+        return snapshotId;
+    }
+
+    private static long ReadMaxSnapshotSeq(SqliteConnection conn, SqliteTransaction tx, string sid)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText =
+            "SELECT COALESCE(MAX(snapshot_seq), 0) FROM turn_snapshot WHERE session_id=$sid;";
+        cmd.Parameters.AddWithValue("$sid", sid);
+        object? value = cmd.ExecuteScalar();
+        return value == null || value == DBNull.Value ? 0 : Convert.ToInt64(value);
+    }
+
+    private static string? ReadLatestSnapshotId(
+        SqliteConnection conn,
+        SqliteTransaction tx,
+        string sid
+    )
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText =
+            "SELECT snapshot_id FROM turn_snapshot WHERE session_id=$sid"
+            + " ORDER BY snapshot_seq DESC LIMIT 1;";
+        cmd.Parameters.AddWithValue("$sid", sid);
+        object? value = cmd.ExecuteScalar();
+        return value == null || value == DBNull.Value ? null : Convert.ToString(value);
+    }
+
+    private sealed record WorldbookStateItem(
+        string EntryId,
+        string Key,
+        string Content,
+        bool Enabled,
+        int Order,
+        int Version,
+        string? Source
+    );
+
+    private sealed record EventStateItem(
+        long Seq,
+        string Summary,
+        string? Tag,
+        string? Source,
+        string? OriginTurnId,
+        string? OriginCallId
+    );
+
+    private sealed record StatePayload(
+        List<WorldbookStateItem> Worldbook,
+        List<EventStateItem> Events,
+        bool SetupComplete,
+        string? ActiveCardId
+    );
+
+    private sealed record SnapshotHashPayload(
+        string StateJson,
+        string TurnId,
+        string ProviderId,
+        string ModelId,
+        string? ActiveCardId,
+        bool CardLocked,
+        bool SetupComplete,
+        long SnapshotSeq
+    );
+}

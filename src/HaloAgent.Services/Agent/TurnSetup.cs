@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using HaloAgent.Core.Models;
@@ -8,6 +9,8 @@ using HaloAgent.Core.Results;
 using HaloAgent.Infrastructure.Logging;
 using HaloAgent.Infrastructure.Storage;
 using HaloAgent.Services;
+using HaloAgent.Services.Roleplay;
+using HaloAgent.Services.Spaces;
 using HaloAgent.Tools;
 using HaloAgent.Tools.BuiltIn;
 
@@ -60,6 +63,21 @@ public sealed partial class AgentOrchestrator
                 ? string.Empty
                 : turnRequestId.Trim(),
         };
+        // 会话类型真相源为 scope（workspaceId 前缀），不读也不改 SessionMetadata.Mode。
+        // 解析异常一律按工作台处理，绝不把 roleplay 身份泄漏进 coding 路径。
+        try
+        {
+            if (RoleplayWorkspaceScope.TryDecodeWorkspaceId(workspaceId, out string rpWs))
+            {
+                ctx.SpaceKind = SpaceKind.Roleplay;
+                ctx.SpaceInstanceId = rpWs;
+            }
+        }
+        catch
+        {
+            ctx.SpaceKind = SpaceKind.Workbench;
+            ctx.SpaceInstanceId = null;
+        }
         try
         {
             ctx.Workspace = await _sessionService
@@ -144,7 +162,7 @@ public sealed partial class AgentOrchestrator
         ctx.SnapMaxImages = VisionDefaults.ResolveMaxImages(model.MaxImagesPerTurn);
         try
         {
-            if (_storageManager != null)
+            if (_storageManager != null && ctx.SpaceKind != SpaceKind.Roleplay)
             {
                 var skillMemory = new SkillMemoryService(_storageManager);
                 var merged = skillMemory.GetMergedForPrompt(ctx.Workspace.RootPath);
@@ -213,7 +231,10 @@ public sealed partial class AgentOrchestrator
         }
         try
         {
-            if (!string.Equals(AgentRole, "sub", StringComparison.OrdinalIgnoreCase))
+            if (
+                !string.Equals(AgentRole, "sub", StringComparison.OrdinalIgnoreCase)
+                && ctx.SpaceKind != SpaceKind.Roleplay
+            )
                 _toolRegistry.Register(new SpawnSubAgentTool(SubPolicy.SubAgentEnabled));
         }
         catch { }
@@ -229,7 +250,7 @@ public sealed partial class AgentOrchestrator
         try
         {
             // 装配点由宿主注入 IGoalService（HostGoalServiceAdapter），与原 _storageManager 门控在当前装配下同进退。
-            if (_goalService != null)
+            if (_goalService != null && ctx.SpaceKind != SpaceKind.Roleplay)
             {
                 string mainId = sessionId;
                 try
@@ -344,23 +365,80 @@ public sealed partial class AgentOrchestrator
         ResolvedMaxIterations = effectiveMax;
         if (effectiveMax == 0)
             HaloLogger.App.Warn($"[Agent] infinite iterations for session {sessionId}，仅取消/模型停手可结束");
-        try
+        if (ctx.SpaceKind == SpaceKind.Roleplay)
         {
-            var toolsCfgDoc = new AgentConfigDocument
+            // roleplay：通用工具恒为空集；解析/构造异常一律 fail-closed 为空，绝不 _toolRegistry.ToolNames 全量回退。
+            ctx.TurnActiveSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            ctx.DomainTools = RoleplayDomainToolSet.Empty;
+            try
             {
-                ToolsPreset = ctx.CfgToolsPreset,
-                ToolsAllowlist = ctx.CfgToolsAllow,
-                ToolsDenylist = ctx.CfgToolsDeny
-            };
-            var resolved = ToolPreset.ResolveActiveSet(_toolRegistry.ToolNames, toolsCfgDoc);
-            ctx.TurnActiveSet = new HashSet<string>(resolved, StringComparer.OrdinalIgnoreCase);
+                if (
+                    _roleplayDomainTools != null
+                    && _roleplayStorageRoot != null
+                    && !string.IsNullOrWhiteSpace(ctx.SpaceInstanceId)
+                )
+                {
+                    var rpStorage = new RoleplayStorage(_roleplayStorageRoot, ctx.SpaceInstanceId!);
+                    string turnId = string.IsNullOrWhiteSpace(ctx.TurnRequestId)
+                        ? "turn-" + Guid.NewGuid().ToString("N")
+                        : ctx.TurnRequestId;
+                    var identity = new RoleplayToolIdentity(
+                        ctx.SpaceInstanceId!,
+                        sessionId,
+                        turnId,
+                        string.Empty
+                    );
+                    ctx.RoleplayIdentity = identity;
+                    ctx.RoleplayStaging = new RoleplayTurnStaging(rpStorage, identity);
+                    ctx.DomainTools = _roleplayDomainTools;
+
+                    var domainDefs = ctx.DomainTools.GetDefinitions();
+                    if (domainDefs.Count > 0)
+                    {
+                        var domainBlock = new StringBuilder("\n[领域工具]\n");
+                        foreach (ToolDefinition d in domainDefs)
+                        {
+                            domainBlock
+                                .Append("- ")
+                                .Append(d.Name)
+                                .Append("：")
+                                .Append(d.PromptBrief)
+                                .Append('\n');
+                            foreach (string rule in d.PromptRules)
+                                domainBlock.Append("  · ").Append(rule).Append('\n');
+                        }
+                        ctx.SystemPrompt += domainBlock.ToString();
+                    }
+                }
+            }
+            catch
+            {
+                ctx.DomainTools = RoleplayDomainToolSet.Empty;
+                ctx.RoleplayStaging?.Dispose();
+                ctx.RoleplayStaging = null;
+                ctx.RoleplayIdentity = null;
+            }
         }
-        catch
+        else
         {
-            ctx.TurnActiveSet = new HashSet<string>(
-                _toolRegistry.ToolNames,
-                StringComparer.OrdinalIgnoreCase
-            );
+            try
+            {
+                var toolsCfgDoc = new AgentConfigDocument
+                {
+                    ToolsPreset = ctx.CfgToolsPreset,
+                    ToolsAllowlist = ctx.CfgToolsAllow,
+                    ToolsDenylist = ctx.CfgToolsDeny
+                };
+                var resolved = ToolPreset.ResolveActiveSet(_toolRegistry.ToolNames, toolsCfgDoc);
+                ctx.TurnActiveSet = new HashSet<string>(resolved, StringComparer.OrdinalIgnoreCase);
+            }
+            catch
+            {
+                ctx.TurnActiveSet = new HashSet<string>(
+                    _toolRegistry.ToolNames,
+                    StringComparer.OrdinalIgnoreCase
+                );
+            }
         }
         return new TurnPrepared { Ctx = ctx };
     }

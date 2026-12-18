@@ -7,6 +7,7 @@
     <!-- Stage 6 Step 1：IStoragePathProvider（族 I）/ IProviderConfig 与 LlmGateway.Models（族 D/I） -->
     <ProjectReference Include="..\HaloAgent.Infrastructure\HaloAgent.Infrastructure.csproj" />
     <ProjectReference Include="..\HaloAgent.LlmGateway\HaloAgent.LlmGateway.csproj" />
+    <ProjectReference Include="..\HaloAgent.Bridge.Contracts\HaloAgent.Bridge.Contracts.csproj" />
   </ItemGroup>
   <!-- Stage 6 Step 1：族 I UsageMetrics 的本地用量库依赖（版本由 Directory.Packages.props 统一管理）。 -->
   <ItemGroup>

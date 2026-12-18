@@ -198,6 +198,12 @@ public sealed partial class AgentOrchestrator
                 .ConfigureAwait(false);
             throw;
         }
+        finally
+        {
+            // roleplay：任何失败/取消/截断/异常终态都丢弃未提交暂存（零落盘零快照）。
+            // 成功终态已在 DecideAsync 提交，Discard 对已提交 staging 幂等无副作用。
+            DiscardRoleplayTurn(ctx);
+        }
     }
 
     /// <summary>子代理 200 轮阈值决策结果。</summary>

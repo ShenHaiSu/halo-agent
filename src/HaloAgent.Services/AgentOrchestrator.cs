@@ -11,6 +11,7 @@ using HaloAgent.LlmGateway;
 using HaloAgent.LlmGateway.Models;
 using HaloAgent.Services;
 using HaloAgent.Services.Agent;
+using HaloAgent.Services.Roleplay;
 using HaloAgent.Tools;
 
 namespace HaloAgent.Services;
@@ -61,6 +62,12 @@ public sealed partial class AgentOrchestrator : IAgentOrchestrator
     private readonly SubAgentCoordinator? _coordinator;
     private readonly IAgentEventSink _sink;
 
+    /// <summary>领域工具集：仅 roleplay 空间消费；未注入时按空集装配，绝不回退工作区全量。</summary>
+    private readonly IRoleplayDomainToolRegistry? _roleplayDomainTools;
+
+    /// <summary>roleplay 独立库根：用于门禁连接与 staging 门面。</summary>
+    private readonly RoleplayStorageRoot? _roleplayStorageRoot;
+
     /// <summary>need13：本实例角色 main|sub（子实例由 Coordinator 构造时传入 sub）。</summary>
     public string AgentRole { get; }
 
@@ -88,7 +95,9 @@ public sealed partial class AgentOrchestrator : IAgentOrchestrator
         IAgentEventSink? sink = null,
         string agentRole = "main",
         SkillMemoryService? skillMemoryService = null,
-        IGoalService? goalService = null
+        IGoalService? goalService = null,
+        IRoleplayDomainToolRegistry? roleplayDomainTools = null,
+        RoleplayStorageRoot? roleplayStorageRoot = null
     )
     {
         _sessionService = sessionService ?? throw new ArgumentNullException(nameof(sessionService));
@@ -106,6 +115,10 @@ public sealed partial class AgentOrchestrator : IAgentOrchestrator
             ?? (_storageManager != null ? new UsageMetricsService(_storageManager) : null);
         _coordinator = coordinator;
         _sink = sink ?? AgentEventSinkDefaults.Factory();
+        _roleplayDomainTools = roleplayDomainTools ?? RoleplayDomainToolSet.CreateDefault();
+        _roleplayStorageRoot =
+            roleplayStorageRoot
+            ?? (_storageManager != null ? new RoleplayStorageRoot(_storageManager) : null);
         AgentRole = string.Equals(agentRole, "sub", StringComparison.OrdinalIgnoreCase)
             ? "sub"
             : "main";
