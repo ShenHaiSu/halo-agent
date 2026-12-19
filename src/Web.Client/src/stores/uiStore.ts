@@ -5,7 +5,7 @@
 import { defineStore } from 'pinia';
 import { ref, watch } from 'vue';
 
-export type RightRailTab = 'goal' | 'toc' | 'subs';
+export type RightRailTab = 'goal' | 'toc' | 'subs' | 'roleplay-card' | 'roleplay-worldbook' | 'roleplay-event';
 export type TocRoleFilter = 'all' | 'user' | 'assistant';
 
 const STORAGE_KEY = 'halo.ui.rightRail.v1';
@@ -40,7 +40,15 @@ function loadPersisted(): Persisted {
     if (!raw) return fallback;
     const o = JSON.parse(raw) as Partial<Persisted>;
     return {
-      tab: o.tab === 'goal' || o.tab === 'toc' || o.tab === 'subs' ? o.tab : fallback.tab,
+      tab:
+        o.tab === 'goal' ||
+        o.tab === 'toc' ||
+        o.tab === 'subs' ||
+        o.tab === 'roleplay-card' ||
+        o.tab === 'roleplay-worldbook' ||
+        o.tab === 'roleplay-event'
+          ? o.tab
+          : fallback.tab,
       width: clampWidth(o.width),
       hintShown: o.hintShown === true,
       tocRole: o.tocRole === 'user' || o.tocRole === 'assistant' ? o.tocRole : 'all',

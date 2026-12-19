@@ -52,7 +52,12 @@
           </n-tooltip>
         </nav>
         <section class="right-rail-content">
-          <PanelBoundary>
+          <template v-if="isRoleplay">
+            <CardConfigPanel v-if="ui.rightRailTab === 'roleplay-card'" />
+            <WorldbookConfigPanel v-else-if="ui.rightRailTab === 'roleplay-worldbook'" />
+            <EventConfigPanel v-else />
+          </template>
+          <PanelBoundary v-else>
             <GoalPanelContent v-if="ui.rightRailTab === 'goal'" mode="drawer" :readonly="isSubReadonly" />
             <SubSessionRailPanel v-else-if="ui.rightRailTab === 'subs'" />
             <HistoryTocPanel v-else />
@@ -67,31 +72,61 @@
  * need20：Drawer 外壳 + icon rail + 内容路由 + watchSession 唯一挂载点。
  * 半透明遮罩 + mask-closable=true：点击遮罩即收起；也可右上角 X / 触发按钮 / Esc 收起。
  */
-import { computed, onMounted, watch } from 'vue';
+import { computed, onMounted, watch, type Component } from 'vue';
 import { Target, ListTree, Bot } from 'lucide-vue-next';
-import { useUiStore } from '@/stores/uiStore';
+import { useUiStore, type RightRailTab } from '@/stores/uiStore';
 import { useGoalStore } from '@/stores/goalStore';
 import { useSubSessionStore } from '@/stores/subSessionStore';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
+import { useSpaceStore } from '@/stores/spaceStore';
 import GoalPanelContent from '@features/session/components/GoalPanelContent.vue';
 import HistoryTocPanel from '@features/session/components/HistoryTocPanel.vue';
 import SubSessionRailPanel from './SubSessionRailPanel.vue';
 import PanelBoundary from './PanelBoundary.vue';
 import { getSubSessionStatusMeta } from '@shared/ui/subSessionStatus';
+import { SPACE_SIDEBAR_TABS, type SidebarTabKey } from '@features/roleplay/components/SpaceSidebarTabs.vue';
+import CardConfigPanel from '@features/roleplay/components/CardConfigPanel.vue';
+import WorldbookConfigPanel from '@features/roleplay/components/WorldbookConfigPanel.vue';
+import EventConfigPanel from '@features/roleplay/components/EventConfigPanel.vue';
+import { missingConfigSections, type ConfigSectionKey } from '@features/roleplay/model/spaceConfig';
+import { useSpaceConfigStore } from '@features/roleplay/stores/useSpaceConfigStore';
 const ui = useUiStore();
 const goalStore = useGoalStore();
 const sub = useSubSessionStore();
 const ws = useWorkspaceStore();
+const space = useSpaceStore();
+const configStore = useSpaceConfigStore();
+const isRoleplay = computed(() => space.activeSpaceKind === 'roleplay');
+/** 右栏页签视图模型：coding 与 roleplay 共用同一渲染结构，key 取统一的 RightRailTab。 */
+interface RailTab {
+  key: RightRailTab;
+  label: string;
+  icon: Component;
+  badge: string;
+}
 const isSubReadonly = computed(() => sub.mode === 'sub');
 const isSubMode = computed(() => sub.mode === 'sub');
 // 专属标题区：随页签同步切换，数据源=ui.rightRailTab（唯一真相）+ goal/sub 只读态
 const subsRunningCount = computed(() => sub.subs.filter((s) => getSubSessionStatusMeta(s.subStatus).status === 'running').length);
+/** 未完成分区 → roleplay tab 的角标映射，供右栏高亮提示。 */
+const SECTION_TO_TAB: Record<ConfigSectionKey, SidebarTabKey> = {
+  card: 'roleplay-card',
+  worldbook: 'roleplay-worldbook',
+  event: 'roleplay-event',
+};
 const drawerTitle = computed(() => {
+  if (isRoleplay.value) {
+    if (ui.rightRailTab === 'roleplay-card') return '角色卡';
+    if (ui.rightRailTab === 'roleplay-worldbook') return '世界书';
+    if (ui.rightRailTab === 'roleplay-event') return '事件';
+    return '角色卡';
+  }
   if (ui.rightRailTab === 'goal') return isSubReadonly.value ? '目标列表（只读）' : '目标列表';
   if (ui.rightRailTab === 'subs') return '子会话列表';
   return isSubMode.value ? '子会话目录' : '历史目录';
 });
 const drawerSub = computed(() => {
+  if (isRoleplay.value) return '';
   if (ui.rightRailTab === 'goal') return goalStore.pct ? `${goalStore.pct}%` : '';
   if (ui.rightRailTab === 'subs') {
     const total = sub.subs.length;
@@ -99,22 +134,24 @@ const drawerSub = computed(() => {
   }
   return '';
 });
-const tabs = computed(() => [
-  { key: 'goal' as const, label: `目标${goalStore.pct ? ` · ${goalStore.pct}%` : ''}`, icon: Target, badge: '' },
-  { key: 'toc' as const, label: '历史目录', icon: ListTree, badge: '' },
-  {
-    key: 'subs' as const,
-    label: '子会话列表',
-    icon: Bot,
-    badge: subsRunningCount.value > 0 ? String(subsRunningCount.value) : '',
-  },
+const codingTabs = computed<RailTab[]>(() => [
+  { key: 'goal', label: `目标${goalStore.pct ? ` · ${goalStore.pct}%` : ''}`, icon: Target, badge: '' },
+  { key: 'toc', label: '历史目录', icon: ListTree, badge: '' },
+  { key: 'subs', label: '子会话列表', icon: Bot, badge: subsRunningCount.value > 0 ? String(subsRunningCount.value) : '' },
 ]);
+const roleplayTabs = computed<RailTab[]>(() => {
+  const missing = configStore.config ? missingConfigSections(configStore.config) : [];
+  const missingSet = new Set(missing.map((section) => SECTION_TO_TAB[section]));
+  return SPACE_SIDEBAR_TABS.map((tab) => ({ ...tab, badge: missingSet.has(tab.key) ? '!' : '' }));
+});
+const tabs = computed(() => (isRoleplay.value ? roleplayTabs.value : codingTabs.value));
 
 function onWidth(w: number): void {
   ui.setWidth(w);
 }
 
 function refreshSubsList(): void {
+  if (isRoleplay.value) return;
   const wsId = ws.activeWorkspaceId || '';
   const parentId = sub.mode === 'sub' ? sub.parentId || '' : ws.activeSessionId || '';
   if (wsId && parentId) void sub.refreshList(wsId, parentId);
@@ -125,9 +162,23 @@ onMounted(() => {
   sub.bindListEvents();
 });
 
+// roleplay 会话身份由独立 spaceStore 维护；切换 roleplay 会话时重载配置，绝不读 workspaceStore。
+configStore.watchActiveSession(() => space.activeSessionId);
+
+// 模式切换时归一页签：roleplay 三 tab 与 coding 三 tab 互斥，避免空内容区。
+watch(
+  () => space.activeSpaceKind,
+  (kind) => {
+    const isRpTab = ui.rightRailTab === 'roleplay-card' || ui.rightRailTab === 'roleplay-worldbook' || ui.rightRailTab === 'roleplay-event';
+    if (kind === 'roleplay' && !isRpTab) ui.rightRailTab = 'roleplay-card';
+    if (kind !== 'roleplay' && isRpTab) ui.rightRailTab = 'toc';
+  }
+);
+
 watch(
   () => [ui.rightRailOpen, ui.rightRailTab] as const,
   ([open, tab]) => {
+    if (isRoleplay.value) return;
     if (open && tab === 'goal') {
       const wsId = ws.activeWorkspaceId || '';
       const sessId = ws.activeSessionId || '';
@@ -140,6 +191,7 @@ watch(
 watch(
   () => [ws.activeWorkspaceId, ws.activeSessionId] as const,
   () => {
+    if (isRoleplay.value) return;
     if (ui.rightRailOpen && ui.rightRailTab === 'subs') refreshSubsList();
   }
 );
