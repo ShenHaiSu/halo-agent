@@ -12,6 +12,8 @@ import { startAgentTurn } from '@shared/bridge/api/agent';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
 import { useSpaceStore } from '@/stores/spaceStore';
 import { useConfigStore } from '@/stores/configStore';
+import { useSpaceConfigStore } from '@features/roleplay/stores/useSpaceConfigStore';
+import type { SpaceConfigSnapshot } from '@features/roleplay/model/spaceConfig';
 import { alwaysOk, codingComposerOptions, roleplayComposerOptions } from './composerOptions';
 
 const mockedStart = vi.mocked(startAgentTurn);
@@ -36,6 +38,25 @@ function providersDoc(providerId: string, modelId: string): never {
   } as never;
 }
 
+function readyConfig(): SpaceConfigSnapshot {
+  return {
+    activeCardId: 'card-1',
+    setupComplete: true,
+    cardLocked: false,
+    cardParseable: true,
+    worldbookConfirmed: true,
+    eventConfirmed: true,
+    worldbookSource: 'inherited',
+    hitCount: 0,
+    trimCount: 0,
+    cardDisplayName: '',
+    cardAvatarRef: '',
+    cardTagsJson: '[]',
+    cardNote: '',
+    personalityFields: {},
+  };
+}
+
 beforeEach(() => {
   setActivePinia(createPinia());
   mockedStart.mockReset();
@@ -45,6 +66,7 @@ beforeEach(() => {
   workspace.activeWorkspaceId = 'w1';
   workspace.activeSessionId = 's1';
   useSpaceStore().activeSessionId = 'rp_1';
+  useSpaceConfigStore().config = readyConfig();
 });
 
 describe('输入舱模式选项', () => {
@@ -57,9 +79,16 @@ describe('输入舱模式选项', () => {
     expect(roleplay.domainTools).toBe(true);
   });
 
-  it('两模式 preflight 占位恒 ok', async () => {
+  it('coding preflight 恒 ok；roleplay 无配置视为三项缺失、就绪配置放行', async () => {
     expect(await alwaysOk()).toEqual({ ok: true, missing: [] });
     expect(await codingComposerOptions().preflight()).toEqual({ ok: true, missing: [] });
+    useSpaceConfigStore().config = null;
+    expect(await roleplayComposerOptions().preflight()).toEqual({ ok: false, missing: ['card', 'worldbook', 'event'] });
+    useSpaceConfigStore().config = { ...readyConfig(), setupComplete: false, cardParseable: false };
+    const blocked = await roleplayComposerOptions().preflight();
+    expect(blocked.ok).toBe(false);
+    expect(blocked.missing).toContain('card');
+    useSpaceConfigStore().config = readyConfig();
     expect(await roleplayComposerOptions().preflight()).toEqual({ ok: true, missing: [] });
   });
 
