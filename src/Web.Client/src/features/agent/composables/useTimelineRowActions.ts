@@ -16,9 +16,11 @@ interface RowActionDeps {
   retryTurn: () => void;
   findSummary?: (turnId: string) => TurnSummary | null;
   getBlockMarkdown?: (blockId: string) => Promise<string>;
+  allowHistory?: boolean;
 }
 
-function historyAvailability(): { enabled: boolean; reason: string } {
+function historyAvailability(allowHistory: boolean): { enabled: boolean; reason: string } {
+  if (!allowHistory) return { enabled: false, reason: '当前会话不支持历史操作' };
   const state = getHistoryCapabilitiesState();
   if (!state.ready) return { enabled: false, reason: '历史能力尚未就绪，请重试' };
   if (!state.capabilities.historyAnchors) {
@@ -46,7 +48,7 @@ export function useTimelineRowActions(deps: RowActionDeps) {
   function onUserMenu(e: MouseEvent, item: TimelineEntry): void {
     const turnId = String(item.key || '').replace(/^live-/, '');
     const summary = deps.findSummary?.(turnId) ?? null;
-    const availability = historyAvailability();
+    const availability = historyAvailability(deps.allowHistory !== false);
     if (summary) {
       const anchors = summaryHistoryAnchors(summary);
       const decision = availabilityReason(availability, summary, anchors.userId, '本轮没有可用的用户消息锚点');
@@ -81,7 +83,7 @@ export function useTimelineRowActions(deps: RowActionDeps) {
   async function onAssistantMenu(e: MouseEvent, item: TimelineEntry): Promise<void> {
     const turnId = String(item.key || '').replace(/^live-/, '');
     const summary = deps.findSummary?.(turnId) ?? null;
-    const availability = historyAvailability();
+    const availability = historyAvailability(deps.allowHistory !== false);
     if (summary) {
       const anchors = summaryHistoryAnchors(summary);
       const decision = availabilityReason(availability, summary, anchors.assistantId, '本轮没有可重放的助手消息');

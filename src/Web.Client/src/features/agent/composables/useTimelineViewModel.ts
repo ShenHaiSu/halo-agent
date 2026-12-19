@@ -11,6 +11,7 @@ import { useTimelineMenu } from './useTimelineMenu';
 import { useTimelineNav } from './useTimelineNav';
 import { useTimelineWindow } from './useTimelineWindow';
 import { useTimelineBehavior } from './useTimelineBehavior';
+import { useSpaceTimelineSource, type TimelineDataSource } from './timelineDataSource';
 export { provideTimelineView, useTimelineView, TimelineViewKey } from './timelineViewKey';
 export type { TimelineViewModel } from './timelineViewKey';
 
@@ -95,7 +96,7 @@ function buildLiveSegs(activeTurn: unknown) {
 }
 
 /** 对外唯一扇出：装配投影/窗口/展开/卡片/图片 + 行为。 */
-export function useTimelineViewModel() {
+export function useTimelineViewModel(dataSource: TimelineDataSource = useSpaceTimelineSource()) {
   const workspaceStore = useWorkspaceStore();
   const appearanceStore = useAppearanceStore();
   const turn = useAgentTurn();
@@ -107,6 +108,7 @@ export function useTimelineViewModel() {
   const { budgetStatus } = storeToRefs(workspaceStore);
   const chatWidthMode = computed(() => appearanceStore.chatWidthMode);
   void budgetStatus;
+  void dataSource;
   // 主链纯 V2：窗口改用空数组过渡。
   const emptyItems = computed(() => [] as TimelineEntry[]);
   const win = useTimelineWindow({ timelineItems: emptyItems, historyEntries: emptyItems, need02Flags, nav });
