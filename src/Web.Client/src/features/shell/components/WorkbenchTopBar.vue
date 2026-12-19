@@ -54,7 +54,7 @@
         </div>
 
         <!-- 2. 上下文预算水位仪 (Context Quota Meter) -->
-        <n-popover trigger="hover" placement="bottom-end" style="width: 420px; padding: 0">
+        <n-popover v-if="spaceStore.activeSpaceKind !== 'roleplay'" trigger="hover" placement="bottom-end" style="width: 420px; padding: 0">
           <template #trigger>
             <div
               class="flex items-center gap-2 px-2.5 py-1 rounded bg-surface hover:bg-elevated border border-subtle transition-colors cursor-pointer text-xs"
@@ -217,6 +217,7 @@ import { useSubSessionStore } from '@/stores/subSessionStore';
 import SubSessionSwitcher from '@features/shell/components/SubSessionSwitcher.vue';
 import { getSubSessionStatusMeta } from '@shared/ui/subSessionStatus';
 import type { ModelConfig } from '@shared/bridge/hostBridge';
+import { useSpaceStore } from '@/stores/spaceStore';
 
 const emit = defineEmits<{
   (e: 'openSettings'): void;
@@ -228,6 +229,7 @@ const workspaceStore = useWorkspaceStore();
 const agentTurn = useAgentTurn();
 const agentTelemetry = useAgentTelemetry();
 const subStore = useSubSessionStore();
+const spaceStore = useSpaceStore();
 const { activeSession, budgetStatus, budgetError } = storeToRefs(workspaceStore);
 
 // 子会话专注模式：状态胶囊（detail 优先，列表 subStatus 兜底；文案/类型走共享纯函数，取数优先级不变）

@@ -30,7 +30,11 @@
                     </div>
 
                     <!-- Stage 06 Agent 工作台：消息时间轴 + 输入舱 -->
-                    <WorkbenchView />
+                    <WorkbenchView v-if="spaceStore.activeSpaceKind === 'workbench'" />
+                    <RoleplayWorkspaceView v-else-if="spaceStore.activeSpaceKind === 'roleplay'" />
+                    <div v-else class="flex-1 min-h-0 flex items-center justify-center text-sm text-secondary">
+                      {{ placeholderText }}
+                    </div>
                   </section>
                 </template>
               </n-split>
@@ -91,10 +95,12 @@ import { useAppearanceStore } from '@/stores/appearanceStore';
 import { useSystemStore } from '@/stores/systemStore';
 import { useConfigStore } from '@/stores/configStore';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
+import { useSpaceStore } from '@/stores/spaceStore';
 import { useAgentConfigStore } from '@/stores/agentConfigStore';
 import WorkspaceSessionSidebar from '@features/workspace/components/WorkspaceSessionSidebar.vue';
 import WorkbenchTopBar from '@features/shell/components/WorkbenchTopBar.vue';
 import WorkbenchView from '@/views/WorkbenchView.vue';
+import RoleplayWorkspaceView from '@/views/RoleplayWorkspaceView.vue';
 import SettingsCenterDrawer from '@features/settings/components/SettingsCenterDrawer.vue';
 import { isBridgeMock } from '@shared/bridge/hostBridge';
 import { negotiate } from '@shared/bridge/proxy';
@@ -104,6 +110,7 @@ const systemStore = useSystemStore();
 const appearanceStore = useAppearanceStore();
 const configStore = useConfigStore();
 const workspaceStore = useWorkspaceStore();
+const spaceStore = useSpaceStore();
 // need21-F05：agent 跨 store 接线（旧 stores/agentStore.ts 转发的继承者；幂等，需 pinia 上下文内调用）。
 ensureAgentWiring();
 
@@ -122,6 +129,14 @@ const activeTheme = computed(() => (systemStore.themeMode === 'dark' ? darkTheme
 const activeThemeOverrides = computed(() => buildHaloThemeOverrides(appearanceStore.settings, appearanceStore.themeMode));
 
 const activeSessionHash = computed(() => workspaceStore.activeSession?.sessionHash || '-');
+
+const placeholderText = computed(() => {
+  const labels: Record<string, string> = {
+    serverCtrl: '服务器控制模式正在建设中',
+    multimedia: '多媒体模式正在建设中',
+  };
+  return labels[spaceStore.activeSpaceKind] || '该模式暂未开放';
+});
 
 function handleSplitChange(val: number) {
   splitSize.value = val;
