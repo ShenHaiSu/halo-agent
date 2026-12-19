@@ -6,6 +6,8 @@ import { getBridgeTransport } from '@shared/bridge/hostBridge';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
 import { useSpaceStore } from '@/stores/spaceStore';
 import { useConfigStore } from '@/stores/configStore';
+import { useSpaceConfigStore } from '@features/roleplay/stores/useSpaceConfigStore';
+import { missingConfigSections } from '@features/roleplay/model/spaceConfig';
 
 export interface PreflightResult {
   ok: boolean;
@@ -28,8 +30,13 @@ export interface ComposerOptions {
 /** 恒通过门禁：coding 无领域配置前置条件；roleplay 真门禁在发送门禁阶段替换本占位。 */
 export const alwaysOk = async (): Promise<PreflightResult> => ({ ok: true, missing: [] });
 
-/** roleplay 门禁占位：本阶段恒通过，真门禁（读空间配置标志）留待发送门禁阶段接入。 */
-export const roleplayPreflight = alwaysOk;
+/** roleplay 真门禁：读空间配置快照，三项齐全且完成标记/卡可解析就绪才放行；无配置视为三项缺失。 */
+export async function roleplayPreflight(): Promise<PreflightResult> {
+  const cfg = useSpaceConfigStore().config;
+  if (!cfg) return { ok: false, missing: ['card', 'worldbook', 'event'] };
+  const missing = missingConfigSections(cfg);
+  return { ok: missing.length === 0 && cfg.setupComplete && cfg.cardParseable, missing };
+}
 
 /** 模型标识取全局 configStore，两模式共享同一真相、零副本。 */
 function modelSelection(): { providerId?: string; modelId?: string } {

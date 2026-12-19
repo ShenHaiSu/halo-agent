@@ -38,6 +38,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue';
 import { useMessage } from 'naive-ui';
+import { haloEventBus } from '@shared/bridge/hostBridge';
 import PromptComposerView from './PromptComposerView.vue';
 import { useComposer } from '../composables/useComposer';
 import type { ComposerOptions } from '../composables/composerOptions';
@@ -64,6 +65,7 @@ async function onSend(): Promise<void> {
   if (c.isEmptyDraft()) return;
   const pre = await props.options.preflight();
   if (!pre.ok) {
+    haloEventBus.emitLocal('roleplay:config-incomplete', { missing: pre.missing });
     message.warning(pre.missing.length > 0 ? `缺少必要配置：${pre.missing.join('、')}` : '配置未就绪，无法发送');
     return;
   }

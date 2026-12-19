@@ -8,21 +8,37 @@ import { useAgentStream } from '@features/agent/stores/useAgentStream';
 import { useAgentCards } from '@features/agent/stores/useAgentCards';
 import { useAgentTelemetry } from '@features/agent/stores/useAgentTelemetry';
 import { toSendPayload, validateAttachments, DROP_REASON_TEXT } from '@shared/utils/composerModel';
+import { useSpaceStore } from '@/stores/spaceStore';
+import { useSpaceConfigStore } from '@features/roleplay/stores/useSpaceConfigStore';
+import { missingConfigSections, type ConfigSectionKey } from '@features/roleplay/model/spaceConfig';
 import type { ComposerApi } from './useComposer';
 
 export function useSendTurn(c: ComposerApi) {
   const message = useMessage();
   const dialog = useDialog();
   const workspaceStore = useWorkspaceStore();
+  const spaceStore = useSpaceStore();
+  const configStore = useSpaceConfigStore();
   const turn = useAgentTurn();
   const stream = useAgentStream();
   const cards = useAgentCards();
   const telemetry = useAgentTelemetry();
-  const canSend = computed(
-    () =>
+  const isRoleplay = computed(() => spaceStore.activeSpaceKind === 'roleplay');
+  const canSend = computed(() => {
+    if (isRoleplay.value) {
+      const cfg = configStore.config;
+      return (
+        !!spaceStore.activeSessionId &&
+        !!cfg?.setupComplete &&
+        !!cfg.cardParseable &&
+        !(workspaceStore as unknown as { isHistoryReadonly?: boolean }).isHistoryReadonly
+      );
+    }
+    return (
       !!(workspaceStore.activeSessionId || workspaceStore.activeSession?.id) &&
       !(workspaceStore as unknown as { isHistoryReadonly?: boolean }).isHistoryReadonly
-  );
+    );
+  });
   const subWaiting = computed(() => cards.subAgents?.waiting === true);
   const subDone = computed(() => cards.subAgents?.done ?? 0);
   const subTotal = computed(() => cards.subAgents?.total ?? 0);
@@ -51,6 +67,13 @@ export function useSendTurn(c: ComposerApi) {
     if (stream.isGenerating || c.askMasked.value) return;
     if ((workspaceStore as unknown as { isHistoryReadonly?: boolean }).isHistoryReadonly) {
       message.warning('历史版本只读，不可继续对话，可分支');
+      return;
+    }
+    if (isRoleplay.value && !canSend.value) {
+      const cfg = configStore.config;
+      const missing: ConfigSectionKey[] = cfg ? missingConfigSections(cfg) : ['card', 'worldbook', 'event'];
+      haloEventBus.emitLocal('roleplay:config-incomplete', { missing });
+      message.warning(missing.length > 0 ? `缺少必要配置：${missing.join('、')}` : '配置未就绪，无法发送');
       return;
     }
     if (!canSend.value) return;

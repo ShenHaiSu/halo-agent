@@ -287,6 +287,19 @@ export const useAgentTurn = defineStore('agent-turn', () => {
           touch(t);
           return false;
         }
+        if (res.code === 'ROLEPLAY_CONFIG_REQUIRED') {
+          // 配置门禁兜底：体验层漏拦时也不落消息、不调模型；pending 不留、不可重试、不重放。
+          if (p1On) t.pendingUser = null;
+          t.lastError = res.message || '角色扮演配置未完成，请先补全角色卡等必填项';
+          t.lastErrorInfo = { code: 'ROLEPLAY_CONFIG_REQUIRED', message: t.lastError, retry: false };
+          t.isGenerating = false;
+          t.streamingActive = false;
+          t.requestId = '';
+          haloEventBus.emitLocal('roleplay:config-incomplete', {});
+          toast('warning', t.lastError);
+          touch(t);
+          return false;
+        }
         if (p1On) markPendingFailed(t, res.code || 'AGENT_START_ERROR');
         t.lastError = res.message || '启动 Agent 推理失败';
         t.lastErrorInfo = { code: res.code || 'AGENT_START_ERROR', message: t.lastError, retry: true };

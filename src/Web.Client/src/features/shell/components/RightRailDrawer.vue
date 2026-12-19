@@ -38,7 +38,7 @@
             <template #trigger>
               <button
                 class="rail-tab"
-                :class="{ 'is-active': ui.rightRailTab === t.key }"
+                :class="{ 'is-active': ui.rightRailTab === t.key, 'is-missing-highlight': isMissingHighlight(t.key) }"
                 :data-testid="`rail-tab-${t.key}`"
                 :aria-current="ui.rightRailTab === t.key ? 'page' : undefined"
                 :aria-label="t.label"
@@ -72,7 +72,7 @@
  * need20：Drawer 外壳 + icon rail + 内容路由 + watchSession 唯一挂载点。
  * 半透明遮罩 + mask-closable=true：点击遮罩即收起；也可右上角 X / 触发按钮 / Esc 收起。
  */
-import { computed, onMounted, watch, type Component } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch, type Component } from 'vue';
 import { Target, ListTree, Bot } from 'lucide-vue-next';
 import { useUiStore, type RightRailTab } from '@/stores/uiStore';
 import { useGoalStore } from '@/stores/goalStore';
@@ -88,6 +88,7 @@ import { SPACE_SIDEBAR_TABS, type SidebarTabKey } from '@features/roleplay/compo
 import CardConfigPanel from '@features/roleplay/components/CardConfigPanel.vue';
 import WorldbookConfigPanel from '@features/roleplay/components/WorldbookConfigPanel.vue';
 import EventConfigPanel from '@features/roleplay/components/EventConfigPanel.vue';
+import { haloEventBus } from '@shared/bridge/hostBridge';
 import { missingConfigSections, type ConfigSectionKey } from '@features/roleplay/model/spaceConfig';
 import { useSpaceConfigStore } from '@features/roleplay/stores/useSpaceConfigStore';
 const ui = useUiStore();
@@ -114,6 +115,14 @@ const SECTION_TO_TAB: Record<ConfigSectionKey, SidebarTabKey> = {
   worldbook: 'roleplay-worldbook',
   event: 'roleplay-event',
 };
+const TAB_TO_SECTION = Object.fromEntries(
+  (Object.keys(SECTION_TO_TAB) as ConfigSectionKey[]).map((section) => [SECTION_TO_TAB[section], section])
+) as Record<SidebarTabKey, ConfigSectionKey>;
+const highlightedMissing = ref<Set<ConfigSectionKey>>(new Set());
+function isMissingHighlight(key: RightRailTab): boolean {
+  const section = TAB_TO_SECTION[key as SidebarTabKey];
+  return section ? highlightedMissing.value.has(section) : false;
+}
 const drawerTitle = computed(() => {
   if (isRoleplay.value) {
     if (ui.rightRailTab === 'roleplay-card') return '角色卡';
@@ -157,9 +166,25 @@ function refreshSubsList(): void {
   if (wsId && parentId) void sub.refreshList(wsId, parentId);
 }
 
+let offConfigGate: (() => void) | null = null;
+function onConfigIncomplete(payload: { missing?: ConfigSectionKey[] }): void {
+  const missing = payload?.missing?.length
+    ? payload.missing
+    : configStore.config
+      ? missingConfigSections(configStore.config)
+      : (['card', 'worldbook', 'event'] as ConfigSectionKey[]);
+  ui.open();
+  if (isRoleplay.value && missing.length) ui.rightRailTab = SECTION_TO_TAB[missing[0]];
+  highlightedMissing.value = new Set(missing);
+}
+
 onMounted(() => {
   goalStore.watchSession();
   sub.bindListEvents();
+  offConfigGate = haloEventBus.on<{ missing?: ConfigSectionKey[] }>('roleplay:config-incomplete', onConfigIncomplete);
+});
+onUnmounted(() => {
+  offConfigGate?.();
 });
 
 // roleplay 会话身份由独立 spaceStore 维护；切换 roleplay 会话时重载配置，绝不读 workspaceStore。
@@ -243,6 +268,9 @@ watch(
   width: 36px;
   height: 36px;
   margin: 0 auto;
+}
+.right-rail-tabs .rail-tab.is-missing-highlight {
+  box-shadow: inset 0 0 0 2px var(--color-error);
 }
 /* 专属标题区：只用语义变量，明暗主题自动适配（:root / html.light） */
 .right-rail-drawer-title {
