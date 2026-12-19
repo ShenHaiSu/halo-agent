@@ -1,0 +1,196 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createPinia, setActivePinia } from 'pinia';
+import { useSpaceStore } from '@/stores/spaceStore';
+import { useWorkspaceStore } from '@/stores/workspaceStore';
+import { activeSessionId, activeWorkspaceId } from '@features/agent/stores/model';
+import { useSpaceConfigStore } from '@features/roleplay/stores/useSpaceConfigStore';
+
+const bridge = vi.hoisted(() => ({
+  getSpaceConfig: vi.fn(),
+  saveSpaceConfig: vi.fn(),
+  listSpaceSessions: vi.fn(),
+}));
+
+vi.mock('@shared/bridge/hostBridge', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@shared/bridge/hostBridge')>();
+  return {
+    ...actual,
+    getHostBridge: () => ({
+      getSpaceConfig: bridge.getSpaceConfig,
+      saveSpaceConfig: bridge.saveSpaceConfig,
+      listSpaceSessions: bridge.listSpaceSessions,
+    }),
+  };
+});
+
+const dtoOf = (id: string) => ({
+  sessionId: id,
+  setupComplete: false,
+  cardLocked: false,
+  activeCardId: `card_${id}`,
+  cardMetadata: {
+    displayName: `名_${id}`,
+    avatarRef: `头像_${id}`,
+    tags: [`标签_${id}`],
+    note: `备注_${id}`,
+  },
+  worldbookOrder: [`书_${id}`],
+  stateJson: '{}',
+  providerId: 'p1',
+  modelId: 'm1',
+  updatedAtUtc: '2026-01-01T00:00:00Z',
+});
+
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+describe('角色扮演配置 store', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    vi.resetAllMocks();
+    activeSessionId.value = 'coding-session';
+    activeWorkspaceId.value = 'ws-coding';
+  });
+
+  it('loadForSession 映射宿主配置为前端快照并派生未完成确认态', async () => {
+    bridge.getSpaceConfig.mockResolvedValue({ ok: true, data: dtoOf('rp_a') });
+    const store = useSpaceConfigStore();
+    await store.loadForSession('rp_a');
+    expect(bridge.getSpaceConfig).toHaveBeenCalledWith('rp_a');
+    expect(store.lastSessionId).toBe('rp_a');
+    expect(store.config?.activeCardId).toBe('card_rp_a');
+    expect(store.config?.cardDisplayName).toBe('名_rp_a');
+    expect(store.config?.cardTagsJson).toBe('["标签_rp_a"]');
+    expect(store.config?.cardParseable).toBe(true);
+    expect(store.config?.worldbookConfirmed).toBe(false);
+    expect(store.config?.eventConfirmed).toBe(false);
+    expect(store.config?.worldbookSource).toBe('none');
+    expect(store.loading).toBe(false);
+  });
+
+  it('已完成配置派生三项确认齐全与继承来源', async () => {
+    bridge.getSpaceConfig.mockResolvedValue({ ok: true, data: { ...dtoOf('rp_done'), setupComplete: true } });
+    const store = useSpaceConfigStore();
+    await store.loadForSession('rp_done');
+    expect(store.config?.setupComplete).toBe(true);
+    expect(store.config?.cardParseable).toBe(true);
+    expect(store.config?.worldbookConfirmed).toBe(true);
+    expect(store.config?.eventConfirmed).toBe(true);
+    expect(store.config?.worldbookSource).toBe('inherited');
+  });
+
+  it('切换会话重载配置，A 会话编辑不残留到 B', async () => {
+    bridge.getSpaceConfig.mockImplementation(async (id: string) => ({ ok: true, data: dtoOf(id) }));
+    const store = useSpaceConfigStore();
+    await store.loadForSession('rp_a');
+    expect(store.config?.cardDisplayName).toBe('名_rp_a');
+
+    store.updateMetadata({ cardDisplayName: '脏数据_A', cardAvatarRef: 'x', cardTagsJson: '[]', cardNote: 'y' });
+    expect(store.config?.cardDisplayName).toBe('脏数据_A');
+
+    await store.loadForSession('rp_b');
+    expect(store.config?.cardDisplayName).toBe('名_rp_b');
+    expect(store.config?.activeCardId).toBe('card_rp_b');
+    expect(bridge.getSpaceConfig).toHaveBeenCalledWith('rp_b');
+  });
+
+  it('watchActiveSession 跟随独立会话身份同步重载', async () => {
+    bridge.getSpaceConfig.mockImplementation(async (id: string) => ({ ok: true, data: dtoOf(id) }));
+    const space = useSpaceStore();
+    const store = useSpaceConfigStore();
+    store.watchActiveSession(() => space.activeSessionId);
+
+    space.activeSessionId = 'rp_a';
+    await flush();
+    expect(bridge.getSpaceConfig).toHaveBeenCalledWith('rp_a');
+    expect(store.config?.activeCardId).toBe('card_rp_a');
+  });
+
+  it('空会话 id 或桥失败时清空配置且不残留旧值', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const store = useSpaceConfigStore();
+    await store.loadForSession('');
+    expect(store.config).toBeNull();
+    expect(bridge.getSpaceConfig).not.toHaveBeenCalled();
+
+    bridge.getSpaceConfig.mockRejectedValue(new Error('bridge down'));
+    await store.loadForSession('rp_a');
+    expect(warn).toHaveBeenCalled();
+    expect(store.config).toBeNull();
+    warn.mockRestore();
+  });
+
+  it('saveConfig 经桥写独立配置，元数据四字段落 cardMetadata 且不改工作区与模型转发', async () => {
+    bridge.getSpaceConfig.mockResolvedValue({ ok: true, data: dtoOf('rp_a') });
+    bridge.saveSpaceConfig.mockResolvedValue({ ok: true });
+    const store = useSpaceConfigStore();
+    const ws = useWorkspaceStore();
+    const wsSnap = ws.activeWorkspaceId;
+    const modelSessionSnap = activeSessionId.value;
+    const modelWorkspaceSnap = activeWorkspaceId.value;
+
+    await store.loadForSession('rp_a');
+    store.updateMetadata({
+      cardDisplayName: '新名',
+      cardAvatarRef: '新头像',
+      cardTagsJson: '["甲","乙"]',
+      cardNote: '新备注',
+    });
+    await store.saveConfig();
+
+    expect(bridge.saveSpaceConfig).toHaveBeenCalledTimes(1);
+    const request = bridge.saveSpaceConfig.mock.calls[0][0];
+    expect(request).toEqual({
+      sessionId: 'rp_a',
+      activeCardId: 'card_rp_a',
+      cardMetadata: {
+        displayName: '新名',
+        avatarRef: '新头像',
+        tags: ['甲', '乙'],
+        note: '新备注',
+      },
+      worldbookOrder: ['书_rp_a'],
+      setupComplete: false,
+    });
+    expect(Object.keys(request).sort()).toEqual(['activeCardId', 'cardMetadata', 'sessionId', 'setupComplete', 'worldbookOrder'].sort());
+    expect(ws.activeWorkspaceId).toBe(wsSnap);
+    expect(activeSessionId.value).toBe(modelSessionSnap);
+    expect(activeWorkspaceId.value).toBe(modelWorkspaceSnap);
+  });
+
+  it('逐项确认齐全后兑现完成标记，选卡本身不改完成态', async () => {
+    bridge.getSpaceConfig.mockResolvedValue({ ok: true, data: dtoOf('rp_a') });
+    const store = useSpaceConfigStore();
+    await store.loadForSession('rp_a');
+
+    store.selectCard('card_new');
+    expect(store.config?.activeCardId).toBe('card_new');
+    expect(store.config?.cardParseable).toBe(true);
+    expect(store.config?.setupComplete).toBe(false);
+
+    store.confirmWorldbook('inherited');
+    expect(store.config?.worldbookSource).toBe('inherited');
+    expect(store.config?.setupComplete).toBe(false);
+    store.confirmEvent();
+    expect(store.config?.eventConfirmed).toBe(true);
+    expect(store.config?.setupComplete).toBe(true);
+  });
+
+  it('stageCardPreview 坏卡不动配置、好卡只写预览不落卡标识', async () => {
+    bridge.getSpaceConfig.mockResolvedValue({ ok: true, data: dtoOf('rp_a') });
+    const store = useSpaceConfigStore();
+    await store.loadForSession('rp_a');
+    const beforeCard = store.config?.activeCardId;
+    const beforeName = store.config?.cardDisplayName;
+
+    store.stageCardPreview('{坏卡');
+    expect(store.preview?.ok).toBe(false);
+    expect(store.config?.activeCardId).toBe(beforeCard);
+    expect(store.config?.cardDisplayName).toBe(beforeName);
+
+    store.stageCardPreview('{"name":"新卡","description":"友善"}');
+    expect(store.preview?.ok).toBe(true);
+    expect(store.preview?.name).toBe('新卡');
+    expect(store.preview).not.toHaveProperty('activeCardId');
+    expect(store.config?.activeCardId).toBe(beforeCard);
+  });
+});
