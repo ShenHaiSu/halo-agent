@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using HaloAgent.Bridge.Contracts;
 using HaloAgent.Core.Models;
 using HaloAgent.Core.Results;
 using HaloAgent.Infrastructure.Logging;
@@ -133,14 +134,29 @@ public sealed partial class AgentOrchestrator
         {
             HaloLogger.App.Warn("[Image] 附件暂存取出失败，已降级为纯文本发送", exImgs);
         }
+        // 卡锁定钩子：仅 roleplay 会话获取 per-session 写锁，从首条判定前持有到锁卡写回后释放，
+        // 与首条消息落盘共用同一把写锁（消息在会话库、锁卡在独立库，物理不同库，不伪造跨库事务）。
+        // coding 会话零触达本钩子，追加路径逐字不变。
+        bool shouldLockCard =
+            ctx.SpaceKind == SpaceKind.Roleplay
+            && !string.IsNullOrWhiteSpace(ctx.SpaceInstanceId)
+            && _roleplayStorageRoot != null;
+        IDisposable? cardLockLease = null;
         try
         {
+            if (shouldLockCard)
+            {
+                cardLockLease = await RoleplayCardLock
+                    .AcquireSessionLeaseAsync(ctx.SpaceInstanceId!, sessionId, tokens.Linked)
+                    .ConfigureAwait(false);
+            }
             await _sessionService
                 .AppendSessionMessageAsync(workspaceId, sessionId, userMessage, tokens.Linked)
                 .ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
+            cardLockLease?.Dispose();
             PublishTurnEvent(
                 sessionId,
                 "TurnCancelled",
@@ -154,6 +170,64 @@ public sealed partial class AgentOrchestrator
             return End(AgentTurnResult.Cancelled(0, 0));
         }
         ctx.UserMessage = userMessage;
+        if (cardLockLease != null)
+        {
+            try
+            {
+                // 首条 user 消息发送成功：仅未锁时原子置 card_locked=1。已锁（并发双发第二条或
+                // 后续消息）返回 ROLEPLAY_CARD_LOCKED，属正常语义，不阻断回合继续。
+                CardLockResult cardLockResult = await RoleplayCardLock
+                    .lockCardOnFirstMessage(
+                        _roleplayStorageRoot!,
+                        ctx.SpaceInstanceId!,
+                        sessionId,
+                        ctx.TurnRequestId,
+                        null,
+                        tokens.Linked
+                    )
+                    .ConfigureAwait(false);
+                if (
+                    !cardLockResult.Success
+                    && !string.Equals(
+                        cardLockResult.ErrorCode,
+                        HaloErrorCodes.RoleplayCardLocked,
+                        StringComparison.Ordinal
+                    )
+                )
+                {
+                    // 已锁是后续消息/并发双发的正常语义，不刷警告；其他错误才记录。
+                    HaloLogger.App.Warn(
+                        $"[Roleplay] 首条消息锁卡跳过：{cardLockResult.ErrorCode} {cardLockResult.ErrorMessage}"
+                    );
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // 取消优先：不落锁，保持 card_locked=0 可重试；已落消息由回合取消路径处理。
+                cardLockLease.Dispose();
+                cardLockLease = null;
+                PublishTurnEvent(
+                    sessionId,
+                    "TurnCancelled",
+                    new
+                    {
+                        reason = "cancelled-during-card-lock",
+                        userMessagePersisted = true,
+                        timelineFinalized = false,
+                    }
+                );
+                return End(AgentTurnResult.Cancelled(0, 0));
+            }
+            catch (Exception exLock)
+            {
+                // 锁卡异常不影响已落盘消息与回合继续；fail-closed 体现为卡未被错误锁定。
+                HaloLogger.App.Warn("[Roleplay] 首条消息锁卡钩子异常", exLock);
+            }
+            finally
+            {
+                cardLockLease?.Dispose();
+            }
+        }
 
         var (provider, model) = ResolveProviderAndModel(providerId, modelId, ctx.Session);
         ctx.Provider = provider;
