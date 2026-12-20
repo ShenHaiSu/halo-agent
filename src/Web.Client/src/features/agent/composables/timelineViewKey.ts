@@ -3,6 +3,7 @@ import type { InjectionKey } from 'vue';
 import type { TurnSummary } from '@shared/bridge/hostBridge';
 import type { TimelineEntry } from '@features/session/utils/turnGroup';
 import type { AgentToolCard } from '@features/agent/stores/model';
+import type { HistoryBranchContext, HistoryBranchSnapshot } from '@features/session/utils/historyAnchor';
 
 /** 流式段最小形态（模板只读这几个字段）。tag 是正文/过程分组的真相源，投影必须透传。 */
 export interface TimelineLiveSeg {
@@ -39,6 +40,15 @@ export interface TimelineMenuState {
   branchTitle?: string;
   deleteDisabled?: boolean;
   deleteTitle?: string;
+  branchPanel: {
+    visible: boolean;
+    target: HistoryBranchContext | null;
+    snapshot: HistoryBranchSnapshot | null;
+    loading: boolean;
+    error: string | null;
+    errorCode: string | null;
+    disabledReason: string | null;
+  };
 }
 
 /**
@@ -142,6 +152,15 @@ export function timelineViewFallback(): TimelineViewModel {
       copyLabel: '复制此消息',
       deleteDisabled: true,
       deleteTitle: '当前后端不支持整轮删除，请升级',
+      branchPanel: {
+        visible: false,
+        target: null,
+        snapshot: null,
+        loading: false,
+        error: null,
+        errorCode: null,
+        disabledReason: null,
+      },
     },
   };
 }

@@ -1,12 +1,14 @@
 <template>
   <KeepAlive :max="3">
     <div v-show="paneActive" :aria-hidden="paneActive ? undefined : 'true'" class="flex-1 min-h-0 min-w-0 flex flex-col">
+      <SpaceBranchAnchorBar :provenance="branchAnchor" @return="onBranchReturn" />
       <TimelineView
         :is-empty="isEmpty"
         :show-jump-btn="!!t.showJump"
         :reading-window="!!t.readingWindow"
         :chat-width-mode="t.chatWidthMode"
         :need02-attr="t.need02Attr"
+        :roleplay="dataSource.spaceKind === 'roleplay'"
         @ready="onReady"
         @user-menu="(e, item) => rowActions.onUserMenu(e, item)"
         @assistant-menu="(e, item) => rowActions.onAssistantMenu(e, item)"
@@ -23,6 +25,17 @@
         @discard-replay="t.turn.discardPendingReplay()"
         @jump-latest="t.jumpToLatest()"
       />
+      <SpaceBranchConfirmPanel
+        :visible="t.menu.branchPanel.visible"
+        :target="t.menu.branchPanel.target"
+        :snapshot="t.menu.branchPanel.snapshot"
+        :loading="t.menu.branchPanel.loading"
+        :error="t.menu.branchPanel.error"
+        :error-code="t.menu.branchPanel.errorCode"
+        :disabled-reason="t.menu.branchPanel.disabledReason"
+        @confirm="t.menu.onBranchConfirm()"
+        @cancel="t.menu.closeBranchPanel()"
+      />
     </div>
   </KeepAlive>
 </template>
@@ -37,6 +50,7 @@ import { bindCodeCopyDelegation } from '@features/session/utils/codeCopyDelegati
 import { isP4SubOn, useP02Flags } from '@features/need02/utils/need02Flags';
 import { provideTimelineScene } from '../composables/useTimelineScene';
 import { useTimelineRowActions } from '../composables/useTimelineRowActions';
+import { SpaceBranchAnchorBar, SpaceBranchConfirmPanel } from '@features/roleplay/components/spaceBranch';
 
 const props = withDefaults(defineProps<{ dataSource?: TimelineDataSource }>(), {
   dataSource: () => useSpaceTimelineSource(),
@@ -48,6 +62,10 @@ const rawTimeline = useTimelineViewModel(dataSource);
 const t = reactive(rawTimeline);
 const summaryList = computed(() => dataSource.timelineSummaries.value ?? []);
 const isEmpty = computed(() => summaryList.value.length === 0 && !t.stream.hasActiveTurn && !t.turn.activeTurn?.pendingUser);
+const branchAnchor = computed(() => dataSource.getBranchAnchor?.() ?? null);
+function onBranchReturn(): void {
+  dataSource.onBranchReturn?.();
+}
 
 /** 渲染开关一次快照（后续只读）。 */
 const renderGate = useP02Flags();
@@ -62,6 +80,9 @@ const rowActions = useTimelineRowActions({
     void rawTimeline.onRetryTurn();
   },
   allowHistory: dataSource.historyActions !== false,
+  allowBranch: dataSource.branchActions === true ? true : undefined,
+  getSessionId: dataSource.getSessionId,
+  getBranchContext: dataSource.getBranchContext,
   findSummary: (turnId: string) => summaryList.value.find((s) => String(s.turnId) === String(turnId)) ?? null,
   getBlockMarkdown: async (blockId: string) => {
     try {

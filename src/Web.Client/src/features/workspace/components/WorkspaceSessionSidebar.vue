@@ -55,6 +55,10 @@
         <div class="shrink-0 text-[11px] font-semibold text-secondary uppercase tracking-wider px-1.5 py-1">
           角色扮演空间 ({{ roleplaySessions.length }})
         </div>
+        <n-button size="small" class="w-full mb-2" :data-testid="`roleplay-new-space`" @click="createNewRoleplaySession">
+          <Plus class="w-3.5 h-3.5" />
+          <span>新建空间</span>
+        </n-button>
         <div class="flex-1 min-h-0 overflow-y-auto space-y-1">
           <div
             v-for="sess in roleplaySessions"
@@ -90,7 +94,7 @@
 </template>
 <script setup lang="ts">
 import { computed, reactive } from 'vue';
-import { Drama } from 'lucide-vue-next';
+import { Drama, Plus } from 'lucide-vue-next';
 import SidebarView from './SidebarView.vue';
 import WorkspaceRemovalDialog from './WorkspaceRemovalDialog.vue';
 import SpaceSwitcherGrid from '@features/shell/space/SpaceSwitcherGrid.vue';
@@ -102,4 +106,8 @@ const s = reactive(useSessionList());
 const removal = reactive(useWorkspaceRemoval());
 const spaceStore = useSpaceStore();
 const roleplaySessions = computed(() => spaceStore.sessionsByKind?.roleplay ?? []);
+
+async function createNewRoleplaySession(): Promise<void> {
+  await spaceStore.createRoleplaySession();
+}
 </script>

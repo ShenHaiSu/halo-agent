@@ -2,7 +2,8 @@
   <div class="flex-1 min-h-0 min-w-0 max-w-full relative flex flex-col" data-testid="message-timeline" :data-need02="need02Attr">
     <div ref="scroll" class="flex-1 min-h-0 overflow-y-auto min-w-0 max-w-full overflow-x-hidden transcript-scroll">
       <div :class="chatWidthMode === 'full' ? 'chat-timeline-full px-4 py-4 space-y-4' : 'chat-timeline-centered px-4 py-4 space-y-4'">
-        <TimelineSummarySection
+        <component
+          :is="summaryComponent"
           v-if="summaryList.length > 0 || pendingUser"
           :summaries="summaryList"
           :pending="pendingUser"
@@ -94,7 +95,7 @@ import TurnHandoff from './userturn/TurnHandoff.vue';
 import TimelineAlerts from './timeline/TimelineAlerts.vue';
 import TimelineEmptyState from './timeline/TimelineEmptyState.vue';
 import TimelineJumpButton from './timeline/TimelineJumpButton.vue';
-import TimelineSummarySection from '@features/session/components/TimelineSummarySection.vue';
+import { TimelineSummarySection, RoleplayTimelineSummarySection } from '@features/roleplay/components/spaceBranch';
 import MessageContextMenu from './MessageContextMenu.vue';
 import { timelineViewFallback, useTimelineViewOptional } from '@features/agent/composables/timelineViewKey';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
@@ -111,6 +112,7 @@ const props = defineProps<{
   readingWindow?: boolean;
   chatWidthMode?: string;
   need02Attr?: string;
+  roleplay?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -132,6 +134,7 @@ const emit = defineEmits<{
 }>();
 
 const view = computed(() => useTimelineViewOptional() ?? timelineViewFallback());
+const summaryComponent = computed(() => (props.roleplay ? RoleplayTimelineSummarySection : TimelineSummarySection));
 
 const summaryList = computed(() => view.value.summaryList ?? []);
 const pendingUser = computed(() => view.value.pendingUser ?? null);
