@@ -28,26 +28,25 @@ public sealed class RoleplayStorage : ISpaceStore
 
     // ---- 卡锁定与字段写：门面只做原子 SQL 与行数返回，错误码映射交给服务层 ----
 
-    /// <summary>ready 阶段幂等初始化会话配置行；已存在则不动，绝不覆盖锁定态。</summary>
-    public async Task<int> EnsureSessionConfigAsync(
+    /// <summary>ready 阶段幂等初始化会话配置行并建立 seq=0 基线；已存在配置不覆盖锁定态。</summary>
+    public Task<int> EnsureSessionConfigAsync(
         string sessionId,
         string? activeCardId,
         bool setupComplete,
         CancellationToken ct = default
-    )
+    ) =>
+        RoleplayBaseline.EnsureSessionConfigAsync(this, sessionId, activeCardId, setupComplete, ct);
+
+    /// <summary>读配置完成态：null 表示配置行不存在。</summary>
+    public async Task<int?> ReadSetupCompleteAsync(string sessionId, CancellationToken ct = default)
     {
         EnsureDatabase();
         using SqliteConnection conn = OpenConnection();
         using SqliteCommand cmd = conn.CreateCommand();
-        cmd.CommandText =
-            "INSERT INTO session_config(session_id, setup_complete, active_card_id, card_locked, updated_utc)"
-            + " VALUES($sid, $setup, $card, 0, $utc)"
-            + " ON CONFLICT(session_id) DO NOTHING;";
+        cmd.CommandText = "SELECT setup_complete FROM session_config WHERE session_id=$sid;";
         cmd.Parameters.AddWithValue("$sid", sessionId);
-        cmd.Parameters.AddWithValue("$setup", setupComplete ? 1 : 0);
-        cmd.Parameters.AddWithValue("$card", (object?)activeCardId ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("$utc", DateTime.UtcNow.ToString("o"));
-        return await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        object? value = await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false);
+        return value == null || value == DBNull.Value ? null : Convert.ToInt32(value);
     }
 
     /// <summary>
