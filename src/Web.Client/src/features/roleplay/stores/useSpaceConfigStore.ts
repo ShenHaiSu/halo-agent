@@ -2,6 +2,7 @@ import { defineStore } from 'pinia';
 import { ref, watch } from 'vue';
 import { getHostBridge } from '@shared/bridge/hostBridge';
 import type { SaveSpaceConfigRequest, SpaceConfigDto } from '@shared/bridge/protocol/hostApi';
+import { roleplayErrorMessage } from '@shared/bridge/protocol/errors';
 import { canCompleteConfig, type SpaceConfigSnapshot } from '@features/roleplay/model/spaceConfig';
 import { parseCardPreview, type CardPreviewResult } from '@features/roleplay/utils/cardPreview';
 
@@ -37,12 +38,26 @@ function markCompleteIfReady(config: SpaceConfigSnapshot): void {
   if (canCompleteConfig(config)) config.setupComplete = true;
 }
 
+/** 锁定后提交被拒的可读提示：唯一逃生路径为硬删除会话重建，无换卡窗口。 */
+const LOCKED_CARD_ESCAPE_MESSAGE = '角色卡已锁定，如需更换请删除会话重建';
+
+/** 后端拒绝人格字段写入或换卡时返回的错误码，统一映射为逃生路径提示。 */
+const LOCK_REJECTION_CODES: ReadonlySet<string> = new Set(['ROLEPLAY_CARD_LOCKED', 'ROLEPLAY_FIELD_NOT_WRITABLE']);
+
+/** 消费后端错误码为 UI 提示：锁定类错误走逃生路径文案，其余复用桥协议文案。 */
+function saveErrorMessage(res: { code?: string; message?: string }): string {
+  if (res.code && LOCK_REJECTION_CODES.has(res.code)) return LOCKED_CARD_ESCAPE_MESSAGE;
+  return res.message || roleplayErrorMessage(res.code, '角色卡保存失败，请稍后重试');
+}
+
 export const useSpaceConfigStore = defineStore('spaceConfig', () => {
   const config = ref<SpaceConfigSnapshot | null>(null);
   const preview = ref<CardPreviewResult | null>(null);
   const loading = ref(false);
   const lastSessionId = ref('');
   const selectedTabBySpace = ref<Record<string, string>>({});
+  /** 最近一次保存被拒的可读提示，供配置面板展示；切换会话或保存成功即清空。 */
+  const saveError = ref<string | null>(null);
 
   // 世界书顺序由宿主下发，保存时原样回传，避免覆盖服务端既有顺序。
   let worldbookOrder: string[] = [];
@@ -52,6 +67,7 @@ export const useSpaceConfigStore = defineStore('spaceConfig', () => {
     lastSessionId.value = sessionId;
     if (sessionChanged) config.value = null;
     preview.value = null;
+    saveError.value = null;
     worldbookOrder = [];
     if (!sessionId) return;
 
@@ -81,7 +97,7 @@ export const useSpaceConfigStore = defineStore('spaceConfig', () => {
   }
 
   function selectCard(cardId: string): void {
-    if (!config.value) return;
+    if (!config.value || config.value.cardLocked) return;
     config.value.activeCardId = cardId;
     config.value.cardParseable = true;
   }
@@ -126,7 +142,6 @@ export const useSpaceConfigStore = defineStore('spaceConfig', () => {
 
     const request: SaveSpaceConfigRequest = {
       sessionId: lastSessionId.value,
-      activeCardId: cfg.activeCardId,
       cardMetadata: {
         displayName: cfg.cardDisplayName,
         avatarRef: cfg.cardAvatarRef,
@@ -136,13 +151,18 @@ export const useSpaceConfigStore = defineStore('spaceConfig', () => {
       worldbookOrder,
       setupComplete: cfg.setupComplete,
     };
-    await getHostBridge().saveSpaceConfig(request);
+    // 人格字段（换卡绑定）锁定后由前端先行拦截、不提交；元数据字段放行，后端仍为真相源。
+    if (!cfg.cardLocked) request.activeCardId = cfg.activeCardId;
+
+    const res = await getHostBridge().saveSpaceConfig(request);
+    saveError.value = res.ok ? null : saveErrorMessage(res);
   }
 
   return {
     config,
     preview,
     loading,
+    saveError,
     lastSessionId,
     selectedTabBySpace,
     loadForSession,
