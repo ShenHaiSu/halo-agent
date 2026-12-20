@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using HaloAgent.Bridge.Contracts;
 using HaloAgent.Tools;
@@ -15,6 +17,40 @@ internal static class RoleplayToolArgumentGuard
 
     /// <summary>按 camelCase 确定性序列化回执载荷。</summary>
     internal static string ToJson<T>(T value) => JsonSerializer.Serialize(value, PayloadOptions);
+
+    /// <summary>提示词/聊天模板注入标记：命中即拒，防止模型写入内容在后续注入时越权。</summary>
+    private static readonly string[] InjectionMarkers =
+    {
+        "[SYSTEM]",
+        "[INST]",
+        "[/INST]",
+        "<<SYS>>",
+        "<|im_start|>",
+        "<|im_end|>",
+        "<|assistant|>",
+        "<|user|>",
+    };
+
+    /// <summary>字符串是否命中注入标记（大小写不敏感）。</summary>
+    internal static bool ContainsInjectionMarker(string? text)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return false;
+        }
+        foreach (string marker in InjectionMarkers)
+        {
+            if (text.Contains(marker, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>对写入载荷计算确定性 SHA256 校验和（大写十六进制），供提交前 checksum 与快照复用。</summary>
+    internal static string ComputeChecksum(string payload) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(payload ?? string.Empty)));
 
     private static readonly HashSet<string> ForbiddenExact =
         new(StringComparer.OrdinalIgnoreCase)
@@ -48,11 +84,48 @@ internal static class RoleplayToolArgumentGuard
             "origin_call_id",
         };
 
-    /// <summary>禁字段判定：精确黑名单 + origin_*/snapshot* 前缀。</summary>
-    internal static bool IsForbidden(string name) =>
-        ForbiddenExact.Contains(name)
-        || name.StartsWith("origin_", StringComparison.OrdinalIgnoreCase)
-        || name.StartsWith("snapshot", StringComparison.OrdinalIgnoreCase);
+    /// <summary>
+    /// 禁字段判定：精确黑名单 + origin_*/snapshot* 前缀。模型按 camelCase 发包，
+    /// 故先规范化为 snake_case 再比对，堵住 sessionId/turnId/callId 等变体绕过。
+    /// </summary>
+    internal static bool IsForbidden(string name)
+    {
+        if (ForbiddenExact.Contains(name))
+        {
+            return true;
+        }
+        string normalized = NormalizeToSnakeCase(name);
+        return ForbiddenExact.Contains(normalized)
+            || normalized.StartsWith("origin_", StringComparison.OrdinalIgnoreCase)
+            || normalized.StartsWith("snapshot", StringComparison.OrdinalIgnoreCase)
+            || name.StartsWith("origin_", StringComparison.OrdinalIgnoreCase)
+            || name.StartsWith("snapshot", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string NormalizeToSnakeCase(string name)
+    {
+        if (string.IsNullOrEmpty(name))
+        {
+            return name;
+        }
+        var builder = new StringBuilder(name.Length + 4);
+        foreach (char character in name)
+        {
+            if (char.IsUpper(character))
+            {
+                if (builder.Length > 0 && builder[^1] != '_')
+                {
+                    builder.Append('_');
+                }
+                builder.Append(char.ToLowerInvariant(character));
+            }
+            else
+            {
+                builder.Append(character);
+            }
+        }
+        return builder.ToString();
+    }
 
     internal static ToolResult FailParam(string message) =>
         ToolResult.FailCode(HaloErrorCodes.RoleplayToolParamDenied, message);
@@ -151,6 +224,11 @@ internal static class RoleplayToolArgumentGuard
         if (text.Length < minLength || text.Length > maxLength)
         {
             failure = FailParam(key + " 长度须在 " + minLength + ".." + maxLength + " 之间");
+            return false;
+        }
+        if (ContainsInjectionMarker(text))
+        {
+            failure = FailParam(key + " 命中注入标记");
             return false;
         }
         value = text;

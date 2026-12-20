@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using System.Text.Json;
 using HaloAgent.Bridge.Contracts;
 using HaloAgent.Infrastructure.Storage;
@@ -14,18 +13,6 @@ namespace HaloAgent.Services.Roleplay;
 /// </summary>
 public sealed class RoleplayTurnCommitter
 {
-    private static readonly string[] InjectionMarkers =
-    {
-        "[SYSTEM]",
-        "[INST]",
-        "[/INST]",
-        "<<SYS>>",
-        "<|im_start|>",
-        "<|im_end|>",
-        "<|assistant|>",
-        "<|user|>",
-    };
-
     private static readonly HashSet<string> AllowedBlockKinds =
         new(StringComparer.Ordinal) { "reasoning", "text", "tool_call", "tool_result", };
 
@@ -91,7 +78,7 @@ public sealed class RoleplayTurnCommitter
             );
         }
 
-        string? validation = ValidateBeforeCommit(input);
+        string? validation = ValidateBeforeCommit(input, out string stagedChecksum);
         if (validation != null)
         {
             return RoleplayCommitResult.Fail(HaloErrorCodes.ValidationFailed, validation);
@@ -111,8 +98,8 @@ public sealed class RoleplayTurnCommitter
                 // ① assistant 消息 + blocks + summary
                 StepOne_WriteAssistantTurn(conn, tx, input, utc);
 
-                // ② staging 写入：世界书 / 事件 / change_log
-                StepTwo_ApplyStagedWrites(conn, tx, input, utc);
+                // ② staging 写入：世界书 / 事件 / change_log（带本批 checksum 审计指纹）
+                StepTwo_ApplyStagedWrites(conn, tx, input, utc, stagedChecksum);
 
                 // ③ 重算 state_json 并写回 session_config
                 StatePayload state = StepThree_RecomputeState(conn, tx, input, utc);
@@ -157,9 +144,13 @@ public sealed class RoleplayTurnCommitter
         }
     }
 
-    /// <summary>提交前二次校验：字段白名单边界、注入标记扫描、checksum 可计算。</summary>
-    private static string? ValidateBeforeCommit(RoleplayTurnCommitInput input)
+    /// <summary>
+    /// 提交前二次校验：字段白名单边界、服务端身份绑定、注入标记扫描、确定性 checksum。
+    /// 防跨轮次累积绕过与伪造身份混入提交；checksum 同时作为本批写入的审计指纹。
+    /// </summary>
+    private string? ValidateBeforeCommit(RoleplayTurnCommitInput input, out string stagedChecksum)
     {
+        stagedChecksum = string.Empty;
         var staged = input.StagedWrites;
         foreach (StagedWorldbookWrite write in staged.WorldbookWrites)
         {
@@ -171,9 +162,16 @@ public sealed class RoleplayTurnCommitter
             {
                 return "世界书 content 长度越界";
             }
-            if (ContainsInjectionMarker(write.Content))
+            if (RoleplayToolArgumentGuard.ContainsInjectionMarker(write.Content))
             {
                 return "世界书 content 命中注入标记";
+            }
+            if (
+                !string.Equals(write.TurnId, _identity.TurnId, StringComparison.Ordinal)
+                || string.IsNullOrWhiteSpace(write.CallId)
+            )
+            {
+                return "世界书写入身份与当前回合不一致";
             }
         }
         foreach (StagedEventWrite write in staged.EventWrites)
@@ -182,45 +180,40 @@ public sealed class RoleplayTurnCommitter
             {
                 return "事件 summary 长度越界";
             }
-            if (ContainsInjectionMarker(write.Summary))
+            if (RoleplayToolArgumentGuard.ContainsInjectionMarker(write.Summary))
             {
                 return "事件 summary 命中注入标记";
             }
+            if (
+                !string.Equals(write.TurnId, _identity.TurnId, StringComparison.Ordinal)
+                || string.IsNullOrWhiteSpace(write.CallId)
+            )
+            {
+                return "事件写入身份与当前回合不一致";
+            }
         }
-        if (ContainsInjectionMarker(input.AssistantText))
+        if (RoleplayToolArgumentGuard.ContainsInjectionMarker(input.AssistantText))
         {
             return "assistant 文本命中注入标记";
         }
-        if (input.SummaryJson != null && ContainsInjectionMarker(input.SummaryJson))
+        if (
+            input.SummaryJson != null
+            && RoleplayToolArgumentGuard.ContainsInjectionMarker(input.SummaryJson)
+        )
         {
             return "摘要命中注入标记";
         }
-        // checksum 可计算性探针：确定性序列化不得抛异常。
+        string checksumSource;
         try
         {
-            _ = JsonSerializer.Serialize(staged);
+            checksumSource = JsonSerializer.Serialize(staged);
         }
         catch (Exception ex)
         {
             return "写入快照序列化失败：" + ex.Message;
         }
+        stagedChecksum = RoleplayToolArgumentGuard.ComputeChecksum(checksumSource);
         return null;
-    }
-
-    private static bool ContainsInjectionMarker(string? text)
-    {
-        if (string.IsNullOrEmpty(text))
-        {
-            return false;
-        }
-        foreach (string marker in InjectionMarkers)
-        {
-            if (text.Contains(marker, StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-        }
-        return false;
     }
 
     private void StepOne_WriteAssistantTurn(
@@ -455,7 +448,8 @@ public sealed class RoleplayTurnCommitter
         SqliteConnection conn,
         SqliteTransaction tx,
         RoleplayTurnCommitInput input,
-        string utc
+        string utc,
+        string stagedChecksum
     )
     {
         string sid = _identity.SessionId;
@@ -530,6 +524,7 @@ public sealed class RoleplayTurnCommitter
                         content = write.Content,
                         enabled = write.Enabled,
                         version = write.ResultVersion,
+                        checksum = stagedChecksum,
                     }
                 )
             );
@@ -727,9 +722,7 @@ public sealed class RoleplayTurnCommitter
             nextSnapshotSeq
         );
         string hashSource = JsonSerializer.Serialize(hashPayload, JsonOptions);
-        string contentHash = Convert.ToHexString(
-            SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(hashSource))
-        );
+        string contentHash = RoleplayToolArgumentGuard.ComputeChecksum(hashSource);
 
         string snapshotId = "snap_" + Guid.NewGuid().ToString("N");
         using var cmd = conn.CreateCommand();
