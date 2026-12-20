@@ -391,4 +391,15 @@ export interface HostBridgeApi {
   saveSpaceConfig: (request: SaveSpaceConfigRequest) => Promise<BridgeResponse<SpaceConfigDto>>;
   previewSpacePrompt: (request: PreviewSpacePromptRequest) => Promise<BridgeResponse<SpacePromptPreviewDto>>;
   branchSpaceSession: (request: BranchSpaceSessionRequest) => Promise<BridgeResponse<SpaceBranchResult>>;
+
+  // 角色卡导入（后端弹出文件选择器，解析 PNG/JSON，返回预览）
+  importRoleplayCard: () => Promise<BridgeResponse<CardPreviewDto>>;
+}
+
+/** 角色卡导入预览结果：只承载摘要，绝不产出卡标识（坏卡不得落到 activeCardId）。 */
+export interface CardPreviewDto {
+  ok: boolean;
+  reason?: string;
+  name?: string;
+  personalityFields?: Readonly<Record<string, string>>;
 }

@@ -4,11 +4,20 @@ import { useSpaceStore } from '@/stores/spaceStore';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
 import { activeSessionId, activeWorkspaceId } from '@features/agent/stores/model';
 
-const bridge = vi.hoisted(() => ({ listSpaceSessions: vi.fn() }));
+const bridge = vi.hoisted(() => ({
+  listSpaceSessions: vi.fn(),
+  createSpaceSession: vi.fn(),
+}));
 
 vi.mock('@shared/bridge/hostBridge', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@shared/bridge/hostBridge')>();
-  return { ...actual, getHostBridge: () => ({ listSpaceSessions: bridge.listSpaceSessions }) };
+  return {
+    ...actual,
+    getHostBridge: () => ({
+      listSpaceSessions: bridge.listSpaceSessions,
+      createSpaceSession: bridge.createSpaceSession,
+    }),
+  };
 });
 
 const rpRow = (id: string) => ({
@@ -30,6 +39,10 @@ describe('spaceStore 模式壳会话隔离', () => {
     bridge.listSpaceSessions.mockResolvedValue({
       ok: true,
       data: [rpRow('rp_alpha'), rpRow('rp_beta'), codingRow],
+    });
+    bridge.createSpaceSession.mockResolvedValue({
+      ok: true,
+      data: { sessionId: 'rp_new', title: 'rp_new', setupComplete: false, cardLocked: false },
     });
     activeSessionId.value = 'coding-session';
     activeWorkspaceId.value = 'ws-coding';
@@ -105,6 +118,44 @@ describe('spaceStore 模式壳会话隔离', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     await s.loadSpaceSessions('roleplay');
     expect(s.sessionsByKind.roleplay).toEqual([]);
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it('createRoleplaySession 成功后返回 sessionId、刷新列表并自动选中', async () => {
+    const s = useSpaceStore();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    const id = await s.createRoleplaySession();
+
+    expect(id).toBe('rp_new');
+    expect(bridge.createSpaceSession).toHaveBeenCalledWith({ title: '新角色扮演空间' });
+    expect(bridge.listSpaceSessions).toHaveBeenCalledTimes(1);
+    expect(s.activeSessionId).toBe('rp_new');
+    expect(s.sessionsByKind.roleplay.map((row) => row.sessionId)).toEqual(['rp_alpha', 'rp_beta']);
+    warn.mockRestore();
+  });
+
+  it('createRoleplaySession 桥失败时返回 null 并 warn', async () => {
+    const s = useSpaceStore();
+    bridge.createSpaceSession.mockResolvedValueOnce({ ok: false, code: 'ROLEPLAY_QUOTA_EXCEEDED' });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    const id = await s.createRoleplaySession();
+
+    expect(id).toBeNull();
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it('createRoleplaySession 桥抛异常时返回 null 并 warn', async () => {
+    const s = useSpaceStore();
+    bridge.createSpaceSession.mockRejectedValueOnce(new Error('bridge down'));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    const id = await s.createRoleplaySession();
+
+    expect(id).toBeNull();
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();
   });

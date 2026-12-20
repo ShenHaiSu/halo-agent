@@ -6,6 +6,8 @@ import { useWorkspaceStore } from '@/stores/workspaceStore';
 import { useAgentTurn } from '@features/agent/stores/useAgentTurn';
 import { useAgentStream } from '@features/agent/stores/useAgentStream';
 import { copyTextToClipboard, type HistoryTarget } from '@features/session/utils/historyAnchor';
+import { useSpaceBranch } from './useSpaceBranch';
+import type { TimelineDataSource } from './timelineDataSource';
 
 export interface TurnMenuTarget extends HistoryTarget {
   /** 整轮文本（复制整轮问答用；单条仍走 text）。 */
@@ -14,12 +16,13 @@ export interface TurnMenuTarget extends HistoryTarget {
   copyLabel?: string;
 }
 
-export function useTimelineMenu() {
+export function useTimelineMenu(dataSource?: TimelineDataSource) {
   const workspaceStore = useWorkspaceStore();
   const turn = useAgentTurn();
   const stream = useAgentStream();
   const dialog = useDialog();
   const message = useMessage();
+  const spaceBranch = useSpaceBranch(dataSource);
   const menuState = reactive<{ visible: boolean; x: number; y: number; target: TurnMenuTarget | null }>({
     visible: false,
     x: 0,
@@ -27,9 +30,14 @@ export function useTimelineMenu() {
     target: null,
   });
   const historyActionInFlight = ref(false);
+  const independentSpace = dataSource?.spaceKind === 'roleplay';
   const menuBusy = computed(() => {
-    const sid = workspaceStore.activeSessionId || '';
-    return historyActionInFlight.value || stream.isGenerating || stream.streamingActive || (sid ? turn.isCompacting(sid) : false);
+    const sid = independentSpace ? '' : workspaceStore.activeSessionId || '';
+    return (
+      historyActionInFlight.value ||
+      (!independentSpace && (stream.isGenerating || stream.streamingActive)) ||
+      (!independentSpace && sid ? turn.isCompacting(sid) : false)
+    );
   });
   async function runHistoryAction(action: () => Promise<void>): Promise<void> {
     if (menuBusy.value) return;
@@ -43,7 +51,10 @@ export function useTimelineMenu() {
   const menuCanCopy = computed(() => String(menuState.target?.text || '').length > 0);
   const menuCanCopyTurn = computed(() => String(menuState.target?.turnText || '').length > 0);
   const menuCanDelete = computed(
-    () => String(menuState.target?.id || '').length > 0 && getHistoryCapabilitiesState().capabilities.turnDelete
+    () =>
+      dataSource?.spaceKind !== 'roleplay' &&
+      String(menuState.target?.id || '').length > 0 &&
+      getHistoryCapabilitiesState().capabilities.turnDelete
   );
   const menuCopyLabel = computed(() => String(menuState.target?.copyLabel || '复制此消息').trim() || '复制此消息');
   function openMenu(e: MouseEvent, target: TurnMenuTarget): void {
@@ -90,6 +101,16 @@ export function useTimelineMenu() {
     const target = menuState.target;
     closeMenu();
     if (!target || target.canBranch === false || menuBusy.value) return;
+    if (dataSource?.spaceKind === 'roleplay') {
+      const context = target.branch || {
+        sessionId: dataSource.getSessionId?.() || '',
+        anchorMessageId: target.id,
+        anchorText: target.text,
+        turnNumber: 0,
+      };
+      await spaceBranch.open(context);
+      return;
+    }
     await runHistoryAction(async () => {
       const result = await workspaceStore.branchFromMessage(target.id, target.kind, target.draftText);
       if (!result.ok) {
@@ -148,6 +169,9 @@ export function useTimelineMenu() {
     onMenuCopyTurn,
     onMenuReplay,
     onMenuBranch,
+    onBranchConfirm: spaceBranch.confirm,
+    branchPanel: spaceBranch.state,
+    closeBranchPanel: spaceBranch.close,
     onMenuDelete,
     bindMenuGlobalClose,
   };

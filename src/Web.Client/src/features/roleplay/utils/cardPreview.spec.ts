@@ -52,4 +52,33 @@ describe('角色卡导入预览', () => {
     expect(result).not.toHaveProperty('activeCardId');
     expect(result.personalityFields).not.toHaveProperty('activeCardId');
   });
+
+  it('v2/v3 嵌套 data 卡可识别，摘要取自 data 且不含 spec 元数据', () => {
+    const result = parseCardPreview(
+      JSON.stringify({
+        spec: 'chara_card_v3',
+        spec_version: '3.0',
+        data: {
+          name: '小雨',
+          description: '温柔的助手',
+          personality: '认真',
+          activeCardId: 'card_should_not_leak',
+        },
+      })
+    );
+    expect(result.ok).toBe(true);
+    expect(result.name).toBe('小雨');
+    expect(result.personalityFields?.description).toBe('温柔的助手');
+    expect(result.personalityFields?.personality).toBe('认真');
+    expect(result.personalityFields).not.toHaveProperty('spec');
+    expect(result.personalityFields).not.toHaveProperty('spec_version');
+    expect(result.personalityFields).not.toHaveProperty('activeCardId');
+  });
+
+  it('data 非对象时回退根节点', () => {
+    const result = parseCardPreview(JSON.stringify({ data: 'not-object', name: '小雨', description: '温柔' }));
+    expect(result.ok).toBe(true);
+    expect(result.name).toBe('小雨');
+    expect(result.personalityFields?.description).toBe('温柔');
+  });
 });

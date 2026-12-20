@@ -103,7 +103,7 @@ export function useTimelineViewModel(dataSource: TimelineDataSource = useSpaceTi
   const stream = useAgentStream();
   const telemetry = useAgentTelemetry();
   const nav = useTimelineNav();
-  const menu = useTimelineMenu();
+  const menu = useTimelineMenu(dataSource);
   const need02Flags = useNeed02Flags();
   const { budgetStatus } = storeToRefs(workspaceStore);
   const chatWidthMode = computed(() => appearanceStore.chatWidthMode);

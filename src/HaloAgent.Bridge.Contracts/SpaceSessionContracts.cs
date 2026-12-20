@@ -21,6 +21,9 @@ public interface ISpaceSessionBridge
     );
 
     Task<BridgeResponse<SpaceBranchResult>> BranchSpaceSession(BranchSpaceSessionRequest request);
+
+    /// <summary>导入角色卡：后端弹出文件选择器，读取并解析 PNG/JSON 角色卡，返回预览结果。</summary>
+    Task<BridgeResponse<CardPreviewDto>> ImportRoleplayCard();
 }
 
 /// <summary>空间会话实例摘要（列表/创建返回）。</summary>
@@ -113,4 +116,13 @@ public sealed class SpaceBranchResult
     public int WorldbookCount { get; init; }
     public int EventCount { get; init; }
     public string FrozenAtUtc { get; init; } = string.Empty;
+}
+
+/// <summary>角色卡导入预览结果：只承载摘要，绝不产出卡标识（坏卡不得落到 activeCardId）。</summary>
+public sealed class CardPreviewDto
+{
+    public bool Ok { get; init; }
+    public string? Reason { get; init; }
+    public string? Name { get; init; }
+    public Dictionary<string, string>? PersonalityFields { get; init; }
 }

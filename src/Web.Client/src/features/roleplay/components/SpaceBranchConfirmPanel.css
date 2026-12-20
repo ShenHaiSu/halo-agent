@@ -1,0 +1,191 @@
+:root {
+  --space-branch-on-accent: #ffffff;
+  --space-branch-lock: #d97706;
+}
+html.light {
+  --space-branch-on-accent: #ffffff;
+  --space-branch-lock: #b45309;
+}
+.space-branch-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.42);
+}
+.space-branch-panel {
+  width: min(460px, 100%);
+  max-height: min(720px, 92vh);
+  overflow-y: auto;
+  border: 1px solid var(--border-subtle, #374151);
+  border-radius: 12px;
+  background: var(--bg-surface, #ffffff);
+  color: var(--text-primary, #0f172a);
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.28);
+}
+.space-branch-header,
+.space-branch-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+}
+.space-branch-header {
+  border-bottom: 1px solid var(--border-subtle, #e2e8f0);
+}
+.space-branch-footer {
+  border-top: 1px solid var(--border-subtle, #e2e8f0);
+}
+.space-branch-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.space-branch-heading h2 {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.4;
+}
+.space-branch-icon {
+  width: 19px;
+  height: 19px;
+  color: var(--accent-primary, #2563eb);
+  flex: none;
+}
+.space-branch-close {
+  display: inline-flex;
+  padding: 4px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.space-branch-close svg {
+  width: 17px;
+  height: 17px;
+}
+.space-branch-body {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+}
+.space-branch-anchor {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--bg-elevated, #f1f5f9);
+}
+.space-branch-label {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--text-secondary, #64748b);
+  font-size: 11px;
+}
+.space-branch-anchor p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.space-branch-snapshot {
+  display: grid;
+  gap: 8px;
+}
+.space-branch-snapshot-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.space-branch-snapshot-row > svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  color: var(--text-secondary, #64748b);
+}
+.space-branch-snapshot-row .space-branch-lock {
+  margin-left: auto;
+  color: var(--space-branch-lock, #d97706);
+}
+.space-branch-pending {
+  padding: 10px 12px;
+  border: 1px dashed var(--border-subtle, #cbd5e1);
+  border-radius: 8px;
+  color: var(--text-secondary, #64748b);
+  font-size: 12px;
+}
+.space-branch-explainer {
+  margin: 0;
+  color: var(--text-secondary, #64748b);
+  font-size: 12px;
+  line-height: 1.7;
+}
+.space-branch-error {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--bg-elevated, #f1f5f9);
+  color: var(--color-error, #dc2626);
+  font-size: 12px;
+}
+.space-branch-error-code {
+  font-family: monospace;
+  font-weight: 600;
+}
+.space-branch-loading {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--text-secondary, #64748b);
+  font-size: 12px;
+}
+.space-branch-loading svg {
+  width: 15px;
+  height: 15px;
+}
+.space-branch-spin {
+  animation: space-branch-spin 1s linear infinite;
+}
+.space-branch-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 6px 14px;
+  border-radius: 6px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.space-branch-button svg {
+  width: 15px;
+  height: 15px;
+}
+.space-branch-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.space-branch-button-secondary {
+  border: 1px solid var(--border-subtle, #cbd5e1);
+  background: transparent;
+  color: inherit;
+}
+.space-branch-button-primary {
+  border: 1px solid var(--accent-primary, #2563eb);
+  background: var(--accent-primary, #2563eb);
+  color: var(--space-branch-on-accent, #ffffff);
+}
+@keyframes space-branch-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

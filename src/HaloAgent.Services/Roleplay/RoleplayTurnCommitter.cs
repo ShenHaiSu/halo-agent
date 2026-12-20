@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using System.Text.Json;
 using HaloAgent.Bridge.Contracts;
 using HaloAgent.Infrastructure.Storage;
@@ -14,18 +13,6 @@ namespace HaloAgent.Services.Roleplay;
 /// </summary>
 public sealed class RoleplayTurnCommitter
 {
-    private static readonly string[] InjectionMarkers =
-    {
-        "[SYSTEM]",
-        "[INST]",
-        "[/INST]",
-        "<<SYS>>",
-        "<|im_start|>",
-        "<|im_end|>",
-        "<|assistant|>",
-        "<|user|>",
-    };
-
     private static readonly HashSet<string> AllowedBlockKinds =
         new(StringComparer.Ordinal) { "reasoning", "text", "tool_call", "tool_result", };
 
@@ -66,6 +53,17 @@ public sealed class RoleplayTurnCommitter
         {
             return RoleplayCommitResult.Fail(HaloErrorCodes.InvalidArgs, "提交输入不可为空");
         }
+        if (!string.IsNullOrWhiteSpace(input.TerminalStatus) && !ShouldCommit(input.TerminalStatus))
+        {
+            bool truncated = input.TerminalStatus.Contains(
+                "Truncated",
+                StringComparison.OrdinalIgnoreCase
+            );
+            return RoleplayCommitResult.Fail(
+                truncated ? HaloErrorCodes.Truncated : HaloErrorCodes.Cancelled,
+                "非 Completed 回合不提交 staging 或快照"
+            );
+        }
 
         if (
             !string.Equals(
@@ -91,7 +89,7 @@ public sealed class RoleplayTurnCommitter
             );
         }
 
-        string? validation = ValidateBeforeCommit(input);
+        string? validation = ValidateBeforeCommit(input, out string stagedChecksum);
         if (validation != null)
         {
             return RoleplayCommitResult.Fail(HaloErrorCodes.ValidationFailed, validation);
@@ -111,15 +109,15 @@ public sealed class RoleplayTurnCommitter
                 // ① assistant 消息 + blocks + summary
                 StepOne_WriteAssistantTurn(conn, tx, input, utc);
 
-                // ② staging 写入：世界书 / 事件 / change_log
-                StepTwo_ApplyStagedWrites(conn, tx, input, utc);
+                // ② staging 写入：世界书 / 事件 / change_log（带本批 checksum 审计指纹）
+                StepTwo_ApplyStagedWrites(conn, tx, input, utc, stagedChecksum);
 
                 // ③ 重算 state_json 并写回 session_config
                 StatePayload state = StepThree_RecomputeState(conn, tx, input, utc);
 
-                // ④ 仅 staging 非空回合固化 turn_snapshot
+                // ④ 仅运行态真正变化的回合固化 turn_snapshot
                 string? snapshotId = null;
-                if (!input.StagedWrites.IsEmpty)
+                if (state.StateChanged)
                 {
                     snapshotId = StepFour_FreezeSnapshot(conn, tx, input, state, utc);
                 }
@@ -157,9 +155,13 @@ public sealed class RoleplayTurnCommitter
         }
     }
 
-    /// <summary>提交前二次校验：字段白名单边界、注入标记扫描、checksum 可计算。</summary>
-    private static string? ValidateBeforeCommit(RoleplayTurnCommitInput input)
+    /// <summary>
+    /// 提交前二次校验：字段白名单边界、服务端身份绑定、注入标记扫描、确定性 checksum。
+    /// 防跨轮次累积绕过与伪造身份混入提交；checksum 同时作为本批写入的审计指纹。
+    /// </summary>
+    private string? ValidateBeforeCommit(RoleplayTurnCommitInput input, out string stagedChecksum)
     {
+        stagedChecksum = string.Empty;
         var staged = input.StagedWrites;
         foreach (StagedWorldbookWrite write in staged.WorldbookWrites)
         {
@@ -171,9 +173,16 @@ public sealed class RoleplayTurnCommitter
             {
                 return "世界书 content 长度越界";
             }
-            if (ContainsInjectionMarker(write.Content))
+            if (RoleplayToolArgumentGuard.ContainsInjectionMarker(write.Content))
             {
                 return "世界书 content 命中注入标记";
+            }
+            if (
+                !string.Equals(write.TurnId, _identity.TurnId, StringComparison.Ordinal)
+                || string.IsNullOrWhiteSpace(write.CallId)
+            )
+            {
+                return "世界书写入身份与当前回合不一致";
             }
         }
         foreach (StagedEventWrite write in staged.EventWrites)
@@ -182,45 +191,40 @@ public sealed class RoleplayTurnCommitter
             {
                 return "事件 summary 长度越界";
             }
-            if (ContainsInjectionMarker(write.Summary))
+            if (RoleplayToolArgumentGuard.ContainsInjectionMarker(write.Summary))
             {
                 return "事件 summary 命中注入标记";
             }
+            if (
+                !string.Equals(write.TurnId, _identity.TurnId, StringComparison.Ordinal)
+                || string.IsNullOrWhiteSpace(write.CallId)
+            )
+            {
+                return "事件写入身份与当前回合不一致";
+            }
         }
-        if (ContainsInjectionMarker(input.AssistantText))
+        if (RoleplayToolArgumentGuard.ContainsInjectionMarker(input.AssistantText))
         {
             return "assistant 文本命中注入标记";
         }
-        if (input.SummaryJson != null && ContainsInjectionMarker(input.SummaryJson))
+        if (
+            input.SummaryJson != null
+            && RoleplayToolArgumentGuard.ContainsInjectionMarker(input.SummaryJson)
+        )
         {
             return "摘要命中注入标记";
         }
-        // checksum 可计算性探针：确定性序列化不得抛异常。
+        string checksumSource;
         try
         {
-            _ = JsonSerializer.Serialize(staged);
+            checksumSource = JsonSerializer.Serialize(staged);
         }
         catch (Exception ex)
         {
             return "写入快照序列化失败：" + ex.Message;
         }
+        stagedChecksum = RoleplayToolArgumentGuard.ComputeChecksum(checksumSource);
         return null;
-    }
-
-    private static bool ContainsInjectionMarker(string? text)
-    {
-        if (string.IsNullOrEmpty(text))
-        {
-            return false;
-        }
-        foreach (string marker in InjectionMarkers)
-        {
-            if (text.Contains(marker, StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-        }
-        return false;
     }
 
     private void StepOne_WriteAssistantTurn(
@@ -231,6 +235,9 @@ public sealed class RoleplayTurnCommitter
     )
     {
         string sid = _identity.SessionId;
+        string snapshotTurnId = string.IsNullOrWhiteSpace(input.SnapshotTurnId)
+            ? input.TurnId
+            : input.SnapshotTurnId;
         using (var cmd = conn.CreateCommand())
         {
             cmd.Transaction = tx;
@@ -242,46 +249,245 @@ public sealed class RoleplayTurnCommitter
             cmd.ExecuteNonQuery();
         }
 
+        string metaJson = JsonSerializer.Serialize(
+            new { turnId = snapshotTurnId, userMessageId = input.UserMessageId },
+            JsonOptions
+        );
         long nextSeq = ReadMaxMessageSeq(conn, tx, sid);
-        using (var cmd = conn.CreateCommand())
+        if (!string.IsNullOrWhiteSpace(input.UserMessageId))
         {
-            cmd.Transaction = tx;
-            cmd.CommandText =
-                "INSERT OR IGNORE INTO messages(session_id, seq, id, role, content, reasoning,"
-                + " tool_calls_json, tool_call_id, name, images_json, input_tokens, output_tokens,"
-                + " cached_tokens, kind, meta_json, created_utc)"
-                + " VALUES($sid, $seq, $id, 'assistant', $content, NULL, NULL, NULL, NULL, NULL,"
-                + " NULL, NULL, NULL, NULL, NULL, $utc);";
-            cmd.Parameters.AddWithValue("$sid", sid);
-            cmd.Parameters.AddWithValue("$seq", ++nextSeq);
-            cmd.Parameters.AddWithValue("$id", "msg_" + Guid.NewGuid().ToString("N"));
-            cmd.Parameters.AddWithValue("$content", input.AssistantText ?? string.Empty);
-            cmd.Parameters.AddWithValue("$utc", utc);
-            cmd.ExecuteNonQuery();
+            InsertMessage(
+                conn,
+                tx,
+                sid,
+                ref nextSeq,
+                input.UserMessageId,
+                "user",
+                input.UserText ?? string.Empty,
+                null,
+                metaJson,
+                utc
+            );
         }
+        InsertMessage(
+            conn,
+            tx,
+            sid,
+            ref nextSeq,
+            string.IsNullOrWhiteSpace(input.AssistantMessageId)
+                ? "msg_" + Guid.NewGuid().ToString("N")
+                : input.AssistantMessageId,
+            "assistant",
+            input.AssistantText ?? string.Empty,
+            null,
+            metaJson,
+            utc
+        );
 
         if (!string.IsNullOrWhiteSpace(input.BlocksJson))
         {
-            InsertBlocks(conn, tx, sid, input.TurnId, input.BlocksJson);
+            InsertBlocks(conn, tx, sid, snapshotTurnId, input.BlocksJson);
         }
 
         if (!string.IsNullOrWhiteSpace(input.SummaryJson))
         {
-            using var cmd = conn.CreateCommand();
-            cmd.Transaction = tx;
-            cmd.CommandText =
-                "INSERT OR IGNORE INTO messages(session_id, seq, id, role, content, reasoning,"
-                + " tool_calls_json, tool_call_id, name, images_json, input_tokens, output_tokens,"
-                + " cached_tokens, kind, meta_json, created_utc)"
-                + " VALUES($sid, $seq, $id, 'assistant', $content, NULL, NULL, NULL, NULL, NULL,"
-                + " NULL, NULL, NULL, 'summary', NULL, $utc);";
-            cmd.Parameters.AddWithValue("$sid", sid);
-            cmd.Parameters.AddWithValue("$seq", ++nextSeq);
-            cmd.Parameters.AddWithValue("$id", "sum_" + Guid.NewGuid().ToString("N"));
-            cmd.Parameters.AddWithValue("$content", input.SummaryJson);
-            cmd.Parameters.AddWithValue("$utc", utc);
-            cmd.ExecuteNonQuery();
+            InsertMessage(
+                conn,
+                tx,
+                sid,
+                ref nextSeq,
+                "sum_" + Guid.NewGuid().ToString("N"),
+                "assistant",
+                input.SummaryJson,
+                "summary",
+                metaJson,
+                utc
+            );
         }
+        WriteCompletedTurn(conn, tx, input, snapshotTurnId, utc);
+    }
+
+    private static void InsertMessage(
+        SqliteConnection conn,
+        SqliteTransaction tx,
+        string sid,
+        ref long nextSeq,
+        string id,
+        string role,
+        string content,
+        string? kind,
+        string metaJson,
+        string utc
+    )
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText =
+            "INSERT OR IGNORE INTO messages(session_id, seq, id, role, content, reasoning,"
+            + " tool_calls_json, tool_call_id, name, images_json, input_tokens, output_tokens,"
+            + " cached_tokens, kind, meta_json, created_utc)"
+            + " VALUES($sid, $seq, $id, $role, $content, NULL, NULL, NULL, NULL, NULL,"
+            + " NULL, NULL, NULL, $kind, $meta, $utc);";
+        cmd.Parameters.AddWithValue("$sid", sid);
+        cmd.Parameters.AddWithValue("$seq", nextSeq + 1);
+        cmd.Parameters.AddWithValue("$id", id);
+        cmd.Parameters.AddWithValue("$role", role);
+        cmd.Parameters.AddWithValue("$content", content);
+        cmd.Parameters.AddWithValue("$kind", (object?)kind ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$meta", metaJson);
+        cmd.Parameters.AddWithValue("$utc", utc);
+        if (cmd.ExecuteNonQuery() > 0)
+        {
+            nextSeq++;
+        }
+    }
+
+    private void WriteCompletedTurn(
+        SqliteConnection conn,
+        SqliteTransaction tx,
+        RoleplayTurnCommitInput input,
+        string snapshotTurnId,
+        string utc
+    )
+    {
+        string sid = _identity.SessionId;
+        string userContent = input.UserText ?? string.Empty;
+        string userPreview = userContent.Length <= 15 ? userContent : userContent.Substring(0, 15);
+        int iteration = Math.Max(1, input.Iteration);
+        int blockCount = 0;
+        int toolCount = 0;
+        int charCount = 0;
+        string? finalBlockId = null;
+        if (!string.IsNullOrWhiteSpace(input.TurnSummaryJson))
+        {
+            using JsonDocument doc = JsonDocument.Parse(input.TurnSummaryJson);
+            iteration = Math.Max(1, GetInt(doc.RootElement, iteration, "iterEnd", "iter_end"));
+            blockCount = GetInt(doc.RootElement, 0, "blocks");
+            toolCount = GetInt(doc.RootElement, 0, "tools");
+            charCount = GetInt(doc.RootElement, 0, "chars");
+            finalBlockId = GetString(doc.RootElement, "finalBlockId", "final_block_id");
+        }
+        else if (!string.IsNullOrWhiteSpace(input.BlocksJson))
+        {
+            using JsonDocument blocks = JsonDocument.Parse(input.BlocksJson);
+            if (blocks.RootElement.ValueKind == JsonValueKind.Array)
+            {
+                blockCount = blocks.RootElement.GetArrayLength();
+                foreach (JsonElement block in blocks.RootElement.EnumerateArray())
+                {
+                    if (
+                        string.Equals(
+                            GetString(block, "kind"),
+                            "tool_call",
+                            StringComparison.Ordinal
+                        )
+                    )
+                    {
+                        toolCount++;
+                    }
+                    charCount += GetInt(block, 0, "charCount", "char_count");
+                    if (string.Equals(GetString(block, "tag"), "final", StringComparison.Ordinal))
+                    {
+                        finalBlockId = GetString(block, "blockId", "block_id", "id");
+                    }
+                }
+            }
+        }
+
+        long turnSeq;
+        using (var max = conn.CreateCommand())
+        {
+            max.Transaction = tx;
+            max.CommandText = "SELECT COALESCE(MAX(turn_seq), 0) FROM turns WHERE session_id=$sid;";
+            max.Parameters.AddWithValue("$sid", sid);
+            turnSeq = Convert.ToInt64(max.ExecuteScalar()) + 1;
+        }
+        using (var insert = conn.CreateCommand())
+        {
+            insert.Transaction = tx;
+            insert.CommandText =
+                "INSERT OR IGNORE INTO turns(session_id, turn_id, turn_seq, iter_end, user_preview,"
+                + " user_content, final_block_id, blocks, tools, failed, duration_ms, chars, status,"
+                + " last_request_id, kind, removed_messages, updated_at) VALUES($sid, $tid, $seq, $iter,"
+                + " $preview, $content, $final, $blocks, $tools, 0, 0, $chars, 'completed', $request,"
+                + " 'turn', 0, $utc);";
+            AddTurnParameters(
+                insert,
+                sid,
+                snapshotTurnId,
+                turnSeq,
+                iteration,
+                userPreview,
+                userContent,
+                finalBlockId,
+                blockCount,
+                toolCount,
+                charCount,
+                input.RequestId ?? _identity.TurnId,
+                utc
+            );
+            insert.ExecuteNonQuery();
+        }
+        using (var update = conn.CreateCommand())
+        {
+            update.Transaction = tx;
+            update.CommandText =
+                "UPDATE turns SET iter_end=$iter, user_preview=$preview, user_content=$content,"
+                + " final_block_id=$final, blocks=$blocks, tools=$tools, chars=$chars, status='completed',"
+                + " last_request_id=$request, updated_at=$utc WHERE session_id=$sid AND turn_id=$tid;";
+            AddTurnParameters(
+                update,
+                sid,
+                snapshotTurnId,
+                turnSeq,
+                iteration,
+                userPreview,
+                userContent,
+                finalBlockId,
+                blockCount,
+                toolCount,
+                charCount,
+                input.RequestId ?? _identity.TurnId,
+                utc
+            );
+            if (update.ExecuteNonQuery() == 0)
+            {
+                throw new RoleplayDomainException(
+                    HaloErrorCodes.RoleplayCrossSessionWrite,
+                    "回合标识属于其他会话"
+                );
+            }
+        }
+    }
+
+    private static void AddTurnParameters(
+        SqliteCommand cmd,
+        string sid,
+        string turnId,
+        long turnSeq,
+        int iteration,
+        string userPreview,
+        string userContent,
+        string? finalBlockId,
+        int blockCount,
+        int toolCount,
+        int charCount,
+        string requestId,
+        string utc
+    )
+    {
+        cmd.Parameters.AddWithValue("$sid", sid);
+        cmd.Parameters.AddWithValue("$tid", turnId);
+        cmd.Parameters.AddWithValue("$seq", turnSeq);
+        cmd.Parameters.AddWithValue("$iter", iteration);
+        cmd.Parameters.AddWithValue("$preview", userPreview);
+        cmd.Parameters.AddWithValue("$content", userContent);
+        cmd.Parameters.AddWithValue("$final", (object?)finalBlockId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$blocks", blockCount);
+        cmd.Parameters.AddWithValue("$tools", toolCount);
+        cmd.Parameters.AddWithValue("$chars", charCount);
+        cmd.Parameters.AddWithValue("$request", requestId);
+        cmd.Parameters.AddWithValue("$utc", utc);
     }
 
     private static long ReadMaxMessageSeq(SqliteConnection conn, SqliteTransaction tx, string sid)
@@ -455,7 +661,8 @@ public sealed class RoleplayTurnCommitter
         SqliteConnection conn,
         SqliteTransaction tx,
         RoleplayTurnCommitInput input,
-        string utc
+        string utc,
+        string stagedChecksum
     )
     {
         string sid = _identity.SessionId;
@@ -530,6 +737,7 @@ public sealed class RoleplayTurnCommitter
                         content = write.Content,
                         enabled = write.Enabled,
                         version = write.ResultVersion,
+                        checksum = stagedChecksum,
                     }
                 )
             );
@@ -621,13 +829,34 @@ public sealed class RoleplayTurnCommitter
     )
     {
         string sid = _identity.SessionId;
+        string? previousStateJson = null;
+        bool setupComplete = input.SetupComplete;
+        bool cardLocked = input.CardLocked;
+        string? activeCardId = input.ActiveCardId;
+        using (var config = conn.CreateCommand())
+        {
+            config.Transaction = tx;
+            config.CommandText =
+                "SELECT state_json, setup_complete, active_card_id, card_locked FROM session_config"
+                + " WHERE session_id=$sid;";
+            config.Parameters.AddWithValue("$sid", sid);
+            using SqliteDataReader reader = config.ExecuteReader();
+            if (reader.Read())
+            {
+                previousStateJson = reader.IsDBNull(0) ? null : reader.GetString(0);
+                setupComplete = reader.GetInt32(1) != 0;
+                activeCardId = reader.IsDBNull(2) ? null : reader.GetString(2);
+                cardLocked = reader.GetInt32(3) != 0;
+            }
+        }
+
         var worldbook = new List<WorldbookStateItem>();
         using (var cmd = conn.CreateCommand())
         {
             cmd.Transaction = tx;
             cmd.CommandText =
-                "SELECT entry_id, key, content, enabled, order_no, version, source FROM worldbook"
-                + " WHERE session_id=$sid ORDER BY order_no, key;";
+                "SELECT entry_id, key, content, enabled, order_no, version, source, card_id, updated_utc"
+                + " FROM worldbook WHERE session_id=$sid ORDER BY order_no, key;";
             cmd.Parameters.AddWithValue("$sid", sid);
             using SqliteDataReader reader = cmd.ExecuteReader();
             while (reader.Read())
@@ -636,11 +865,13 @@ public sealed class RoleplayTurnCommitter
                     new WorldbookStateItem(
                         reader.GetString(0),
                         reader.GetString(1),
-                        reader.IsDBNull(2) ? string.Empty : reader.GetString(2),
+                        reader.IsDBNull(2) ? null : reader.GetString(2),
                         reader.GetInt32(3) != 0,
                         reader.GetInt32(4),
                         reader.GetInt32(5),
-                        reader.IsDBNull(6) ? null : reader.GetString(6)
+                        reader.IsDBNull(6) ? null : reader.GetString(6),
+                        reader.IsDBNull(7) ? null : reader.GetString(7),
+                        reader.IsDBNull(8) ? null : reader.GetString(8)
                     )
                 );
             }
@@ -651,27 +882,63 @@ public sealed class RoleplayTurnCommitter
         {
             cmd.Transaction = tx;
             cmd.CommandText =
-                "SELECT seq, summary, tag, source, origin_turn_id, origin_call_id FROM events"
-                + " WHERE session_id=$sid ORDER BY seq;";
+                "SELECT event_id, happened_utc, seq, summary, tag, source, origin_turn_id, origin_call_id"
+                + " FROM events WHERE session_id=$sid ORDER BY seq;";
             cmd.Parameters.AddWithValue("$sid", sid);
             using SqliteDataReader reader = cmd.ExecuteReader();
             while (reader.Read())
             {
                 events.Add(
                     new EventStateItem(
-                        reader.GetInt64(0),
-                        reader.IsDBNull(1) ? string.Empty : reader.GetString(1),
-                        reader.IsDBNull(2) ? null : reader.GetString(2),
-                        reader.IsDBNull(3) ? null : reader.GetString(3),
+                        reader.GetString(0),
+                        reader.GetString(1),
+                        reader.GetInt64(2),
+                        reader.IsDBNull(3) ? string.Empty : reader.GetString(3),
                         reader.IsDBNull(4) ? null : reader.GetString(4),
-                        reader.IsDBNull(5) ? null : reader.GetString(5)
+                        reader.IsDBNull(5) ? null : reader.GetString(5),
+                        reader.IsDBNull(6) ? null : reader.GetString(6),
+                        reader.IsDBNull(7) ? null : reader.GetString(7)
                     )
                 );
             }
         }
 
-        var state = new StatePayload(worldbook, events, input.SetupComplete, input.ActiveCardId);
+        string snapshotTurnId = string.IsNullOrWhiteSpace(input.SnapshotTurnId)
+            ? input.TurnId
+            : input.SnapshotTurnId;
+        string? fingerprint = ReadCardFingerprint(conn, tx, activeCardId);
+        var state = new StatePayload(
+            worldbook,
+            events,
+            setupComplete,
+            cardLocked,
+            activeCardId,
+            fingerprint,
+            sid,
+            snapshotTurnId,
+            input.ProviderId,
+            input.ModelId,
+            false
+        );
         string stateJson = JsonSerializer.Serialize(state, JsonOptions);
+        string runtimeKey = RuntimeStateKey(state);
+        string? previousRuntimeKey =
+            previousStateJson == null
+                ? null
+                : RuntimeStateKey(
+                    JsonSerializer.Deserialize<StatePayload>(previousStateJson, JsonOptions)
+                );
+        bool stateChanged =
+            previousRuntimeKey == null
+                ? !input.StagedWrites.IsEmpty
+                    || worldbook.Count > 0
+                    || events.Count > 0
+                    || setupComplete != input.SetupComplete
+                    || cardLocked != input.CardLocked
+                    || !string.Equals(activeCardId, input.ActiveCardId, StringComparison.Ordinal)
+                : !string.Equals(previousRuntimeKey, runtimeKey, StringComparison.Ordinal);
+        state = state with { StateChanged = stateChanged };
+        stateJson = JsonSerializer.Serialize(state, JsonOptions);
         string orderJson = JsonSerializer.Serialize(worldbook.Select(w => w.EntryId).ToList());
 
         using var write = conn.CreateCommand();
@@ -682,20 +949,72 @@ public sealed class RoleplayTurnCommitter
             + " VALUES($sid, $setup, $card, $locked, $state, $order, $utc)"
             + " ON CONFLICT(session_id) DO UPDATE SET"
             + " setup_complete=excluded.setup_complete,"
-            + " active_card_id=excluded.active_card_id,"
-            + " card_locked=excluded.card_locked,"
             + " state_json=excluded.state_json,"
             + " worldbook_order_json=excluded.worldbook_order_json,"
             + " updated_utc=excluded.updated_utc;";
         write.Parameters.AddWithValue("$sid", sid);
-        write.Parameters.AddWithValue("$setup", input.SetupComplete ? 1 : 0);
-        write.Parameters.AddWithValue("$card", (object?)input.ActiveCardId ?? DBNull.Value);
-        write.Parameters.AddWithValue("$locked", input.CardLocked ? 1 : 0);
+        write.Parameters.AddWithValue("$setup", setupComplete ? 1 : 0);
+        write.Parameters.AddWithValue("$card", (object?)activeCardId ?? DBNull.Value);
+        write.Parameters.AddWithValue("$locked", cardLocked ? 1 : 0);
         write.Parameters.AddWithValue("$state", stateJson);
         write.Parameters.AddWithValue("$order", orderJson);
         write.Parameters.AddWithValue("$utc", utc);
         write.ExecuteNonQuery();
         return state;
+    }
+
+    private static string RuntimeStateKey(StatePayload? state)
+    {
+        if (state == null)
+        {
+            return string.Empty;
+        }
+        return JsonSerializer.Serialize(
+            new
+            {
+                state.Worldbook,
+                state.Events,
+                state.SetupComplete,
+                state.CardLocked,
+                state.ActiveCardId,
+                state.CardFingerprint,
+            },
+            JsonOptions
+        );
+    }
+
+    private static string? ReadCardFingerprint(
+        SqliteConnection conn,
+        SqliteTransaction tx,
+        string? cardId
+    )
+    {
+        if (string.IsNullOrWhiteSpace(cardId))
+        {
+            return null;
+        }
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText =
+            "SELECT name, description, personality, scenario, first_message, example_dialogue,"
+            + " source_kind, source_blob_ref FROM cards WHERE card_id=$card;";
+        cmd.Parameters.AddWithValue("$card", cardId);
+        using SqliteDataReader reader = cmd.ExecuteReader();
+        if (!reader.Read())
+        {
+            return null;
+        }
+        return RoleplaySnapshotCodec.ComputeCardFingerprint(
+            cardId,
+            reader.IsDBNull(0) ? null : reader.GetString(0),
+            reader.IsDBNull(1) ? null : reader.GetString(1),
+            reader.IsDBNull(2) ? null : reader.GetString(2),
+            reader.IsDBNull(3) ? null : reader.GetString(3),
+            reader.IsDBNull(4) ? null : reader.GetString(4),
+            reader.IsDBNull(5) ? null : reader.GetString(5),
+            reader.IsDBNull(6) ? null : reader.GetString(6),
+            reader.IsDBNull(7) ? null : reader.GetString(7)
+        );
     }
 
     private static readonly JsonSerializerOptions JsonOptions =
@@ -712,26 +1031,36 @@ public sealed class RoleplayTurnCommitter
         string sid = _identity.SessionId;
         long nextSnapshotSeq = ReadMaxSnapshotSeq(conn, tx, sid) + 1;
         string? sourceSnapshotId = ReadLatestSnapshotId(conn, tx, sid);
-
+        string snapshotTurnId = string.IsNullOrWhiteSpace(input.SnapshotTurnId)
+            ? input.TurnId
+            : input.SnapshotTurnId;
         string worldbookJson = JsonSerializer.Serialize(state.Worldbook, JsonOptions);
         string eventsJson = JsonSerializer.Serialize(state.Events, JsonOptions);
         string stateJson = JsonSerializer.Serialize(state, JsonOptions);
-        var hashPayload = new SnapshotHashPayload(
-            stateJson,
-            input.TurnId,
-            input.ProviderId,
-            input.ModelId,
-            input.ActiveCardId,
-            input.CardLocked,
-            input.SetupComplete,
-            nextSnapshotSeq
-        );
-        string hashSource = JsonSerializer.Serialize(hashPayload, JsonOptions);
-        string contentHash = Convert.ToHexString(
-            SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(hashSource))
-        );
+        var snapshot = new RoleplaySnapshotRecord
+        {
+            SnapshotId = RoleplaySnapshotCodec.NewSnapshotId(),
+            SessionId = sid,
+            TurnId = snapshotTurnId,
+            SnapshotSeq = nextSnapshotSeq,
+            Kind = "turn_end",
+            SourceSnapshotId = sourceSnapshotId,
+            WorldbookJson = worldbookJson,
+            EventsJson = eventsJson,
+            StateJson = stateJson,
+            ActiveCardId = state.ActiveCardId,
+            CardLocked = state.CardLocked,
+            SetupComplete = state.SetupComplete,
+            ProviderId = state.ProviderId,
+            ModelId = state.ModelId,
+            SchemaVersion = RoleplaySnapshotCodec.CurrentSchemaVersion,
+            CreatedUtc = utc,
+        };
+        snapshot = snapshot with
+        {
+            ContentHash = RoleplaySnapshotCodec.ComputeContentHash(snapshot),
+        };
 
-        string snapshotId = "snap_" + Guid.NewGuid().ToString("N");
         using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText =
@@ -741,23 +1070,23 @@ public sealed class RoleplayTurnCommitter
             + " schema_version, created_utc)"
             + " VALUES($id, $sid, $tid, $seq, 'turn_end', $src, $hash, $wb, $ev, $state,"
             + " $card, $locked, $setup, $provider, $model, 1, $utc);";
-        cmd.Parameters.AddWithValue("$id", snapshotId);
+        cmd.Parameters.AddWithValue("$id", snapshot.SnapshotId);
         cmd.Parameters.AddWithValue("$sid", sid);
-        cmd.Parameters.AddWithValue("$tid", input.TurnId);
+        cmd.Parameters.AddWithValue("$tid", snapshotTurnId);
         cmd.Parameters.AddWithValue("$seq", nextSnapshotSeq);
         cmd.Parameters.AddWithValue("$src", (object?)sourceSnapshotId ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("$hash", contentHash);
+        cmd.Parameters.AddWithValue("$hash", snapshot.ContentHash);
         cmd.Parameters.AddWithValue("$wb", worldbookJson);
         cmd.Parameters.AddWithValue("$ev", eventsJson);
         cmd.Parameters.AddWithValue("$state", stateJson);
-        cmd.Parameters.AddWithValue("$card", (object?)input.ActiveCardId ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("$locked", input.CardLocked ? 1 : 0);
-        cmd.Parameters.AddWithValue("$setup", input.SetupComplete ? 1 : 0);
-        cmd.Parameters.AddWithValue("$provider", (object?)input.ProviderId ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("$model", (object?)input.ModelId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$card", (object?)state.ActiveCardId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$locked", state.CardLocked ? 1 : 0);
+        cmd.Parameters.AddWithValue("$setup", state.SetupComplete ? 1 : 0);
+        cmd.Parameters.AddWithValue("$provider", (object?)state.ProviderId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$model", (object?)state.ModelId ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$utc", utc);
         cmd.ExecuteNonQuery();
-        return snapshotId;
+        return snapshot.SnapshotId;
     }
 
     private static long ReadMaxSnapshotSeq(SqliteConnection conn, SqliteTransaction tx, string sid)
@@ -790,14 +1119,18 @@ public sealed class RoleplayTurnCommitter
     private sealed record WorldbookStateItem(
         string EntryId,
         string Key,
-        string Content,
+        string? Content,
         bool Enabled,
         int Order,
         int Version,
-        string? Source
+        string? Source,
+        string? CardId,
+        string? UpdatedUtc
     );
 
     private sealed record EventStateItem(
+        string EventId,
+        string HappenedUtc,
         long Seq,
         string Summary,
         string? Tag,
@@ -810,17 +1143,13 @@ public sealed class RoleplayTurnCommitter
         List<WorldbookStateItem> Worldbook,
         List<EventStateItem> Events,
         bool SetupComplete,
-        string? ActiveCardId
-    );
-
-    private sealed record SnapshotHashPayload(
-        string StateJson,
-        string TurnId,
-        string ProviderId,
-        string ModelId,
-        string? ActiveCardId,
         bool CardLocked,
-        bool SetupComplete,
-        long SnapshotSeq
+        string? ActiveCardId,
+        string? CardFingerprint,
+        string? SourceSessionId,
+        string? SourceTurnId,
+        string? ProviderId,
+        string? ModelId,
+        [property: System.Text.Json.Serialization.JsonIgnore] bool StateChanged
     );
 }

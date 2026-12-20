@@ -50,6 +50,14 @@ public sealed record RoleplayTurnCommitInput
     public string? ActiveCardId { get; init; }
     public bool CardLocked { get; init; }
     public bool SetupComplete { get; init; }
+    public string? TerminalStatus { get; init; }
+    public string? UserMessageId { get; init; }
+    public string? AssistantMessageId { get; init; }
+    public string? SnapshotTurnId { get; init; }
+    public string UserText { get; init; } = string.Empty;
+    public string? RequestId { get; init; }
+    public int Iteration { get; init; } = 1;
+    public string? TurnSummaryJson { get; init; }
     public string AssistantText { get; init; } = string.Empty;
     public string? BlocksJson { get; init; }
     public string? SummaryJson { get; init; }

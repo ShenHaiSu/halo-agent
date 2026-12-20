@@ -1,7 +1,9 @@
 using System;
+using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
 using HaloAgent.Bridge.Contracts;
+using HaloAgent.Infrastructure.Storage;
 using HaloAgent.Services.Roleplay;
 
 namespace HaloAgent.Services;
@@ -26,29 +28,77 @@ public sealed partial class AgentOrchestrator
             return true;
         }
 
-        string blocksJson = "[]";
+        if (string.IsNullOrWhiteSpace(ctx.SpaceInstanceId) || _roleplayStorageRoot == null)
+        {
+            return false;
+        }
+
+        var storage = new RoleplayStorage(_roleplayStorageRoot, ctx.SpaceInstanceId);
+        int? setupComplete = await storage
+            .ReadSetupCompleteAsync(ctx.SessionId)
+            .ConfigureAwait(false);
+        int? cardLocked = await storage.ReadCardLockedAsync(ctx.SessionId).ConfigureAwait(false);
+        string? activeCardId = await storage
+            .ReadActiveCardIdAsync(ctx.SessionId)
+            .ConfigureAwait(false);
+        if (setupComplete != 1)
+        {
+            return false;
+        }
+
+        int iteration =
+            ctx.TimelineLog.Count == 0 ? 1 : ctx.TimelineLog.Max(block => block.Iteration);
+        var finalized = TimelineFinalizer.Finalize(ctx, iteration, false);
+        string blocksJson;
+        string summaryJson;
         try
         {
-            blocksJson = JsonSerializer.Serialize(ctx.TimelineLog, CommitJsonOptions);
+            blocksJson = JsonSerializer.Serialize(finalized.Blocks, CommitJsonOptions);
+            summaryJson = JsonSerializer.Serialize(finalized.Turn, CommitJsonOptions);
         }
         catch
         {
-            blocksJson = "[]";
+            return false;
+        }
+
+        string? assistantMessageId = null;
+        try
+        {
+            var messages = await _sessionService
+                .GetSessionMessagesAsync(ctx.WorkspaceId, ctx.SessionId)
+                .ConfigureAwait(false);
+            assistantMessageId = messages
+                .LastOrDefault(message =>
+                    string.Equals(message.Role, "assistant", StringComparison.OrdinalIgnoreCase)
+                )
+                ?.Id;
+        }
+        catch
+        {
+            // 独立库仍可生成消息标识；锚点元数据不会影响 staging 提交。
         }
 
         var input = new RoleplayTurnCommitInput
         {
-            SpaceInstanceId = ctx.SpaceInstanceId ?? string.Empty,
+            SpaceInstanceId = ctx.SpaceInstanceId,
             SessionId = ctx.SessionId,
             TurnId = ctx.RoleplayIdentity?.TurnId ?? string.Empty,
             ProviderId = ctx.Provider?.Id ?? string.Empty,
             ModelId = ctx.Model?.Id ?? string.Empty,
-            ActiveCardId = null,
-            CardLocked = false,
+            ActiveCardId = activeCardId,
+            CardLocked = cardLocked == 1,
             SetupComplete = true,
+            TerminalStatus = "Completed",
+            UserMessageId = ctx.UserMessage?.Id,
+            AssistantMessageId = assistantMessageId,
+            SnapshotTurnId = finalized.Turn.TurnId,
+            UserText = ctx.UserText ?? string.Empty,
+            RequestId = ctx.TurnRequestId,
+            Iteration = iteration,
+            TurnSummaryJson = summaryJson,
             AssistantText = ctx.LlmText ?? string.Empty,
             BlocksJson = blocksJson,
-            SummaryJson = null,
+            SummaryJson = summaryJson,
         };
 
         try

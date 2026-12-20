@@ -9,6 +9,7 @@ const bridge = vi.hoisted(() => ({
   getSpaceConfig: vi.fn(),
   saveSpaceConfig: vi.fn(),
   listSpaceSessions: vi.fn(),
+  importRoleplayCard: vi.fn(),
 }));
 
 vi.mock('@shared/bridge/hostBridge', async (importOriginal) => {
@@ -19,6 +20,7 @@ vi.mock('@shared/bridge/hostBridge', async (importOriginal) => {
       getSpaceConfig: bridge.getSpaceConfig,
       saveSpaceConfig: bridge.saveSpaceConfig,
       listSpaceSessions: bridge.listSpaceSessions,
+      importRoleplayCard: bridge.importRoleplayCard,
     }),
   };
 });
@@ -157,6 +159,57 @@ describe('角色扮演配置 store', () => {
     expect(activeWorkspaceId.value).toBe(modelWorkspaceSnap);
   });
 
+  it('locked 后 saveConfig 只提交元数据字段，不提交人格字段（换卡绑定）且不写工作区身份', async () => {
+    bridge.getSpaceConfig.mockResolvedValue({ ok: true, data: { ...dtoOf('rp_lock'), cardLocked: true } });
+    bridge.saveSpaceConfig.mockResolvedValue({ ok: true });
+    const store = useSpaceConfigStore();
+    const ws = useWorkspaceStore();
+    const wsSnap = ws.activeWorkspaceId;
+    const modelSessionSnap = activeSessionId.value;
+    const modelWorkspaceSnap = activeWorkspaceId.value;
+
+    await store.loadForSession('rp_lock');
+    store.updateMetadata({ cardDisplayName: '锁定后改名', cardAvatarRef: '头像', cardTagsJson: '["甲"]', cardNote: '备注' });
+    await store.saveConfig();
+
+    const request = bridge.saveSpaceConfig.mock.calls[0][0];
+    expect(request).not.toHaveProperty('activeCardId');
+    expect(request.cardMetadata.displayName).toBe('锁定后改名');
+    expect(request).not.toHaveProperty('activeWorkspaceId');
+    expect(Object.keys(request).sort()).toEqual(['cardMetadata', 'sessionId', 'setupComplete', 'worldbookOrder'].sort());
+    expect(ws.activeWorkspaceId).toBe(wsSnap);
+    expect(activeSessionId.value).toBe(modelSessionSnap);
+    expect(activeWorkspaceId.value).toBe(modelWorkspaceSnap);
+    expect(store.saveError).toBeNull();
+  });
+
+  it('锁定类错误码映射为删除会话重建的可读提示，成功保存清空提示', async () => {
+    for (const code of ['ROLEPLAY_CARD_LOCKED', 'ROLEPLAY_FIELD_NOT_WRITABLE']) {
+      setActivePinia(createPinia());
+      vi.resetAllMocks();
+      bridge.getSpaceConfig.mockResolvedValue({ ok: true, data: dtoOf('rp_a') });
+      bridge.saveSpaceConfig.mockResolvedValue({ ok: false, code, message: '后端原始错误' });
+      const store = useSpaceConfigStore();
+      await store.loadForSession('rp_a');
+      await store.saveConfig();
+      expect(store.saveError).toBe('角色卡已锁定，如需更换请删除会话重建');
+
+      bridge.saveSpaceConfig.mockResolvedValue({ ok: true });
+      await store.saveConfig();
+      expect(store.saveError).toBeNull();
+    }
+  });
+
+  it('locked 后 selectCard 被前置拦截，换卡不改动人格载体', async () => {
+    bridge.getSpaceConfig.mockResolvedValue({ ok: true, data: { ...dtoOf('rp_lock'), cardLocked: true } });
+    const store = useSpaceConfigStore();
+    await store.loadForSession('rp_lock');
+    const before = store.config?.activeCardId;
+
+    store.selectCard('card_replacement');
+    expect(store.config?.activeCardId).toBe(before);
+  });
+
   it('逐项确认齐全后兑现完成标记，选卡本身不改完成态', async () => {
     bridge.getSpaceConfig.mockResolvedValue({ ok: true, data: dtoOf('rp_a') });
     const store = useSpaceConfigStore();
@@ -192,5 +245,77 @@ describe('角色扮演配置 store', () => {
     expect(store.preview?.name).toBe('新卡');
     expect(store.preview).not.toHaveProperty('activeCardId');
     expect(store.config?.activeCardId).toBe(beforeCard);
+  });
+
+  it('importCardFromFile 好卡产出预览且不落配置，坏卡返回失败原因', async () => {
+    bridge.getSpaceConfig.mockResolvedValue({ ok: true, data: dtoOf('rp_a') });
+    bridge.importRoleplayCard.mockResolvedValue({
+      ok: true,
+      data: { ok: true, name: '新卡', personalityFields: { description: '友善', personality: '温柔' } },
+    });
+    const store = useSpaceConfigStore();
+    await store.loadForSession('rp_a');
+
+    const result = await store.importCardFromFile();
+    expect(bridge.importRoleplayCard).toHaveBeenCalledTimes(1);
+    expect(result?.ok).toBe(true);
+    expect(result?.name).toBe('新卡');
+    expect(store.config?.cardDisplayName).toBe('名_rp_a'); // 配置未被改动
+    expect(store.preview?.ok).toBe(true);
+
+    bridge.importRoleplayCard.mockResolvedValue({
+      ok: false,
+      reason: '角色卡不是合法 JSON',
+    });
+    const badResult = await store.importCardFromFile();
+    expect(badResult?.ok).toBe(false);
+    expect(badResult?.reason).toBeTruthy();
+  });
+
+  it('importCardFromFile 坏卡文案优先取 message，不暴露内部错误码', async () => {
+    bridge.getSpaceConfig.mockResolvedValue({ ok: true, data: dtoOf('rp_a') });
+    bridge.importRoleplayCard.mockResolvedValue({
+      ok: false,
+      code: 'ROLECARD_NO_RECOGNIZABLE_FIELD',
+      message: '缺少可识别的角色卡字段（name/description/personality）',
+    });
+    const store = useSpaceConfigStore();
+    await store.loadForSession('rp_a');
+
+    const result = await store.importCardFromFile();
+    expect(result?.ok).toBe(false);
+    expect(result?.reason).toBe('缺少可识别的角色卡字段（name/description/personality）');
+    expect(result?.reason).not.toContain('ROLECARD_');
+  });
+
+  it('applyCardPreview 将预览卡名与人格字段写入配置并清空预览', async () => {
+    bridge.getSpaceConfig.mockResolvedValue({ ok: true, data: dtoOf('rp_a') });
+    const store = useSpaceConfigStore();
+    await store.loadForSession('rp_a');
+
+    store.stageCardPreview('{"name":"新卡","description":"友善","personality":"温柔"}');
+    expect(store.preview?.ok).toBe(true);
+
+    store.applyCardPreview();
+    expect(store.config?.cardDisplayName).toBe('新卡');
+    expect(store.config?.personalityFields?.description).toBe('友善');
+    expect(store.config?.personalityFields?.personality).toBe('温柔');
+    expect(store.preview).toBeNull();
+  });
+
+  it('applyCardPreview 无预览或预览失败时不做任何事', async () => {
+    bridge.getSpaceConfig.mockResolvedValue({ ok: true, data: dtoOf('rp_a') });
+    const store = useSpaceConfigStore();
+    await store.loadForSession('rp_a');
+
+    const beforeName = store.config?.cardDisplayName;
+    store.applyCardPreview();
+    expect(store.config?.cardDisplayName).toBe(beforeName);
+
+    store.stageCardPreview('{坏卡');
+    expect(store.preview?.ok).toBe(false);
+    store.applyCardPreview();
+    expect(store.config?.cardDisplayName).toBe(beforeName);
+    expect(store.preview).toBeNull();
   });
 });

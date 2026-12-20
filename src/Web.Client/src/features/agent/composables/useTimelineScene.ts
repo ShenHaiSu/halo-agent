@@ -130,6 +130,8 @@ export function provideTimelineScene(t: SceneSource, opts: SceneOpts): TimelineV
       const reason = String(t.menu.menuState.target?.actionDisabledReason || '');
       const replayDisabled = busy || t.menu.menuState.target?.canReplay === false;
       const branchDisabled = busy || t.menu.menuState.target?.canBranch === false;
+      const branchReason = String(t.menu.menuState.target?.branchDisabledReason || t.menu.menuState.target?.actionDisabledReason || '');
+      const branchCode = String(t.menu.menuState.target?.branch?.errorCode || '');
       return {
         visible: t.menu.menuState.visible,
         x: t.menu.menuState.x,
@@ -141,7 +143,8 @@ export function provideTimelineScene(t: SceneSource, opts: SceneOpts): TimelineV
         replayDisabled,
         branchDisabled,
         replayTitle: reason || '截断该轮并重新生成',
-        branchTitle: reason || '从这里创建分支会话',
+        branchTitle: branchCode ? `${branchCode}：${branchReason || '无法创建分支'}` : branchReason || '从这里创建分支会话',
+        branchPanel: t.menu.branchPanel,
         deleteDisabled: !t.menu.menuCanDelete,
         deleteTitle: t.menu.menuCanDelete ? '删除该轮提问、回复及工具记录（先备份）' : '当前后端不支持整轮删除，请升级',
       };

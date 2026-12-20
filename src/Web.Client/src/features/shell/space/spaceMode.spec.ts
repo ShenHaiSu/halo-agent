@@ -12,6 +12,25 @@ describe('模式描述符注册表', () => {
     expect(SPACE_MODES.map((m) => m.order)).toEqual([10, 20, 30, 40]);
   });
 
+  it('serverCtrl 与 multimedia 标记 disabled 且原因一致，workbench/roleplay 未标记', () => {
+    const serverCtrl = SPACE_MODES.find((m) => m.kind === 'serverCtrl');
+    const multimedia = SPACE_MODES.find((m) => m.kind === 'multimedia');
+    expect(serverCtrl?.disabled).toBe(true);
+    expect(serverCtrl?.disabledReason).toBe('等待开发');
+    expect(multimedia?.disabled).toBe(true);
+    expect(multimedia?.disabledReason).toBe('等待开发');
+    expect(SPACE_MODES.find((m) => m.kind === 'workbench')?.disabled).toBeUndefined();
+    expect(SPACE_MODES.find((m) => m.kind === 'roleplay')?.disabled).toBeUndefined();
+  });
+
+  it('switcherEntries 返回的项携带 disabled 标记', () => {
+    const entries = switcherEntries('workbench');
+    const serverCtrl = entries.find((m) => m.kind === 'serverCtrl');
+    expect(serverCtrl?.disabled).toBe(true);
+    const roleplay = entries.find((m) => m.kind === 'roleplay');
+    expect(roleplay?.disabled).toBeUndefined();
+  });
+
   it('图标均为 lucide 组件而非字符串或 Emoji', () => {
     const lucideIcons: Component[] = [CodeXml, Drama, Server, Clapperboard];
     SPACE_MODES.forEach((m, i) => {
