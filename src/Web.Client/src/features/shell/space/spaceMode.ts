@@ -10,14 +10,16 @@ export interface SpaceModeDescriptor {
   label: string;
   icon: Component;
   order: number;
+  disabled?: boolean;
+  disabledReason?: string;
 }
 
 /** 四模式注册表，顺序即展示权重；图标统一取 lucide 组件，禁 Emoji 与旧别名。 */
 export const SPACE_MODES: readonly SpaceModeDescriptor[] = [
   { kind: 'workbench', label: '智能体', icon: CodeXml, order: 10 },
   { kind: 'roleplay', label: '角色扮演', icon: Drama, order: 20 },
-  { kind: 'serverCtrl', label: '服务器控制', icon: Server, order: 30 },
-  { kind: 'multimedia', label: '多媒体', icon: Clapperboard, order: 40 },
+  { kind: 'serverCtrl', label: '服务器控制', icon: Server, order: 30, disabled: true, disabledReason: '等待开发' },
+  { kind: 'multimedia', label: '多媒体', icon: Clapperboard, order: 40, disabled: true, disabledReason: '等待开发' },
 ] as const;
 
 /** 恒返回「另外三个」模式描述符，按 order 升序，供 2+1 布局消费。 */

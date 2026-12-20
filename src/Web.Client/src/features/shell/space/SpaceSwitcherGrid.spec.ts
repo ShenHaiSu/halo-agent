@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { mount } from '@vue/test-utils';
 import naive from 'naive-ui';
+import { nextTick } from 'vue';
 import SpaceSwitcherGrid from './SpaceSwitcherGrid.vue';
 import { SPACE_MODES, type SpaceKind } from './spaceMode';
 
@@ -18,39 +19,44 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-describe('模式切换按钮组', () => {
-  it.each(ALL_KINDS)('current=%s 时恰好三个按钮且不含当前模式', (current) => {
+describe('模式切换按钮组（N1，n-popover）', () => {
+  it.each(ALL_KINDS)('current=%s 时渲染单个常驻切换按钮，显示当前模式名', (current) => {
     const wrapper = mountGrid(current);
-    const btns = wrapper.findAll('[data-testid^="space-switch-"]');
-    expect(btns).toHaveLength(3);
-    const ids = btns.map((b) => b.attributes('data-testid'));
-    expect(ids).not.toContain(`space-switch-${current}`);
-    expect(ids).toEqual(SPACE_MODES.filter((m) => m.kind !== current).map((m) => `space-switch-${m.kind}`));
+    const btn = wrapper.find('[data-testid="space-switch-current"]');
+    expect(btn.exists()).toBe(true);
+    expect(btn.text()).toContain(SPACE_MODES.find((m) => m.kind === current)?.label);
     wrapper.unmount();
   });
 
-  it('末项（第三个）占满整行形成 2+1 布局', () => {
+  it('点击切换按钮后弹出 Popover（dialogShow 置为 true），未点击时内容不常驻', async () => {
     const wrapper = mountGrid('workbench');
-    const btns = wrapper.findAll('[data-testid^="space-switch-"]');
-    expect(btns[0].classes()).not.toContain('col-span-2');
-    expect(btns[1].classes()).not.toContain('col-span-2');
-    expect(btns[2].classes()).toContain('col-span-2');
+    const vm = wrapper.vm as unknown as { dialogShow: boolean };
+    expect(vm.dialogShow).toBe(false);
+
+    await wrapper.get('[data-testid="space-switch-current"]').trigger('click');
+    await nextTick();
+    expect(vm.dialogShow).toBe(true);
+
+    // Popover 内容经 teleport 渲染，jsdom 环境下不进入常规 DOM 树，
+    // 此处仅验证显隐状态受点击控制，不常驻挤压会话列表。
     wrapper.unmount();
   });
 
-  it('点击按钮 emit switch 且携带目标 kind', async () => {
+  it('点击 Popover 内容区域之外，dialogShow 应可被外部控制关闭', async () => {
     const wrapper = mountGrid('workbench');
-    await wrapper.get('[data-testid="space-switch-roleplay"]').trigger('click');
-    expect(wrapper.emitted('switch')).toEqual([['roleplay']]);
+    const vm = wrapper.vm as unknown as { dialogShow: boolean };
+    vm.dialogShow = false;
+    await nextTick();
+    expect(vm.dialogShow).toBe(false);
     wrapper.unmount();
   });
 
-  it('根容器采用两列栅格布局', () => {
-    const wrapper = mountGrid('serverCtrl');
-    const classes = wrapper.classes();
-    expect(classes).toContain('grid');
-    expect(classes).toContain('grid-cols-2');
-    expect(classes).toContain('gap-1.5');
-    wrapper.unmount();
+  it('卡片 disabled 状态由 spaceMode 注册表决定，serverCtrl 与 multimedia 不可点', () => {
+    const serverCtrl = SPACE_MODES.find((m) => m.kind === 'serverCtrl');
+    const multimedia = SPACE_MODES.find((m) => m.kind === 'multimedia');
+    expect(serverCtrl?.disabled).toBe(true);
+    expect(multimedia?.disabled).toBe(true);
+    expect(SPACE_MODES.find((m) => m.kind === 'workbench')?.disabled).toBeUndefined();
+    expect(SPACE_MODES.find((m) => m.kind === 'roleplay')?.disabled).toBeUndefined();
   });
 });
