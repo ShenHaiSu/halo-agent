@@ -1,3 +1,4 @@
+using System;
 using HaloAgent.Core.Models;
 using Host.Desktop.Core.Models;
 
