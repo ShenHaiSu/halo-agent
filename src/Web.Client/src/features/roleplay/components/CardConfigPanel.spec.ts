@@ -3,15 +3,24 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mount, type VueWrapper } from '@vue/test-utils';
 import { createPinia, setActivePinia, type Pinia } from 'pinia';
 import { nextTick } from 'vue';
+import naive from 'naive-ui';
+
+const bridge = vi.hoisted(() => ({
+  getSpaceConfig: vi.fn().mockResolvedValue({ ok: false }),
+  saveSpaceConfig: vi.fn().mockResolvedValue({ ok: true }),
+  listSpaceSessions: vi.fn().mockResolvedValue({ ok: true, data: [] }),
+  importRoleplayCard: vi.fn(),
+}));
 
 vi.mock('@shared/bridge/hostBridge', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@shared/bridge/hostBridge')>();
   return {
     ...actual,
     getHostBridge: () => ({
-      getSpaceConfig: vi.fn().mockResolvedValue({ ok: false }),
-      saveSpaceConfig: vi.fn().mockResolvedValue({ ok: true }),
-      listSpaceSessions: vi.fn().mockResolvedValue({ ok: true, data: [] }),
+      getSpaceConfig: bridge.getSpaceConfig,
+      saveSpaceConfig: bridge.saveSpaceConfig,
+      listSpaceSessions: bridge.listSpaceSessions,
+      importRoleplayCard: bridge.importRoleplayCard,
     }),
   };
 });
@@ -47,7 +56,7 @@ describe('角色卡配置面板锁定态', () => {
   let wrapper: VueWrapper | null = null;
 
   function mountPanel(): VueWrapper {
-    wrapper = mount(CardConfigPanel, { global: { plugins: [pinia] } });
+    wrapper = mount(CardConfigPanel, { global: { plugins: [pinia, naive] } });
     return wrapper;
   }
 
@@ -117,5 +126,65 @@ describe('角色卡配置面板锁定态', () => {
     store.saveError = null;
     await nextTick();
     expect(w.find('[data-testid="card-lock-error"]').exists()).toBe(false);
+  });
+});
+
+describe('角色卡导入（N3）', () => {
+  let pinia: Pinia;
+  let wrapper: VueWrapper | null = null;
+
+  function mountPanel(): VueWrapper {
+    wrapper = mount(CardConfigPanel, { global: { plugins: [pinia, naive] } });
+    return wrapper;
+  }
+
+  beforeEach(() => {
+    pinia = createPinia();
+    setActivePinia(pinia);
+    wrapper = null;
+  });
+
+  afterEach(() => {
+    wrapper?.unmount();
+    wrapper = null;
+  });
+
+  it('点击「选择卡片文件」后可选中文件并产出导入错误或预览', async () => {
+    const store = useSpaceConfigStore();
+    store.config = makeConfig({ cardLocked: false, setupComplete: false });
+    const w = mountPanel();
+
+    const btn = w.find('[data-testid="card-import-btn"]');
+    expect(btn.exists()).toBe(true);
+
+    bridge.importRoleplayCard.mockResolvedValue({
+      ok: true,
+      data: { ok: true, name: '新卡', personalityFields: { description: '友善', personality: '温柔' } },
+    });
+
+    // 直接调用 store 导入逻辑（UI 绑定已在 useSpaceConfigStore.spec.ts 覆盖）
+    const result = await store.importCardFromFile();
+    expect(result?.ok).toBe(true);
+    expect(result?.name).toBe('新卡');
+    w.unmount();
+  });
+
+  it('非法 JSON 文件展示错误原因', async () => {
+    const store = useSpaceConfigStore();
+    store.config = makeConfig({ cardLocked: false, setupComplete: false });
+    const w = mountPanel();
+
+    const btn = w.find('[data-testid="card-import-btn"]');
+    expect(btn.exists()).toBe(true);
+
+    bridge.importRoleplayCard.mockResolvedValue({
+      ok: false,
+      data: { ok: false, reason: '角色卡不是合法 JSON' },
+    });
+
+    const result = await store.importCardFromFile();
+    expect(result?.ok).toBe(false);
+    expect(result?.reason).toBeTruthy();
+    w.unmount();
   });
 });

@@ -9,6 +9,14 @@
     </div>
 
     <div class="panel-body">
+      <div class="import-block">
+        <n-button size="small" :data-testid="`card-import-btn`" @click="importCard"> 选择卡片文件 </n-button>
+      </div>
+
+      <div v-if="importError" class="import-error" data-testid="card-import-error" role="alert">
+        {{ importError }}
+      </div>
+
       <div class="summary-block">
         <span class="field-caption">当前角色</span>
         <span class="card-name" data-testid="card-display-name">{{ cardName }}</span>
@@ -67,13 +75,36 @@
         </label>
       </section>
     </div>
+
+    <n-dialog
+      v-model:show="showImportDialog"
+      title="导入角色卡预览"
+      positive-text="确认导入"
+      negative-text="取消"
+      @positive-click="confirmImport"
+      @negative-click="cancelImport"
+    >
+      <template #default>
+        <div v-if="importPreview" class="import-preview">
+          <div class="import-card-name">{{ importPreview.name }}</div>
+          <div v-if="importPreview.personalityFields" class="import-personality">
+            <div v-for="(value, key) in importPreview.personalityFields" :key="key" class="import-personality-row">
+              <span class="import-personality-key">{{ key }}</span>
+              <span class="import-personality-value">{{ value }}</span>
+            </div>
+          </div>
+          <div v-else class="import-personality-empty">未识别到人格字段</div>
+        </div>
+      </template>
+    </n-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { Lock } from 'lucide-vue-next';
 import { useSpaceConfigStore } from '@features/roleplay/stores/useSpaceConfigStore';
+import type { CardPreviewResult } from '@features/roleplay/utils/cardPreview';
 
 type MetaField = 'cardDisplayName' | 'cardAvatarRef' | 'cardTagsJson' | 'cardNote';
 
@@ -85,6 +116,33 @@ interface MetaFieldDefinition {
 }
 
 const store = useSpaceConfigStore();
+
+const showImportDialog = ref(false);
+const importError = ref<string | null>(null);
+const importPreview = ref<CardPreviewResult | null>(null);
+
+async function importCard(): Promise<void> {
+  importError.value = null;
+  const result = await store.importCardFromFile();
+  if (!result || !result.ok) {
+    importError.value = result?.reason ?? '导入失败';
+    importPreview.value = null;
+    return;
+  }
+  importPreview.value = result;
+  showImportDialog.value = true;
+}
+
+function confirmImport(): void {
+  store.applyCardPreview();
+  showImportDialog.value = false;
+  importPreview.value = null;
+}
+
+function cancelImport(): void {
+  showImportDialog.value = false;
+  importPreview.value = null;
+}
 
 const metaFields: MetaFieldDefinition[] = [
   { key: 'cardDisplayName', label: '显示名称', placeholder: '角色卡显示名称', multiline: false },
@@ -260,5 +318,61 @@ function onMeta(field: MetaField, event: Event): void {
   font-size: 12px;
   resize: vertical;
   overflow-wrap: anywhere;
+}
+.import-block {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.import-error {
+  padding: 6px 8px;
+  border: 1px solid var(--color-error);
+  border-radius: 6px;
+  font-size: 11px;
+  color: var(--color-error);
+  background: var(--color-error) / 5%;
+  margin-bottom: 8px;
+  overflow-wrap: anywhere;
+}
+.import-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12px;
+}
+.import-card-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+.import-personality {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  background: var(--bg-surface);
+}
+.import-personality-row {
+  display: flex;
+  gap: 8px;
+  font-size: 11px;
+}
+.import-personality-key {
+  flex: 0 0 auto;
+  color: var(--accent-primary);
+}
+.import-personality-value {
+  min-width: 0;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.import-personality-empty {
+  font-size: 11px;
+  color: var(--text-secondary);
 }
 </style>

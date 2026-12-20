@@ -2,6 +2,7 @@
 import type { BridgeTransport } from '../transport/transport';
 import type {
   BridgeResponse,
+  CardPreviewDto,
   HostBridgeApi,
   SpaceBranchResult,
   SpaceConfigDto,
@@ -53,6 +54,9 @@ export function createHostBridgeApi(t: BridgeTransport): HostBridgeApi {
     },
     async branchSpaceSession(request) {
       return normalizeBridgePayload<BridgeResponse<SpaceBranchResult>>(await t.call('branchSpaceSession', request ?? {}));
+    },
+    async importRoleplayCard() {
+      return normalizeBridgePayload<BridgeResponse<CardPreviewDto>>(await t.call('importRoleplayCard', {}));
     },
   };
 }
