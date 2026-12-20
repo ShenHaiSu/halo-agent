@@ -27,7 +27,10 @@ export function parseCardPreview(raw: string): CardPreviewResult {
     return { ok: false, reason: '角色卡根节点不是对象' };
   }
 
-  const card = parsed as Record<string, unknown>;
+  // v2/v3（chara_card_v2/v3）把字段包在 data 子对象里；v1 扁平卡无 data，仍用根节点。
+  const root = parsed as Record<string, unknown>;
+  const data = root['data'];
+  const card = data && typeof data === 'object' && !Array.isArray(data) ? (data as Record<string, unknown>) : root;
   const recognizable = RECOGNIZABLE_FIELDS.some((field) => typeof card[field] === 'string' && (card[field] as string).trim().length > 0);
   if (!recognizable) return { ok: false, reason: '缺少可识别的角色卡字段' };
 

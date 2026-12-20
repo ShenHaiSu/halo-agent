@@ -119,6 +119,38 @@ export const useSpaceConfigStore = defineStore('spaceConfig', () => {
     preview.value = parseCardPreview(raw);
   }
 
+  /** 通知后端弹出文件选择器，读取并解析 PNG/JSON 角色卡，返回预览结果。前端不碰文件字节。 */
+  async function importCardFromFile(): Promise<CardPreviewResult | null> {
+    try {
+      const res = await getHostBridge().importRoleplayCard();
+      if (!res.ok || !res.data) {
+        preview.value = { ok: false, reason: res.message ?? res.code ?? '导入失败' };
+        return preview.value;
+      }
+      preview.value = res.data;
+      return preview.value;
+    } catch (e) {
+      console.warn('[useSpaceConfigStore] importCardFromFile failed:', e);
+      preview.value = { ok: false, reason: '桥调用失败，请稍后重试' };
+      return preview.value;
+    }
+  }
+
+  /** 将当前预览结果写入配置快照（卡名、人格字段摘要），用户确认后调用。 */
+  function applyCardPreview(): void {
+    const p = preview.value;
+    if (!config.value) return;
+    if (!p || !p.ok) {
+      preview.value = null;
+      return;
+    }
+    config.value.cardDisplayName = p.name ?? '';
+    if (p.personalityFields) {
+      config.value.personalityFields = { ...config.value.personalityFields, ...p.personalityFields };
+    }
+    preview.value = null;
+  }
+
   function updateMetadata(patch: Pick<SpaceConfigSnapshot, 'cardDisplayName' | 'cardAvatarRef' | 'cardTagsJson' | 'cardNote'>): void {
     if (!config.value) return;
     config.value.cardDisplayName = patch.cardDisplayName;
@@ -171,6 +203,8 @@ export const useSpaceConfigStore = defineStore('spaceConfig', () => {
     confirmWorldbook,
     confirmEvent,
     stageCardPreview,
+    importCardFromFile,
+    applyCardPreview,
     updateMetadata,
     saveConfig,
   };
