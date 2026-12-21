@@ -160,7 +160,11 @@ export function useSendTurn(c: ComposerApi) {
         /* 确认框异常则保留原图继续发送（由后端剥离/拒绝） */
       }
     }
-    if (await turn.sendPrompt(text, attachments)) c.clearDraft();
+    if (await turn.sendPrompt(text, attachments)) {
+      c.clearDraft();
+      // 首条消息发送成功后宿主原子锁卡；立即回读配置，让锁定态/就绪态及时反映到前端。
+      if (isRoleplay.value) void configStore.loadForSession(spaceStore.activeSessionId);
+    }
   }
   function handleStop(): void {
     void turn.stopGenerating();

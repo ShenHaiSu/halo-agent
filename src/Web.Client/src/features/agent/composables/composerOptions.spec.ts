@@ -111,7 +111,7 @@ describe('输入舱模式选项', () => {
     expect(mockedStart).toHaveBeenCalledTimes(1);
     const params = mockedStart.mock.calls[0]?.[1] as unknown as Record<string, unknown>;
     expect(params['sessionId']).toBe('rp_1');
-    expect(params['workspaceId']).toBe('');
+    expect(params['workspaceId']).toBe('rp:rp_1');
     expect(params['userText']).toBe('hello roleplay');
     expect(workspace.activeWorkspaceId).toBe(beforeWorkspace);
     expect(workspace.activeSessionId).toBe(beforeSession);
@@ -136,5 +136,15 @@ describe('输入舱模式选项', () => {
     expect(codingParams2['modelId']).toBe('m2');
     expect(roleplayParams2['providerId']).toBe('p2');
     expect(roleplayParams2['modelId']).toBe('m2');
+  });
+
+  it('roleplay 发送传 rp: 前缀虚拟工作区 id，sessionId 保持裸 rp_', async () => {
+    useSpaceStore().activeSessionId = 'rp_token';
+    await roleplayComposerOptions().submit('hello');
+    const params = mockedStart.mock.calls[0]?.[1] as unknown as Record<string, unknown>;
+    expect(params['workspaceId']).toBe('rp:rp_token');
+    expect(params['sessionId']).toBe('rp_token');
+    expect(String(params['workspaceId'])).toMatch(/^rp:rp_/);
+    expect(String(params['sessionId'])).toMatch(/^rp_/);
   });
 });

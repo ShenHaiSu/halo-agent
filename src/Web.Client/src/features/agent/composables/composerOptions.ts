@@ -1,5 +1,6 @@
 /** 输入舱模式契约：coding 与 roleplay 共用同一展示组件，差异由注入选项表达。
- * 发送统一走桥的对象参 startAgentTurn；roleplay 会话身份仅取空间 store，绝不写工作区身份。
+ * 发送统一走桥的对象参 startAgentTurn；roleplay 传 rp: 前缀虚拟工作区 id 让后端路由到空间独立库，
+ * 会话身份仍取空间 store 的裸 rp_ id，不读、不写 workspaceStore 身份。
  */
 import { startAgentTurn } from '@shared/bridge/api/agent';
 import { getBridgeTransport } from '@shared/bridge/hostBridge';
@@ -8,6 +9,7 @@ import { useSpaceStore } from '@/stores/spaceStore';
 import { useConfigStore } from '@/stores/configStore';
 import { useSpaceConfigStore } from '@features/roleplay/stores/useSpaceConfigStore';
 import { missingConfigSections } from '@features/roleplay/model/spaceConfig';
+import { encodeRoleplayWorkspaceId } from '@features/roleplay/utils/encodeRoleplayWorkspaceId';
 
 export interface PreflightResult {
   ok: boolean;
@@ -70,8 +72,9 @@ export function codingComposerOptions(): ComposerOptions {
   };
 }
 
-/** roleplay 模式：隐藏通用工具 chips、声明领域工具；会话身份仅取 spaceStore 的 rp_ 会话。
- * 不读、不写 workspaceStore 身份，后端按 rp_ sessionId + SpaceKind 路由到空间会话。
+/** roleplay 模式：隐藏通用工具 chips、声明领域工具；会话身份仅取 spaceStore 的裸 rp_ 会话。
+ * workspaceId 传 rp: 前缀虚拟工作区 id（由 rp_ 会话 id 编码），后端据此路由到 roleplay 独立库；
+ * 不读、不写 workspaceStore 身份。
  */
 export function roleplayComposerOptions(): ComposerOptions {
   return {
@@ -82,7 +85,7 @@ export function roleplayComposerOptions(): ComposerOptions {
       const space = useSpaceStore();
       const { providerId, modelId } = modelSelection();
       const res = await startAgentTurn(getBridgeTransport(), {
-        workspaceId: '',
+        workspaceId: encodeRoleplayWorkspaceId(space.activeSessionId),
         sessionId: space.activeSessionId,
         userText: text,
         providerId,
