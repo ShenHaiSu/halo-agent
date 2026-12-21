@@ -26,6 +26,7 @@ const SPACE_METHODS = [
   'saveSpaceConfig',
   'previewSpacePrompt',
   'branchSpaceSession',
+  'importRoleplayCard',
 ] as const;
 
 function fakeTransport(onCall?: (method: string, args: unknown[]) => void): BridgeTransport {
@@ -59,14 +60,14 @@ describe('空间会话桥契约（前后端冻结）', () => {
     expect(ROLEPLAY_ERROR_CODES.filter((code) => code === 'ROLEPLAY_QUOTA_EXCEEDED')).toHaveLength(1);
   });
 
-  it('HostBridgeApi 暴露六个空间会话方法', () => {
+  it('HostBridgeApi 暴露全部空间会话方法', () => {
     const api = createHostBridgeApi(fakeTransport());
     for (const method of SPACE_METHODS) {
       expect(typeof api[method]).toBe('function');
     }
   });
 
-  it('六方法按小驼峰方法名经传输层直透', async () => {
+  it('全部方法按小驼峰方法名经传输层直透', async () => {
     const calls: string[] = [];
     const api = createHostBridgeApi(fakeTransport((method) => calls.push(method)));
 
@@ -76,6 +77,7 @@ describe('空间会话桥契约（前后端冻结）', () => {
     await api.saveSpaceConfig({ sessionId: 'rp_session' });
     await api.previewSpacePrompt({ sessionId: 'rp_session' });
     await api.branchSpaceSession({ sessionId: 'rp_session', anchorMessageId: 'msg_1' });
+    await api.importRoleplayCard();
 
     expect(calls).toEqual([...SPACE_METHODS]);
   });

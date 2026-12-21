@@ -34,6 +34,15 @@ export function shouldShowMockBanner(): boolean {
 }
 
 import type { HostBridgeApi } from '@shared/bridge/protocol/types';
+import type {
+  CardPreviewDto,
+  PreviewSpacePromptRequest,
+  SaveSpaceConfigRequest,
+  SpaceConfigDto,
+  SpaceInstanceDto,
+  SpacePromptPreviewDto,
+  SpaceSessionCreateRequest,
+} from '@shared/bridge/protocol/hostApi';
 import { createMockState } from './mockState';
 import { mockModelCatalogMethods } from './mockModelCatalog';
 import { mockProviderTransferMethods } from './mockProviderTransfer';
@@ -43,6 +52,8 @@ import { mockWorkspaceMethods } from './mockWorkspace';
 /** need22-P5 J4：Mock 工厂（原 hostBridge.ts createBrowserMockBridge 整体搬迁；状态→MockState，方法→system/workspace 两组组合）。 */
 export function createBrowserMockBridge(): HostBridgeApi {
   const s = createMockState();
+  /** Mock 空间会话列表：新建后即时可见，供 ?mock 模式走查列表刷新与选中。 */
+  const mockSpaceSessions: SpaceInstanceDto[] = [];
   const bridge = {
     ...mockSystemMethods(s),
     ...mockModelCatalogMethods(s),
@@ -97,6 +108,70 @@ export function createBrowserMockBridge(): HostBridgeApi {
     },
     async refreshMcpServer() {
       return { ok: false, code: 'MCP_UNSUPPORTED', message: 'Mock 模式无 MCP 配置' };
+    },
+    // 空间会话 Mock：显式 rp_* 会话与默认配置，禁止静默伪造业务数据。
+    async createSpaceSession(request?: SpaceSessionCreateRequest) {
+      const now = new Date().toISOString();
+      const session: SpaceInstanceDto = {
+        sessionId: `rp_mock_${Date.now().toString(36)}${Math.random().toString(36).substring(2, 6)}`,
+        title: request?.title ?? '新角色扮演空间',
+        setupComplete: false,
+        cardLocked: false,
+        activeCardId: request?.cardId ?? null,
+        createdAtUtc: now,
+        updatedAtUtc: now,
+      };
+      mockSpaceSessions.push(session);
+      return { ok: true, data: session };
+    },
+    async listSpaceSessions() {
+      return { ok: true, data: [...mockSpaceSessions] };
+    },
+    async getSpaceConfig(sessionId: string) {
+      const config: SpaceConfigDto = {
+        sessionId,
+        setupComplete: false,
+        cardLocked: false,
+        activeCardId: null,
+        cardMetadata: null,
+        worldbookOrder: [],
+        stateJson: '',
+        providerId: null,
+        modelId: null,
+        updatedAtUtc: new Date().toISOString(),
+      };
+      return { ok: true, data: config };
+    },
+    async saveSpaceConfig(request: SaveSpaceConfigRequest) {
+      const config: SpaceConfigDto = {
+        sessionId: request.sessionId,
+        setupComplete: request.setupComplete ?? false,
+        cardLocked: false,
+        activeCardId: request.activeCardId ?? null,
+        cardMetadata: request.cardMetadata ?? null,
+        worldbookOrder: request.worldbookOrder ?? [],
+        stateJson: '',
+        providerId: null,
+        modelId: null,
+        updatedAtUtc: new Date().toISOString(),
+      };
+      return { ok: true, data: config };
+    },
+    async previewSpacePrompt(_request: PreviewSpacePromptRequest) {
+      const preview: SpacePromptPreviewDto = {
+        prompt: '（Mock 提示词预览）',
+        missing: ['activeCard', 'worldbook', 'events'],
+        ready: false,
+      };
+      return { ok: true, data: preview };
+    },
+    async importRoleplayCard() {
+      const preview: CardPreviewDto = {
+        ok: true,
+        name: 'Mock 角色卡',
+        personalityFields: { description: '友善', personality: '温柔' },
+      };
+      return { ok: true, data: preview };
     },
   } as HostBridgeApi;
   s.self = bridge;
