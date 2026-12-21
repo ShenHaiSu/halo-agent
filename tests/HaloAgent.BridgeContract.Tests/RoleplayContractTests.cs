@@ -12,7 +12,7 @@ using Xunit;
 namespace HaloAgent.BridgeContract.Tests;
 
 /// <summary>
-/// 空间会话桥契约：协议版本、前后端错误码一一对应、六方法 Task&lt;T&gt; 签名与 DTO camelCase 冻结。
+/// 空间会话桥契约：协议版本、前后端错误码一一对应、全部方法 Task&lt;T&gt; 签名与 DTO camelCase 冻结。
 /// </summary>
 public sealed class RoleplayContractTests
 {
@@ -123,13 +123,14 @@ public sealed class RoleplayContractTests
     }
 
     [Fact]
-    public void SpaceSessionBridgeDeclaresSixAsyncMethods()
+    public void SpaceSessionBridgeDeclaresAllAsyncMethods()
     {
         string[] expected =
         {
             "BranchSpaceSession",
             "CreateSpaceSession",
             "GetSpaceConfig",
+            "ImportRoleplayCard",
             "ListSpaceSessions",
             "PreviewSpacePrompt",
             "SaveSpaceConfig",
