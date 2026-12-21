@@ -14,6 +14,86 @@ import { useTimelineBehavior } from './useTimelineBehavior';
 export { provideTimelineView, useTimelineView, TimelineViewKey } from './timelineViewKey';
 export type { TimelineViewModel } from './timelineViewKey';
 
+type LiveToolCard = {
+  callId: string;
+  functionName: string;
+  argsJson: string;
+  status: 'running' | 'done' | 'error';
+  resultText: string;
+  exitCode: number | null;
+  durationMs: number | null;
+  iteration: number;
+  receivedBytes: number;
+  images: [];
+};
+
+type LiveSegDraft = {
+  key?: unknown;
+  kind?: unknown;
+  text?: unknown;
+  callId?: unknown;
+  persisted?: unknown;
+  tag?: unknown;
+};
+
+type LiveTurnState = {
+  segs?: LiveSegDraft[];
+  toolCards?: LiveToolCard[];
+  graduatedCards?: LiveToolCard[];
+};
+
+function assembleLiveSegs(turnState: LiveTurnState | null | undefined) {
+  const byCall = new Map<string, LiveToolCard>();
+  for (const c of turnState?.toolCards || []) {
+    const id = String((c as { callId?: unknown })?.callId || '').trim();
+    if (id && !byCall.has(id)) byCall.set(id, { ...(c as LiveToolCard) });
+  }
+  for (const g of turnState?.graduatedCards || []) {
+    const id = String((g as { callId?: unknown })?.callId || '').trim();
+    if (id && !byCall.has(id)) byCall.set(id, { ...(g as LiveToolCard) });
+  }
+  const segs = (turnState?.segs || []) as LiveSegDraft[];
+  return segs.map((s, i) => {
+    const kind = String((s as { kind?: unknown }).kind || '');
+    const key = String((s as { key?: unknown }).key || `live-${i}`);
+    const text = String((s as { text?: unknown }).text || '');
+    const tag = String((s as { tag?: unknown }).tag || '') || null;
+    if (kind !== 'tool') return { kind, key, text, card: null, tag };
+    const callId = String((s as { callId?: unknown }).callId || '');
+    const real = byCall.get(callId);
+    if (real) return { kind, key, text, card: { ...real }, tag };
+    return {
+      kind,
+      key,
+      text,
+      tag,
+      card: {
+        callId,
+        functionName: 'tool',
+        argsJson: '',
+        status: 'running' as const,
+        resultText: '',
+        exitCode: null,
+        durationMs: null,
+        iteration: 0,
+        receivedBytes: 0,
+        images: [],
+      },
+    };
+  });
+}
+
+function buildLiveSegs(activeTurn: unknown) {
+  try {
+    const turnState = activeTurn as unknown as LiveTurnState | null | undefined;
+    // 本轮分段全量参与流态装配（含已落盘轮次，稳态接手前流态是唯一展示位）。
+    // 装配顺序：活卡优先，快照补缺，缺失回退占位（参数尚未到达的窗口期）。
+    return assembleLiveSegs(turnState);
+  } catch {
+    return [];
+  }
+}
+
 /** 对外唯一扇出：装配投影/窗口/展开/卡片/图片 + 行为。 */
 export function useTimelineViewModel() {
   const workspaceStore = useWorkspaceStore();
@@ -63,79 +143,7 @@ export function useTimelineViewModel() {
     readingWindow: win.readingWindow,
     setReadingWindow: win.setReadingWindow,
     clearReadingWindow: win.clearReadingWindow,
-    liveInclusiveSegs: computed(() => {
-      try {
-        type LiveToolCard = {
-          callId: string;
-          functionName: string;
-          argsJson: string;
-          status: 'running' | 'done' | 'error';
-          resultText: string;
-          exitCode: number | null;
-          durationMs: number | null;
-          iteration: number;
-          receivedBytes: number;
-          images: [];
-        };
-        const turnState = turn.activeTurn as unknown as
-          | {
-              segs?: Array<{ key?: unknown; kind?: unknown; text?: unknown; callId?: unknown; persisted?: unknown; tag?: unknown }>;
-              toolCards?: LiveToolCard[];
-              graduatedCards?: LiveToolCard[];
-            }
-          | null
-          | undefined;
-        // 本轮分段全量参与流态装配（含已落盘轮次，稳态接手前流态是唯一展示位）。
-        // 装配顺序：活卡优先，快照补缺，缺失回退占位（参数尚未到达的窗口期）。
-        const segs = (turnState?.segs || []) as Array<{
-          key?: unknown;
-          kind?: unknown;
-          text?: unknown;
-          callId?: unknown;
-          persisted?: unknown;
-          tag?: unknown;
-        }>;
-        const byCall = new Map<string, LiveToolCard>();
-        for (const c of turnState?.toolCards || []) {
-          const id = String((c as { callId?: unknown })?.callId || '').trim();
-          if (id && !byCall.has(id)) byCall.set(id, { ...(c as LiveToolCard) });
-        }
-        for (const g of turnState?.graduatedCards || []) {
-          const id = String((g as { callId?: unknown })?.callId || '').trim();
-          if (id && !byCall.has(id)) byCall.set(id, { ...(g as LiveToolCard) });
-        }
-        return segs.map((s, i) => {
-          const kind = String((s as { kind?: unknown }).kind || '');
-          const key = String((s as { key?: unknown }).key || `live-${i}`);
-          const text = String((s as { text?: unknown }).text || '');
-          const tag = String((s as { tag?: unknown }).tag || '') || null;
-          if (kind !== 'tool') return { kind, key, text, card: null, tag };
-          const callId = String((s as { callId?: unknown }).callId || '');
-          const real = byCall.get(callId);
-          if (real) return { kind, key, text, card: { ...real }, tag };
-          return {
-            kind,
-            key,
-            text,
-            tag,
-            card: {
-              callId,
-              functionName: 'tool',
-              argsJson: '',
-              status: 'running' as const,
-              resultText: '',
-              exitCode: null,
-              durationMs: null,
-              iteration: 0,
-              receivedBytes: 0,
-              images: [],
-            },
-          };
-        });
-      } catch {
-        return [];
-      }
-    }),
+    liveInclusiveSegs: computed(() => buildLiveSegs(turn.activeTurn)),
     liveSegsFor: (
       entry: TimelineEntry,
       segs: { kind: string; key: string; text: string; card: unknown }[]

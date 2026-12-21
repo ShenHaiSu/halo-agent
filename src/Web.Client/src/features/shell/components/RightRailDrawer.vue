@@ -7,13 +7,12 @@
     :max-width="720"
     resizable
     to="body"
-    :mask-closable="false"
+    :mask-closable="true"
     :auto-focus="false"
     :trap-focus="false"
     :block-scroll="false"
     :native-scrollbar="false"
     :close-on-esc="true"
-    show-mask="transparent"
     content-class="right-rail-drawer"
     content-style="height:100%;min-height:0;display:flex;flex-direction:column;"
     :style="{ maxWidth: 'min(720px, 86vw)' }"
@@ -66,7 +65,7 @@
 <script setup lang="ts">
 /**
  * need20：Drawer 外壳 + icon rail + 内容路由 + watchSession 唯一挂载点。
- * 遮罩透明 + mask-closable=false：点击外部不关闭，只能右上角 X / 触发按钮 / Esc 收起。
+ * 半透明遮罩 + mask-closable=true：点击遮罩即收起；也可右上角 X / 触发按钮 / Esc 收起。
  */
 import { computed, onMounted, watch } from 'vue';
 import { Target, ListTree, Bot } from 'lucide-vue-next';
