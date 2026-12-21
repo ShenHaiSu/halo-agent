@@ -85,7 +85,7 @@ public sealed class CompactionRestore
         await appendLock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            string dbPath = _service.SessionRepository.Storage.GetWorkspaceDbPath(workspaceId);
+            string dbPath = _service.SessionRepository.Storage.GetTurnDbPath(workspaceId);
             try
             {
                 var store = new SessionHistoryStore(

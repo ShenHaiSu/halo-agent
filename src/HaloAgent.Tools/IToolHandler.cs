@@ -1,4 +1,5 @@
 using HaloAgent.Tools.Process;
+using HaloAgent.Tools.Safety;
 
 namespace HaloAgent.Tools;
 
@@ -89,14 +90,12 @@ public sealed class ToolContext
     public bool? ModelSupportsVision { get; init; }
 
     /// <summary>
-    /// 会话临时目录：&lt;DataRoot&gt;/sessions/&lt;ws&gt;/&lt;sess&gt;/tmp
+    /// 会话临时目录：coding 为 &lt;DataRoot&gt;/sessions/&lt;ws&gt;/&lt;sess&gt;/tmp，
+    /// roleplay scope 随会话根目录一起分流到角色扮演空间目录。
     /// </summary>
     public string SessionTempDir =>
         Path.Combine(
-            string.IsNullOrWhiteSpace(DataRoot) ? Path.GetTempPath() : DataRoot,
-            "sessions",
-            WorkspaceId,
-            SessionId,
+            SessionOutputRoots.BuildSessionDirectory(DataRoot, WorkspaceId, SessionId),
             "tmp"
         );
 }

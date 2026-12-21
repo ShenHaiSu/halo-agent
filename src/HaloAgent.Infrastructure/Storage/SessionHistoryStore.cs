@@ -533,7 +533,7 @@ public sealed partial class SessionHistoryStore
     {
         try
         {
-            string dbPath = _db.GetWorkspaceDbPath(workspaceId);
+            string dbPath = _db.GetTurnDbPath(workspaceId);
             string walPath = dbPath + "-wal";
             if (!File.Exists(walPath))
             {
@@ -897,7 +897,7 @@ public sealed partial class SessionHistoryStore
     )
     {
         var result = new List<HistoryMessageRef>();
-        string dbPath = _db.Storage.GetWorkspaceDbPath(workspaceId);
+        string dbPath = _db.GetTurnDbPath(workspaceId);
         if (!File.Exists(dbPath))
             return result;
         _db.EnsureWorkspaceDatabase(workspaceId);
@@ -949,7 +949,7 @@ public sealed partial class SessionHistoryStore
         if (ids.Count == 0)
             return result;
 
-        string dbPath = _db.Storage.GetWorkspaceDbPath(workspaceId);
+        string dbPath = _db.GetTurnDbPath(workspaceId);
         if (!File.Exists(dbPath))
             return result;
         _db.EnsureWorkspaceDatabase(workspaceId);
@@ -1006,7 +1006,7 @@ public sealed partial class SessionHistoryStore
     )
     {
         var result = new List<UnifiedChatMessage>();
-        string dbPath = _db.Storage.GetWorkspaceDbPath(workspaceId);
+        string dbPath = _db.GetTurnDbPath(workspaceId);
         if (!File.Exists(dbPath))
         {
             return result;
@@ -1521,7 +1521,7 @@ public sealed partial class SessionHistoryStore
     {
         try
         {
-            string existingDb = _db.GetWorkspaceDbPath(workspaceId);
+            string existingDb = _db.GetTurnDbPath(workspaceId);
             if (!File.Exists(existingDb))
             {
                 return (true, "no-db");
@@ -1625,7 +1625,7 @@ public sealed partial class SessionHistoryStore
         if (stableIds.Count == 0)
             return Task.CompletedTask;
 
-        string dbPath = _db.Storage.GetWorkspaceDbPath(workspaceId);
+        string dbPath = _db.GetTurnDbPath(workspaceId);
         if (!File.Exists(dbPath))
             return Task.CompletedTask;
 
@@ -1677,8 +1677,8 @@ public sealed partial class SessionHistoryStore
         string dstSessionId
     )
     {
-        string srcDb = _db.Storage.GetWorkspaceDbPath(srcWorkspaceId);
-        string dstDb = _db.Storage.GetWorkspaceDbPath(dstWorkspaceId);
+        string srcDb = _db.GetTurnDbPath(srcWorkspaceId);
+        string dstDb = _db.GetTurnDbPath(dstWorkspaceId);
         if (string.Equals(srcDb, dstDb, StringComparison.OrdinalIgnoreCase))
         {
             using var conn = _db.OpenWorkspace(srcWorkspaceId);
@@ -2086,7 +2086,7 @@ public sealed partial class SessionHistoryStore
         CancellationToken ct = default
     )
     {
-        string srcDb = _db.Storage.GetWorkspaceDbPath(srcWorkspaceId);
+        string srcDb = _db.GetTurnDbPath(srcWorkspaceId);
         if (!File.Exists(srcDb))
         {
             return false;

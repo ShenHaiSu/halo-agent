@@ -21,7 +21,7 @@ public sealed partial class SessionRepository : ISessionRepository
     {
         try
         {
-            string dbPath = _storageManager.GetWorkspaceDbPath(workspaceId);
+            string dbPath = _storageManager.GetTurnDbPath(workspaceId);
             if (File.Exists(dbPath))
             {
                 var db = new SessionHistoryDb(_storageManager);

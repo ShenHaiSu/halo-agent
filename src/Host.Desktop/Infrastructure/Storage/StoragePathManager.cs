@@ -93,7 +93,8 @@ public sealed partial class StoragePathManager : IStoragePathProvider
     public string ConfigDirectory => Path.Combine(CurrentDataRoot, "config");
     public string WorkspacesDirectory => Path.Combine(CurrentDataRoot, "workspaces");
     public string SessionsDirectory => Path.Combine(CurrentDataRoot, "sessions");
-    public string RoleplayDirectory => Path.Combine(CurrentDataRoot, "roleplay");
+    public string RoleplayDirectory =>
+        Path.Combine(CurrentDataRoot, RoleplayWorkspaceScope.DataDirectoryName);
     public string LogsDirectory => Path.Combine(CurrentDataRoot, "logs");
     public string CefCacheDirectory => Path.Combine(CurrentDataRoot, "cef-cache");
 
@@ -116,8 +117,44 @@ public sealed partial class StoragePathManager : IStoragePathProvider
     /// <summary>配置迁移导出文件的默认落盘目录（纯产物，不参与迁移白名单）。</summary>
     public string ExportsDirectory => Path.Combine(CurrentDataRoot, "exports");
 
+    /// <summary>
+    /// 兼容入口：历史调用点无需改动即可获得 scope 分流，真正的分流实现在 GetTurnSessionDirectory。
+    /// </summary>
     public string GetSessionDirectory(string workspaceId, string sessionId) =>
-        Path.Combine(SessionsDirectory, workspaceId ?? string.Empty, sessionId ?? string.Empty);
+        GetTurnSessionDirectory(workspaceId, sessionId);
+
+    /// <summary>
+    /// turn 链会话目录的唯一分流点：scope 解析只走 RoleplayWorkspaceScope.TryDecodeWorkspaceId，
+    /// 合法 rp: scope 落角色扮演空间目录（空间与会话一对一，目录已是 roleplay/&lt;rpWs&gt;，
+    /// 不再拼一层 sessionId），其余（含非法 scope 与 coding workspace）逐字节保持原行为。
+    /// </summary>
+    public string GetTurnSessionDirectory(string workspaceId, string sessionId) =>
+        RoleplayWorkspaceScope.TryDecodeWorkspaceId(workspaceId, out string rpWs)
+            ? Path.Combine(RoleplayDirectory, rpWs)
+            : Path.Combine(
+                SessionsDirectory,
+                workspaceId ?? string.Empty,
+                sessionId ?? string.Empty
+            );
+
+    /// <summary>turn 链工作区目录的唯一分流点：rp: scope 落角色扮演空间目录，其余逐字节保持原行为。</summary>
+    public string GetTurnWorkspaceDirectory(string workspaceId) =>
+        RoleplayWorkspaceScope.TryDecodeWorkspaceId(workspaceId, out string rpWs)
+            ? Path.Combine(RoleplayDirectory, rpWs)
+            : Path.Combine(SessionsDirectory, workspaceId ?? string.Empty);
+
+    /// <summary>会话索引路径：基于工作区分流目录拼接，coding 路径逐字节不变。</summary>
+    public string GetTurnSessionsIndexPath(string workspaceId) =>
+        Path.Combine(GetTurnWorkspaceDirectory(workspaceId), "sessions-index.json");
+
+    /// <summary>
+    /// turn 链 DB 路径的唯一分流点：scope 解析只走 RoleplayWorkspaceScope.TryDecodeWorkspaceId，
+    /// 合法 rp: scope 落独立库，其余（含非法 scope 与 coding workspace）落工作区库，逐字节保持原行为。
+    /// </summary>
+    public string GetTurnDbPath(string workspaceId) =>
+        RoleplayWorkspaceScope.TryDecodeWorkspaceId(workspaceId, out string rpWs)
+            ? GetRoleplayDbPath(rpWs)
+            : GetWorkspaceDbPath(workspaceId);
 
     public string GetWorkspaceDbPath(string workspaceId) =>
         Path.Combine(SessionsDirectory, workspaceId ?? string.Empty, "history.db");
@@ -136,7 +173,7 @@ public sealed partial class StoragePathManager : IStoragePathProvider
         GetWorkspaceDbPath(workspaceId) + ".bak";
 
     public string GetSessionToolOutputsDir(string workspaceId, string sessionId) =>
-        Path.Combine(GetSessionDirectory(workspaceId, sessionId), "tool-outputs");
+        Path.Combine(GetTurnSessionDirectory(workspaceId, sessionId), "tool-outputs");
 
     /// <summary>need09-01：迁移白名单（含 skills/memory，供测试与迁移复用）。</summary>
     public static IReadOnlyList<string> MigratableSubDirectoryNames => MigratableSubDirectories;

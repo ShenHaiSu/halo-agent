@@ -1,3 +1,5 @@
+using HaloAgent.Infrastructure.Storage;
+
 namespace HaloAgent.Tools.Safety;
 
 /// <summary>
@@ -7,10 +9,11 @@ namespace HaloAgent.Tools.Safety;
 internal static class SessionOutputRoots
 {
     /// <summary>
-    /// 拼出会话输出目录全路径（落盘与豁免同源）。
-    /// 空数据根回退系统临时目录，与落盘历史行为一致。
+    /// 会话根目录的唯一分流点：rp: scope 落角色扮演空间目录（空间与会话一对一，
+    /// 目录已是 roleplay/&lt;rpWs&gt;，不再拼一层 sessionId），其余逐字节保持原行为。
+    /// 空数据根回退系统临时目录，与历史行为一致。
     /// </summary>
-    internal static string BuildSessionToolOutputsDir(
+    internal static string BuildSessionDirectory(
         string? dataRoot,
         string? workspaceId,
         string? sessionId
@@ -19,8 +22,20 @@ internal static class SessionOutputRoots
         string root = string.IsNullOrWhiteSpace(dataRoot) ? Path.GetTempPath() : dataRoot;
         string ws = (workspaceId ?? string.Empty).Trim();
         string sess = (sessionId ?? string.Empty).Trim();
-        return Path.Combine(root, "sessions", ws, sess, "tool-outputs");
+        return RoleplayWorkspaceScope.TryDecodeWorkspaceId(ws, out string rpWs)
+            ? Path.Combine(root, RoleplayWorkspaceScope.DataDirectoryName, rpWs)
+            : Path.Combine(root, "sessions", ws, sess);
     }
+
+    /// <summary>
+    /// 拼出会话输出目录全路径（落盘与豁免同源）。
+    /// 空数据根回退系统临时目录，与落盘历史行为一致。
+    /// </summary>
+    internal static string BuildSessionToolOutputsDir(
+        string? dataRoot,
+        string? workspaceId,
+        string? sessionId
+    ) => Path.Combine(BuildSessionDirectory(dataRoot, workspaceId, sessionId), "tool-outputs");
 
     /// <summary>
     /// 当前会话输出目录只读豁免根（写校验永不传入）。
@@ -49,13 +64,12 @@ internal static class SessionOutputRoots
             return Array.Empty<string>();
         }
 
-        string root = string.IsNullOrWhiteSpace(context.DataRoot)
-            ? Path.GetTempPath()
-            : context.DataRoot;
         string dir;
         try
         {
-            dir = Path.GetFullPath(Path.Combine(root, "sessions", ws, sess, "tool-outputs"));
+            dir = Path.GetFullPath(
+                Path.Combine(BuildSessionDirectory(context.DataRoot, ws, sess), "tool-outputs")
+            );
         }
         catch
         {

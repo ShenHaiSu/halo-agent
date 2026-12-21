@@ -14,7 +14,7 @@ public sealed partial class SessionRepository : ISessionRepository
         var meta = await LoadSessionMetaAsync(workspaceId, sessionId, ct).ConfigureAwait(false);
         try
         {
-            string dbPath = _storageManager.GetWorkspaceDbPath(workspaceId);
+            string dbPath = _storageManager.GetTurnDbPath(workspaceId);
             if (File.Exists(dbPath))
             {
                 var store = new SessionHistoryStore(new SessionHistoryDb(_storageManager));

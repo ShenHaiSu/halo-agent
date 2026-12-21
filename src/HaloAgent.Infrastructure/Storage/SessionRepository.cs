@@ -36,16 +36,16 @@ public sealed partial class SessionRepository : ISessionRepository
         Path.Combine(_storageManager.WorkspacesDirectory, "workspaces-index.json");
 
     public string GetWorkspaceDirectory(string workspaceId) =>
-        Path.Combine(_storageManager.SessionsDirectory, workspaceId);
+        _storageManager.GetTurnWorkspaceDirectory(workspaceId);
 
     public string GetSessionsIndexPath(string workspaceId) =>
-        Path.Combine(_storageManager.SessionsDirectory, workspaceId, "sessions-index.json");
+        _storageManager.GetTurnSessionsIndexPath(workspaceId);
 
     public string GetSessionDirectory(string workspaceId, string sessionId) =>
-        Path.Combine(_storageManager.SessionsDirectory, workspaceId, sessionId);
+        _storageManager.GetTurnSessionDirectory(workspaceId, sessionId);
 
     public string GetSessionMetaPath(string workspaceId, string sessionId) =>
-        Path.Combine(_storageManager.SessionsDirectory, workspaceId, sessionId, "meta.json");
+        Path.Combine(GetSessionDirectory(workspaceId, sessionId), "meta.json");
 
     /// <summary>need09-05：会话附件根目录。</summary>
     public string GetAttachmentsDirectory(string workspaceId, string sessionId) =>

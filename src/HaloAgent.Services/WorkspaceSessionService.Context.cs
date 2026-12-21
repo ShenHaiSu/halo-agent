@@ -144,7 +144,7 @@ public sealed partial class WorkspaceSessionService
         {
             if (_sessionRepository is SessionRepository concrete)
             {
-                string dbPath = concrete.Storage.GetWorkspaceDbPath(workspaceId);
+                string dbPath = concrete.Storage.GetTurnDbPath(workspaceId);
                 if (File.Exists(dbPath))
                 {
                     var store = new SessionHistoryStore(new SessionHistoryDb(concrete.Storage));

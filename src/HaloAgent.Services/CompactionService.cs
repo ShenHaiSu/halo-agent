@@ -546,7 +546,7 @@ public sealed partial class CompactionService : ICompactionService
     {
         if (string.IsNullOrWhiteSpace(backupPath) || !File.Exists(backupPath))
             return;
-        string dbPath = storage.GetWorkspaceDbPath(workspaceId);
+        string dbPath = storage.GetTurnDbPath(workspaceId);
         if (!File.Exists(dbPath))
             return;
         try

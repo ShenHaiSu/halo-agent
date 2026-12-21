@@ -253,7 +253,10 @@ public static class SessionDirectoryDeletion
         IStoragePathProvider storage,
         string workspaceId,
         out string directory
-    ) => TryResolveChildDirectory(storage.SessionsDirectory, workspaceId, out directory);
+    ) =>
+        RoleplayWorkspaceScope.TryDecodeWorkspaceId(workspaceId, out string rpWs)
+            ? TryResolveChildDirectory(storage.RoleplayDirectory, rpWs, out directory)
+            : TryResolveChildDirectory(storage.SessionsDirectory, workspaceId, out directory);
 
     public static bool TryResolveSessionDirectory(
         IStoragePathProvider storage,
@@ -262,6 +265,11 @@ public static class SessionDirectoryDeletion
         out string directory
     )
     {
+        // 角色扮演空间与会话一对一：会话目录即 roleplay/<rpWs>，不再拼一层 sessionId。
+        if (RoleplayWorkspaceScope.TryDecodeWorkspaceId(workspaceId, out _))
+        {
+            return TryResolveWorkspaceDirectory(storage, workspaceId, out directory);
+        }
         if (!TryResolveWorkspaceDirectory(storage, workspaceId, out string workspaceDirectory))
         {
             directory = string.Empty;

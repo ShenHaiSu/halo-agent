@@ -21,10 +21,13 @@ public sealed class SessionHistoryDb
     public string GetWorkspaceDbPath(string workspaceId) =>
         _storage.GetWorkspaceDbPath(workspaceId);
 
+    /// <summary>turn 链建库/开库/路径计算的唯一转发口：分流实现在 IStoragePathProvider。</summary>
+    public string GetTurnDbPath(string workspaceId) => _storage.GetTurnDbPath(workspaceId);
+
     /// <summary>工作区单库建库入口：建 sessions 注册表与三张业务表并对齐结构版本。</summary>
     public string EnsureWorkspaceDatabase(string workspaceId)
     {
-        string dbPath = GetWorkspaceDbPath(workspaceId);
+        string dbPath = GetTurnDbPath(workspaceId);
         string? dir = Path.GetDirectoryName(dbPath);
         if (!string.IsNullOrEmpty(dir))
         {
@@ -38,7 +41,15 @@ public sealed class SessionHistoryDb
                 "PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON;";
             pragma.ExecuteNonQuery();
         }
-        WorkspaceHistorySchema.EnsureSchema(conn);
+        // 独立库沿用自身 user_version=1 与专属 schema；工作区库维持 v3，两者表定义同源且建表幂等。
+        if (RoleplayWorkspaceScope.TryDecodeWorkspaceId(workspaceId, out _))
+        {
+            RoleplayHistorySchema.EnsureSchema(conn);
+        }
+        else
+        {
+            WorkspaceHistorySchema.EnsureSchema(conn);
+        }
         using (var tx = conn.BeginTransaction())
         {
             using (var backfill = conn.CreateCommand())
@@ -69,11 +80,11 @@ public sealed class SessionHistoryDb
     }
 
     public SqliteConnection OpenWorkspace(string workspaceId) =>
-        OpenConnection(GetWorkspaceDbPath(workspaceId));
+        OpenConnection(GetTurnDbPath(workspaceId));
 
     public bool CheckpointWorkspace(string workspaceId)
     {
-        string dbPath = GetWorkspaceDbPath(workspaceId);
+        string dbPath = GetTurnDbPath(workspaceId);
         if (!File.Exists(dbPath))
         {
             return true;

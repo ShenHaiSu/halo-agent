@@ -12,6 +12,11 @@ public static class RoleplayWorkspaceScope
     /// <summary>空间实例 id 前缀：rpWsId 形如 rp_20261216_&lt;12hex&gt;。</summary>
     public const string WorkspaceIdPrefix = "rp_";
 
+    /// <summary>
+    /// 角色扮演数据在数据根下的目录名；宿主路径中枢与附件存储共用，避免两处字面量漂移。
+    /// </summary>
+    public const string DataDirectoryName = "roleplay";
+
     /// <summary>把空间实例 id 编码为 scope 形态的 workspaceId。</summary>
     public static string EncodeWorkspaceId(string rpWs)
     {

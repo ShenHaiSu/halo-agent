@@ -42,6 +42,28 @@ public interface IStoragePathProvider
 
     // ---- 会话/工作区路径计算（纯函数） ----
     string GetSessionDirectory(string workspaceId, string sessionId);
+
+    /// <summary>
+    /// turn 链 DB 路径的唯一分流点：rp: scope 落角色扮演独立库，其余落工作区库。
+    /// 所有追加消息 / 历史读 / 时间线 / 分支 / 删除 / 压缩路径一律经此，调用方不得自行判前缀。
+    /// </summary>
+    string GetTurnDbPath(string workspaceId);
+
+    /// <summary>
+    /// turn 链会话目录的唯一分流点：rp: scope 落角色扮演空间目录（空间与会话一对一，
+    /// 目录已是 roleplay/&lt;rpWs&gt;，不再拼一层 sessionId），其余落工作区会话目录。
+    /// </summary>
+    string GetTurnSessionDirectory(string workspaceId, string sessionId);
+
+    /// <summary>
+    /// turn 链工作区目录的唯一分流点：rp: scope 落角色扮演空间目录，其余落工作区目录。
+    /// 会话索引等工作区级文件基于此路径拼接。
+    /// </summary>
+    string GetTurnWorkspaceDirectory(string workspaceId);
+
+    /// <summary>会话索引文件路径：基于工作区分流目录拼接，coding 路径逐字节不变。</summary>
+    string GetTurnSessionsIndexPath(string workspaceId);
+
     string GetWorkspaceDbPath(string workspaceId);
     string GetRoleplayDbPath(string rpWs);
     string GetWorkspaceBackupPath(string workspaceId);

@@ -97,14 +97,21 @@ public static class ImageAttachmentStore
         return r.Length > 64 ? r.Substring(0, 64) : r;
     }
 
+    /// <summary>
+    /// 会话文件根目录的唯一分流点：rp: scope 落角色扮演空间目录（空间与会话一对一，
+    /// 目录已是 roleplay/&lt;rpWs&gt;，不再拼一层 sessionId），其余逐字节保持原行为。
+    /// 空数据根回退系统临时目录，与历史行为一致。
+    /// </summary>
+    private static string GetSessionRootDir(string dataRoot, string workspaceId, string sessionId)
+    {
+        string root = string.IsNullOrWhiteSpace(dataRoot) ? Path.GetTempPath() : dataRoot;
+        return RoleplayWorkspaceScope.TryDecodeWorkspaceId(workspaceId, out string rpWs)
+            ? Path.Combine(root, RoleplayWorkspaceScope.DataDirectoryName, rpWs)
+            : Path.Combine(root, "sessions", workspaceId, sessionId);
+    }
+
     public static string GetAttachmentsDir(string dataRoot, string workspaceId, string sessionId) =>
-        Path.Combine(
-            string.IsNullOrWhiteSpace(dataRoot) ? Path.GetTempPath() : dataRoot,
-            "sessions",
-            workspaceId,
-            sessionId,
-            "attachments"
-        );
+        Path.Combine(GetSessionRootDir(dataRoot, workspaceId, sessionId), "attachments");
 
     /// <summary>
     /// S7-E2 §4.2：全局内容寻址区（跨会话同字节只落一份）。
@@ -546,12 +553,7 @@ public static class ImageAttachmentStore
             {
                 var fi = new FileInfo(existing);
                 string rel = Path.GetRelativePath(
-                        Path.Combine(
-                            string.IsNullOrWhiteSpace(dataRoot) ? Path.GetTempPath() : dataRoot,
-                            "sessions",
-                            workspaceId,
-                            sessionId
-                        ),
+                        GetSessionRootDir(dataRoot, workspaceId, sessionId),
                         existing
                     )
                     .Replace(Path.DirectorySeparatorChar, '/');
@@ -578,12 +580,7 @@ public static class ImageAttachmentStore
             // S7-E2 §4.2-3：会话文件同样用 CreateNew 语义（并发同字节抢写时复用已存在文件，
             // 不重复写、不写坏；长度不符才重建），替代原 File.WriteAllBytes 的覆盖语义。
             WriteFileCreateNewOrReuse(abs, bytes);
-            string sessionDir = Path.Combine(
-                string.IsNullOrWhiteSpace(dataRoot) ? Path.GetTempPath() : dataRoot,
-                "sessions",
-                workspaceId,
-                sessionId
-            );
+            string sessionDir = GetSessionRootDir(dataRoot, workspaceId, sessionId);
             string relPath = Path.GetRelativePath(sessionDir, abs)
                 .Replace(Path.DirectorySeparatorChar, '/');
             return (
