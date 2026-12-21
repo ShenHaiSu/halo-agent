@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mount, type VueWrapper } from '@vue/test-utils';
 import { createPinia, setActivePinia, type Pinia } from 'pinia';
 import { nextTick } from 'vue';
-import naive from 'naive-ui';
+import naive, { NModal } from 'naive-ui';
 
 const bridge = vi.hoisted(() => ({
   getSpaceConfig: vi.fn().mockResolvedValue({ ok: false }),
@@ -69,6 +69,40 @@ describe('角色卡配置面板锁定态', () => {
   afterEach(() => {
     wrapper?.unmount();
     wrapper = null;
+  });
+
+  it('当前角色三态：无卡显示未绑定', () => {
+    useSpaceConfigStore().config = makeConfig({ activeCardId: null, cardDisplayName: '' });
+    const w = mountPanel();
+    const state = w.get('[data-testid="card-active-state"]');
+    expect(state.text()).toContain('未绑定');
+    expect(state.classes()).toContain('state-unbound');
+  });
+
+  it('当前角色三态：有卡未锁显示 cardId 与首发前可更换', () => {
+    useSpaceConfigStore().config = makeConfig({
+      activeCardId: 'card_9',
+      cardDisplayName: '新卡',
+      cardLocked: false,
+    });
+    const w = mountPanel();
+    const state = w.get('[data-testid="card-active-state"]');
+    expect(state.text()).toContain('card_9');
+    expect(state.text()).toContain('可更换');
+    expect(state.classes()).toContain('state-bound');
+  });
+
+  it('当前角色三态：锁定显示不可更换', () => {
+    useSpaceConfigStore().config = makeConfig({
+      activeCardId: 'card_9',
+      cardDisplayName: '新卡',
+      cardLocked: true,
+      setupComplete: true,
+    });
+    const w = mountPanel();
+    const state = w.get('[data-testid="card-active-state"]');
+    expect(state.text()).toContain('不可更换');
+    expect(state.classes()).toContain('state-locked');
   });
 
   it('locked 后元数据四字段仍可编辑，输入写入配置快照', async () => {
@@ -185,6 +219,19 @@ describe('角色卡导入（N3）', () => {
     const result = await store.importCardFromFile();
     expect(result?.ok).toBe(false);
     expect(result?.reason).toBeTruthy();
+    w.unmount();
+  });
+
+  it('导入预览对话框经 n-modal teleport 到 body，不在 tab 内容区就地常驻', () => {
+    const store = useSpaceConfigStore();
+    store.config = makeConfig({ cardLocked: false, setupComplete: false });
+    const w = mountPanel();
+
+    const modal = w.findComponent(NModal);
+    expect(modal.exists()).toBe(true);
+    // to=body 让浮层 teleport 出 tab 内容区，避免确认框常驻在面板下方。
+    expect(modal.props('to')).toBe('body');
+    expect(modal.props('preset')).toBe('dialog');
     w.unmount();
   });
 });

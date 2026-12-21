@@ -45,9 +45,21 @@ const LOCKED_CARD_ESCAPE_MESSAGE = '角色卡已锁定，如需更换请删除�
 const LOCK_REJECTION_CODES: ReadonlySet<string> = new Set(['ROLEPLAY_CARD_LOCKED', 'ROLEPLAY_FIELD_NOT_WRITABLE']);
 
 /** 消费后端错误码为 UI 提示：锁定类错误走逃生路径文案，其余复用桥协议文案。 */
-function saveErrorMessage(res: { code?: string; message?: string }): string {
-  if (res.code && LOCK_REJECTION_CODES.has(res.code)) return LOCKED_CARD_ESCAPE_MESSAGE;
-  return res.message || roleplayErrorMessage(res.code, '角色卡保存失败，请稍后重试');
+function saveErrorMessage(res?: { code?: string; message?: string } | null): string {
+  if (res?.code && LOCK_REJECTION_CODES.has(res.code)) return LOCKED_CARD_ESCAPE_MESSAGE;
+  return res?.message || roleplayErrorMessage(res?.code, '角色卡保存失败，请稍后重试');
+}
+
+/**
+ * 导入好卡后为会话分配稳定的卡标识。卡文件本身不产标识（坏卡不得落 activeCardId），
+ * 标识由前端在确认导入这一刻生成，随配置落库写入 session_config.active_card_id。
+ * 卡库行（人格字段进 prompt）属后续能力，此处只建立发送门禁所需的绑定关系。
+ */
+function newActiveCardId(name?: string): string {
+  const stamp = Date.now().toString(36);
+  const salt = Math.random().toString(36).slice(2, 8);
+  const label = (name || 'card').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 16) || 'card';
+  return `card_${label}_${stamp}_${salt}`;
 }
 
 export const useSpaceConfigStore = defineStore('spaceConfig', () => {
@@ -107,12 +119,16 @@ export const useSpaceConfigStore = defineStore('spaceConfig', () => {
     config.value.worldbookConfirmed = true;
     config.value.worldbookSource = mode;
     markCompleteIfReady(config.value);
+    // 确认即落库：后端 preflight 只读 session_config.setup_complete，
+    // 不落库则发送永远被 ROLEPLAY_CONFIG_REQUIRED 拒绝。
+    void saveConfig();
   }
 
   function confirmEvent(): void {
     if (!config.value) return;
     config.value.eventConfirmed = true;
     markCompleteIfReady(config.value);
+    void saveConfig();
   }
 
   function stageCardPreview(raw: string): void {
@@ -148,6 +164,12 @@ export const useSpaceConfigStore = defineStore('spaceConfig', () => {
     if (p.personalityFields) {
       config.value.personalityFields = { ...config.value.personalityFields, ...p.personalityFields };
     }
+    // 预览本身不产卡标识；确认导入这一刻才为尚未绑定的会话建立卡绑定，
+    // 使 canCompleteConfig 可满足、发送门禁可放行。已绑定会话不覆盖（换卡走 selectCard）。
+    if (!config.value.activeCardId) {
+      config.value.activeCardId = newActiveCardId(p.name);
+    }
+    config.value.cardParseable = true;
     preview.value = null;
   }
 
@@ -187,7 +209,7 @@ export const useSpaceConfigStore = defineStore('spaceConfig', () => {
     if (!cfg.cardLocked) request.activeCardId = cfg.activeCardId;
 
     const res = await getHostBridge().saveSpaceConfig(request);
-    saveError.value = res.ok ? null : saveErrorMessage(res);
+    saveError.value = res?.ok ? null : saveErrorMessage(res);
   }
 
   return {

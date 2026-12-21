@@ -19,7 +19,9 @@
 
       <div class="summary-block">
         <span class="field-caption">当前角色</span>
-        <span class="card-name" data-testid="card-display-name">{{ cardName }}</span>
+        <span class="card-name" :class="`state-${activeCardState.kind}`" data-testid="card-active-state">
+          {{ activeCardState.text }}
+        </span>
       </div>
 
       <div v-if="ready" class="ready-hint" data-testid="card-first-message-hint" role="status">发送首条消息后角色卡将锁定</div>
@@ -76,27 +78,28 @@
       </section>
     </div>
 
-    <n-dialog
+    <n-modal
       v-model:show="showImportDialog"
+      preset="dialog"
       title="导入角色卡预览"
       positive-text="确认导入"
       negative-text="取消"
+      to="body"
+      :auto-focus="false"
       @positive-click="confirmImport"
       @negative-click="cancelImport"
     >
-      <template #default>
-        <div v-if="importPreview" class="import-preview">
-          <div class="import-card-name">{{ importPreview.name }}</div>
-          <div v-if="importPreview.personalityFields" class="import-personality">
-            <div v-for="(value, key) in importPreview.personalityFields" :key="key" class="import-personality-row">
-              <span class="import-personality-key">{{ key }}</span>
-              <span class="import-personality-value">{{ value }}</span>
-            </div>
+      <div v-if="importPreview" class="import-preview">
+        <div class="import-card-name">{{ importPreview.name }}</div>
+        <div v-if="importPreview.personalityFields" class="import-personality">
+          <div v-for="(value, key) in importPreview.personalityFields" :key="key" class="import-personality-row">
+            <span class="import-personality-key">{{ key }}</span>
+            <span class="import-personality-value">{{ value }}</span>
           </div>
-          <div v-else class="import-personality-empty">未识别到人格字段</div>
         </div>
-      </template>
-    </n-dialog>
+        <div v-else class="import-personality-empty">未识别到人格字段</div>
+      </div>
+    </n-modal>
   </div>
 </template>
 
@@ -135,6 +138,8 @@ async function importCard(): Promise<void> {
 
 function confirmImport(): void {
   store.applyCardPreview();
+  // 确认导入即落库：把卡绑定与元数据写回宿主，供发送门禁与后端 preflight 放行。
+  void store.saveConfig();
   showImportDialog.value = false;
   importPreview.value = null;
 }
@@ -155,7 +160,18 @@ const locked = computed(() => store.config?.cardLocked ?? false);
 const ready = computed(() => store.config?.setupComplete === true && !locked.value);
 const saveError = computed(() => store.saveError);
 const badPreview = computed(() => (store.preview && !store.preview.ok ? store.preview : null));
-const cardName = computed(() => store.config?.cardDisplayName || store.config?.activeCardId || '未选择角色卡');
+interface ActiveCardState {
+  kind: 'unbound' | 'bound' | 'locked';
+  text: string;
+}
+
+const activeCardState = computed<ActiveCardState>(() => {
+  const cfg = store.config;
+  if (!cfg?.activeCardId) return { kind: 'unbound', text: '未绑定角色卡' };
+  const name = cfg.cardDisplayName || cfg.activeCardId;
+  if (cfg.cardLocked) return { kind: 'locked', text: `已锁定 · ${name} · 不可更换` };
+  return { kind: 'bound', text: `已绑定 · ${name}（${cfg.activeCardId}）· 首发前可更换` };
+});
 const personality = computed(() => Object.entries(store.config?.personalityFields ?? {}));
 
 function onMeta(field: MetaField, event: Event): void {
@@ -252,6 +268,10 @@ function onMeta(field: MetaField, event: Event): void {
   color: var(--text-primary);
   overflow-wrap: anywhere;
   word-break: break-word;
+}
+.card-name.state-unbound,
+.card-name.state-locked {
+  color: var(--text-secondary);
 }
 .preview-warning {
   display: flex;

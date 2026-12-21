@@ -318,4 +318,53 @@ describe('角色扮演配置 store', () => {
     expect(store.config?.cardDisplayName).toBe(beforeName);
     expect(store.preview).toBeNull();
   });
+
+  it('未绑定会话确认导入卡后生成卡绑定与可解析标记，解发送门禁', async () => {
+    bridge.getSpaceConfig.mockResolvedValue({
+      ok: true,
+      data: { ...dtoOf('rp_new'), activeCardId: null },
+    });
+    const store = useSpaceConfigStore();
+    await store.loadForSession('rp_new');
+    expect(store.config?.activeCardId).toBeNull();
+
+    store.stageCardPreview('{"name":"新卡","description":"友善","personality":"温柔"}');
+    store.applyCardPreview();
+
+    expect(store.config?.activeCardId).toMatch(/^card_/);
+    expect(store.config?.cardParseable).toBe(true);
+    expect(store.config?.cardDisplayName).toBe('新卡');
+  });
+
+  it('已绑定会话确认导入卡不覆盖既有卡标识', async () => {
+    bridge.getSpaceConfig.mockResolvedValue({ ok: true, data: dtoOf('rp_a') });
+    const store = useSpaceConfigStore();
+    await store.loadForSession('rp_a');
+    const before = store.config?.activeCardId;
+
+    store.stageCardPreview('{"name":"另一张卡","description":"友善"}');
+    store.applyCardPreview();
+    expect(store.config?.activeCardId).toBe(before);
+  });
+
+  it('逐项确认即落库：世界书与事件确认后后端收到 setupComplete 与卡绑定', async () => {
+    bridge.getSpaceConfig.mockResolvedValue({
+      ok: true,
+      data: { ...dtoOf('rp_ready'), activeCardId: null, worldbookOrder: [] },
+    });
+    bridge.saveSpaceConfig.mockResolvedValue({ ok: true });
+    const store = useSpaceConfigStore();
+    await store.loadForSession('rp_ready');
+    store.stageCardPreview('{"name":"卡","description":"友善"}');
+    store.applyCardPreview();
+
+    store.confirmWorldbook('inherited');
+    store.confirmEvent();
+    await flush();
+
+    expect(bridge.saveSpaceConfig).toHaveBeenCalled();
+    const last = bridge.saveSpaceConfig.mock.calls.at(-1)?.[0];
+    expect(last.setupComplete).toBe(true);
+    expect(last.activeCardId).toMatch(/^card_/);
+  });
 });
