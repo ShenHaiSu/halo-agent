@@ -94,6 +94,7 @@
 </template>
 <script setup lang="ts">
 import { computed, reactive } from 'vue';
+import { useMessage } from 'naive-ui';
 import { Drama, Plus } from 'lucide-vue-next';
 import SidebarView from './SidebarView.vue';
 import WorkspaceRemovalDialog from './WorkspaceRemovalDialog.vue';
@@ -105,9 +106,12 @@ import { useSpaceStore } from '@/stores/spaceStore';
 const s = reactive(useSessionList());
 const removal = reactive(useWorkspaceRemoval());
 const spaceStore = useSpaceStore();
+const message = useMessage();
 const roleplaySessions = computed(() => spaceStore.sessionsByKind?.roleplay ?? []);
 
 async function createNewRoleplaySession(): Promise<void> {
-  await spaceStore.createRoleplaySession();
+  const id = await spaceStore.createRoleplaySession();
+  if (id) message.success('已新建角色扮演空间');
+  else message.error('新建空间失败：宿主桥方法不可用或桥接未连接');
 }
 </script>

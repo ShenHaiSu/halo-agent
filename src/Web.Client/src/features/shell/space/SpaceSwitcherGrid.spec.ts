@@ -59,4 +59,35 @@ describe('模式切换按钮组（N1，n-popover）', () => {
     expect(SPACE_MODES.find((m) => m.kind === 'workbench')?.disabled).toBeUndefined();
     expect(SPACE_MODES.find((m) => m.kind === 'roleplay')?.disabled).toBeUndefined();
   });
+
+  it('点击卡片子元素（图标/标题/描述/徽标）均一次切换模式', async () => {
+    const wrapper = mountGrid('workbench');
+    await wrapper.get('[data-testid="space-switch-current"]').trigger('click');
+    await nextTick();
+
+    const card = document.body.querySelector('[data-testid="space-dialog-card-roleplay"]');
+    expect(card).not.toBeNull();
+    for (const selector of ['.mode-icon', '.mode-title', '.mode-desc', '.mode-badge']) {
+      const child = card!.querySelector(selector) as HTMLElement | null;
+      expect(child, `子元素 ${selector} 应存在`).not.toBeNull();
+      child!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await nextTick();
+    }
+    expect(wrapper.emitted('switch')).toEqual([['roleplay'], ['roleplay'], ['roleplay'], ['roleplay']]);
+    wrapper.unmount();
+  });
+
+  it('disabled 卡片点击子元素不触发切换', async () => {
+    const wrapper = mountGrid('workbench');
+    await wrapper.get('[data-testid="space-switch-current"]').trigger('click');
+    await nextTick();
+
+    const card = document.body.querySelector('[data-testid="space-dialog-card-serverCtrl"]');
+    expect(card).not.toBeNull();
+    const title = card!.querySelector('.mode-title') as HTMLElement;
+    title.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await nextTick();
+    expect(wrapper.emitted('switch')).toBeUndefined();
+    wrapper.unmount();
+  });
 });

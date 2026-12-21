@@ -14,7 +14,7 @@
             :key="m.kind"
             :class="['mode-card', { disabled: m.disabled }]"
             :data-testid="`space-dialog-card-${m.kind}`"
-            @click.self="pickMode(m)"
+            @click="pickMode(m)"
           >
             <component :is="m.icon" class="mode-icon" :class="{ disabled: m.disabled }" />
             <div class="mode-title" :class="{ disabled: m.disabled }">{{ m.label }}</div>
