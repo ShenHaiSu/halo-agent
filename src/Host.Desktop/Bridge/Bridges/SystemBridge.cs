@@ -10,6 +10,7 @@ using HaloAgent.Infrastructure.Network;
 using HaloAgent.Infrastructure.Storage;
 using HaloAgent.LlmGateway;
 using HaloAgent.LlmGateway.Models;
+using HaloAgent.Services;
 using HaloAgent.Tools;
 using HaloAgent.Tools.BuiltIn;
 using Host.Desktop.Infrastructure.Config;
@@ -19,6 +20,23 @@ namespace Host.Desktop.Bridge;
 /// <summary>need21-B02: 系统信息/存储配置。</summary>
 public sealed partial class HostBridgeFacade
 {
+    private OrphanWorkspaceHistoryService? _orphanHistoryService;
+    private OrphanWorkspaceHistoryScanner? _orphanHistoryScanner;
+
+    private OrphanWorkspaceHistoryService OrphanHistoryService =>
+        _orphanHistoryService ??= new OrphanWorkspaceHistoryService(
+            _storageManager,
+            _sessionRepository,
+            id => _subCoordinator?.CancelTree(id)
+        );
+
+    private OrphanWorkspaceHistoryScanner OrphanHistoryScanner =>
+        _orphanHistoryScanner ??= new OrphanWorkspaceHistoryScanner(
+            _storageManager,
+            _sessionRepository,
+            OrphanHistoryService
+        );
+
     public Task<HaloAgent.Bridge.Contracts.BridgeResponse<SystemRuntimeInfo>> GetSystemInfo()
     {
         try
@@ -97,6 +115,102 @@ public sealed partial class HostBridgeFacade
                     "STORAGE_BREAKDOWN_ERROR",
                     ex.Message
                 )
+            );
+        }
+    }
+
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<OrphanWorkspaceHistoryScanResult>> ScanOrphanWorkspaceHistory()
+    {
+        try
+        {
+            var result = await OrphanHistoryScanner.ScanAsync().ConfigureAwait(false);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<OrphanWorkspaceHistoryScanResult>.Success(
+                result
+            );
+        }
+        catch (Exception ex)
+        {
+            HaloLogger.App.Error("ScanOrphanWorkspaceHistory failed", ex);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<OrphanWorkspaceHistoryScanResult>.Fail(
+                "ORPHAN_SCAN_FAILED",
+                ex.Message
+            );
+        }
+    }
+
+    /// <summary>删除未登记历史库目录：只删数据根 sessions/&lt;id&gt;，不可恢复，不动索引与项目盘。</summary>
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<OrphanWorkspaceHistoryDeleteResult>> DeleteOrphanWorkspaceHistory(
+        string workspaceId
+    )
+    {
+        try
+        {
+            var result = await OrphanHistoryService
+                .DeleteAsync(workspaceId?.Trim() ?? string.Empty)
+                .ConfigureAwait(false);
+            if (!string.IsNullOrEmpty(result.ErrorCode))
+                return new HaloAgent.Bridge.Contracts.BridgeResponse<OrphanWorkspaceHistoryDeleteResult>
+                {
+                    Ok = false,
+                    Code = result.ErrorCode,
+                    Message = result.Message ?? result.ErrorCode,
+                    Data = result
+                };
+
+            return HaloAgent.Bridge.Contracts.BridgeResponse<OrphanWorkspaceHistoryDeleteResult>.Success(
+                result,
+                result.AlreadyAbsent ? "历史库已不存在" : "孤儿历史库已删除，不可恢复"
+            );
+        }
+        catch (OperationCanceledException)
+        {
+            return HaloAgent.Bridge.Contracts.BridgeResponse<OrphanWorkspaceHistoryDeleteResult>.Fail(
+                "DELETE_CANCELLED",
+                "操作已取消"
+            );
+        }
+        catch (Exception ex)
+        {
+            HaloLogger.App.Error("DeleteOrphanWorkspaceHistory failed", ex);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<OrphanWorkspaceHistoryDeleteResult>.Fail(
+                "ORPHAN_DELETE_FAILED",
+                ex.Message
+            );
+        }
+    }
+
+    /// <summary>按工作区静默启动提示：days 为 0 时清除静默，1/7/30 天按预设静默。</summary>
+    public async Task<HaloAgent.Bridge.Contracts.BridgeResponse<OrphanWorkspaceHistorySnoozeResult>> SnoozeOrphanWorkspaceHistory(
+        string workspaceId,
+        int days
+    )
+    {
+        string wsId = workspaceId?.Trim() ?? string.Empty;
+        if (!OrphanWorkspaceHistoryService.IsValidWorkspaceId(wsId))
+            return HaloAgent.Bridge.Contracts.BridgeResponse<OrphanWorkspaceHistorySnoozeResult>.Fail(
+                "INVALID_WORKSPACE_ID",
+                "工作区 ID 不合法"
+            );
+        if (days is not (0 or 1 or 7 or 30))
+            return HaloAgent.Bridge.Contracts.BridgeResponse<OrphanWorkspaceHistorySnoozeResult>.Fail(
+                "INVALID_SNOOZE_DAYS",
+                "静默天数只支持 0、1、7、30"
+            );
+
+        try
+        {
+            var result = await OrphanHistoryService.SnoozeAsync(wsId, days).ConfigureAwait(false);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<OrphanWorkspaceHistorySnoozeResult>.Success(
+                result,
+                days == 0 ? "已清除静默" : $"已静默 {days} 天"
+            );
+        }
+        catch (Exception ex)
+        {
+            HaloLogger.App.Error("SnoozeOrphanWorkspaceHistory failed", ex);
+            return HaloAgent.Bridge.Contracts.BridgeResponse<OrphanWorkspaceHistorySnoozeResult>.Fail(
+                "ORPHAN_SNOOZE_FAILED",
+                ex.Message
             );
         }
     }
