@@ -26,7 +26,8 @@ public sealed partial class StoragePathManager : IStoragePathProvider
         "memory",
         "metrics",
         "backups",
-        "plugins"
+        "plugins",
+        "attachments"
     };
 
     private static readonly string[] MigratableSubDirectories =
@@ -39,7 +40,8 @@ public sealed partial class StoragePathManager : IStoragePathProvider
         "memory",
         "metrics",
         "backups",
-        "plugins"
+        "plugins",
+        "attachments"
     };
 
     private readonly object _stateLock = new();

@@ -9,6 +9,7 @@ using HaloAgent.Core.Models;
 using HaloAgent.Infrastructure.Storage;
 using HaloAgent.Tools;
 using HaloAgent.Tools.BuiltIn;
+using Host.Desktop.Infrastructure.Storage;
 using Xunit;
 
 namespace HaloAgent.Tests;
@@ -410,6 +411,323 @@ public sealed class Stage09EntryBudgetCasMediaTests : IDisposable
         Assert.Equal(0, report.ScannedFiles);
         Assert.Equal(0, report.DeletedFiles);
         Assert.Equal(ImageAttachmentCleanup.DefaultRetentionDays, report.RetentionDays);
+    }
+
+    [Fact(DisplayName = "按工作区全清会话附件时不触碰全局 blob 与其它工作区")]
+    public void WorkspaceOnlyDeleteAll_KeepsGlobalBlobsAndOtherWorkspaces()
+    {
+        const string otherWorkspace = "ws_other";
+        var (ra, _) = ImageAttachmentStore.SaveImage(
+            _dataRoot,
+            Ws,
+            SessA,
+            "wa.png",
+            "image/png",
+            Png(21),
+            1,
+            1
+        );
+        var (rb, _) = ImageAttachmentStore.SaveImage(
+            _dataRoot,
+            Ws,
+            SessB,
+            "wb.png",
+            "image/png",
+            Png(22),
+            1,
+            1
+        );
+        var (ro, _) = ImageAttachmentStore.SaveImage(
+            _dataRoot,
+            otherWorkspace,
+            SessA,
+            "wo.png",
+            "image/png",
+            Png(23),
+            1,
+            1
+        );
+        string fa = ImageAttachmentStore.FindImagePath(_dataRoot, Ws, SessA, ra.ImageId)!;
+        string fb = ImageAttachmentStore.FindImagePath(_dataRoot, Ws, SessB, rb.ImageId)!;
+        string fo = ImageAttachmentStore.FindImagePath(
+            _dataRoot,
+            otherWorkspace,
+            SessA,
+            ro.ImageId
+        )!;
+        string ba = ImageAttachmentStore.FindGlobalBlob(_dataRoot, ra.Sha16)!;
+        string bb = ImageAttachmentStore.FindGlobalBlob(_dataRoot, rb.Sha16)!;
+        string bo = ImageAttachmentStore.FindGlobalBlob(_dataRoot, ro.Sha16)!;
+
+        // 全部为刚写入的新文件：deleteAll=true 时不按 TTL 过滤
+        var report = ImageAttachmentCleanup.CleanupAttachments(
+            _dataRoot,
+            dryRun: false,
+            workspaceId: Ws,
+            deleteAll: true
+        );
+
+        Assert.Equal(2, report.ScannedFiles);
+        Assert.Equal(2, report.ExpiredFiles);
+        Assert.Equal(2, report.DeletedFiles);
+        Assert.False(File.Exists(fa));
+        Assert.False(File.Exists(fb));
+        Assert.True(File.Exists(ba));
+        Assert.True(File.Exists(bb));
+        Assert.True(File.Exists(fo));
+        Assert.True(File.Exists(bo));
+    }
+
+    [Fact(DisplayName = "按工作区全清 dryRun 只统计不删除会话附件")]
+    public void WorkspaceOnlyDeleteAll_DryRun_StatsOnly()
+    {
+        var (ra, _) = ImageAttachmentStore.SaveImage(
+            _dataRoot,
+            Ws,
+            SessA,
+            "da.png",
+            "image/png",
+            Png(24),
+            1,
+            1
+        );
+        var (rb, _) = ImageAttachmentStore.SaveImage(
+            _dataRoot,
+            Ws,
+            SessB,
+            "db.png",
+            "image/png",
+            Png(25),
+            1,
+            1
+        );
+        string fa = ImageAttachmentStore.FindImagePath(_dataRoot, Ws, SessA, ra.ImageId)!;
+        string fb = ImageAttachmentStore.FindImagePath(_dataRoot, Ws, SessB, rb.ImageId)!;
+
+        var report = ImageAttachmentCleanup.CleanupAttachments(
+            _dataRoot,
+            dryRun: true,
+            workspaceId: Ws,
+            deleteAll: true
+        );
+
+        Assert.True(report.DryRun);
+        Assert.Equal(2, report.ScannedFiles);
+        Assert.Equal(2, report.ExpiredFiles);
+        Assert.Equal(0, report.DeletedFiles);
+        Assert.True(File.Exists(fa));
+        Assert.True(File.Exists(fb));
+    }
+
+    [Fact(DisplayName = "非法工作区 ID 返回全零报告且不删除任何文件")]
+    public void InvalidWorkspaceId_ReturnsZeroReport_WithoutDeletion()
+    {
+        var (r, _) = ImageAttachmentStore.SaveImage(
+            _dataRoot,
+            Ws,
+            SessA,
+            "safe.png",
+            "image/png",
+            Png(26),
+            1,
+            1
+        );
+        string file = ImageAttachmentStore.FindImagePath(_dataRoot, Ws, SessA, r.ImageId)!;
+        string blob = ImageAttachmentStore.FindGlobalBlob(_dataRoot, r.Sha16)!;
+
+        var report = ImageAttachmentCleanup.CleanupAttachments(
+            _dataRoot,
+            dryRun: false,
+            workspaceId: "../escape",
+            deleteAll: true
+        );
+
+        Assert.Equal(0, report.ScannedFiles);
+        Assert.Equal(0, report.ScannedBytes);
+        Assert.Equal(0, report.ExpiredFiles);
+        Assert.Equal(0, report.ExpiredBytes);
+        Assert.Equal(0, report.DeletedFiles);
+        Assert.True(File.Exists(file));
+        Assert.True(File.Exists(blob));
+    }
+
+    [Fact(DisplayName = "仅全局 blob 作用域全清时保留各会话附件文件")]
+    public void GlobalBlobsOnlyDeleteAll_KeepsSessionAttachments()
+    {
+        var (ra, _) = ImageAttachmentStore.SaveImage(
+            _dataRoot,
+            Ws,
+            SessA,
+            "ga.png",
+            "image/png",
+            Png(31),
+            1,
+            1
+        );
+        var (rb, _) = ImageAttachmentStore.SaveImage(
+            _dataRoot,
+            Ws,
+            SessB,
+            "gb.png",
+            "image/png",
+            Png(32),
+            1,
+            1
+        );
+        string fa = ImageAttachmentStore.FindImagePath(_dataRoot, Ws, SessA, ra.ImageId)!;
+        string fb = ImageAttachmentStore.FindImagePath(_dataRoot, Ws, SessB, rb.ImageId)!;
+        string ba = ImageAttachmentStore.FindGlobalBlob(_dataRoot, ra.Sha16)!;
+        string bb = ImageAttachmentStore.FindGlobalBlob(_dataRoot, rb.Sha16)!;
+
+        var report = ImageAttachmentCleanup.CleanupAttachments(
+            _dataRoot,
+            dryRun: false,
+            deleteAll: true,
+            includeGlobalBlobs: true,
+            includeSessionAttachments: false
+        );
+
+        Assert.Equal(2, report.ScannedFiles);
+        Assert.Equal(2, report.ExpiredFiles);
+        Assert.Equal(2, report.DeletedFiles);
+        Assert.False(File.Exists(ba));
+        Assert.False(File.Exists(bb));
+        Assert.True(File.Exists(fa));
+        Assert.True(File.Exists(fb));
+    }
+
+    [Fact(DisplayName = "仅会话附件作用域全清时保留全局 blob")]
+    public void SessionAttachmentsOnlyDeleteAll_KeepsGlobalBlobs()
+    {
+        var (ra, _) = ImageAttachmentStore.SaveImage(
+            _dataRoot,
+            Ws,
+            SessA,
+            "sa.png",
+            "image/png",
+            Png(33),
+            1,
+            1
+        );
+        var (rb, _) = ImageAttachmentStore.SaveImage(
+            _dataRoot,
+            Ws,
+            SessB,
+            "sb.png",
+            "image/png",
+            Png(34),
+            1,
+            1
+        );
+        string fa = ImageAttachmentStore.FindImagePath(_dataRoot, Ws, SessA, ra.ImageId)!;
+        string fb = ImageAttachmentStore.FindImagePath(_dataRoot, Ws, SessB, rb.ImageId)!;
+        string ba = ImageAttachmentStore.FindGlobalBlob(_dataRoot, ra.Sha16)!;
+        string bb = ImageAttachmentStore.FindGlobalBlob(_dataRoot, rb.Sha16)!;
+
+        var report = ImageAttachmentCleanup.CleanupAttachments(
+            _dataRoot,
+            dryRun: false,
+            deleteAll: true,
+            includeGlobalBlobs: false,
+            includeSessionAttachments: true
+        );
+
+        Assert.Equal(2, report.ScannedFiles);
+        Assert.Equal(2, report.ExpiredFiles);
+        Assert.Equal(2, report.DeletedFiles);
+        Assert.False(File.Exists(fa));
+        Assert.False(File.Exists(fb));
+        Assert.True(File.Exists(ba));
+        Assert.True(File.Exists(bb));
+    }
+
+    [Fact(DisplayName = "两个作用域开关均为 false 时返回全零报告且不删文件")]
+    public void BothScopesDisabled_ReturnsZeroReport()
+    {
+        var (r, _) = ImageAttachmentStore.SaveImage(
+            _dataRoot,
+            Ws,
+            SessA,
+            "keep.png",
+            "image/png",
+            Png(35),
+            1,
+            1
+        );
+        string file = ImageAttachmentStore.FindImagePath(_dataRoot, Ws, SessA, r.ImageId)!;
+        string blob = ImageAttachmentStore.FindGlobalBlob(_dataRoot, r.Sha16)!;
+
+        var report = ImageAttachmentCleanup.CleanupAttachments(
+            _dataRoot,
+            dryRun: false,
+            deleteAll: true,
+            includeGlobalBlobs: false,
+            includeSessionAttachments: false
+        );
+
+        Assert.Equal(0, report.ScannedFiles);
+        Assert.Equal(0, report.ScannedBytes);
+        Assert.Equal(0, report.ExpiredFiles);
+        Assert.Equal(0, report.ExpiredBytes);
+        Assert.Equal(0, report.DeletedFiles);
+        Assert.True(File.Exists(file));
+        Assert.True(File.Exists(blob));
+    }
+
+    [Fact(DisplayName = "存储分布含全局 attachments 行与 sessions 行会话附件计量")]
+    public void GetStorageBreakdown_IncludesGlobalAttachmentsAndSessionAttachmentTotals()
+    {
+        var (ra, _) = ImageAttachmentStore.SaveImage(
+            _dataRoot,
+            Ws,
+            SessA,
+            "ba.png",
+            "image/png",
+            Png(36),
+            1,
+            1
+        );
+        var (rb, _) = ImageAttachmentStore.SaveImage(
+            _dataRoot,
+            Ws,
+            SessB,
+            "bb.png",
+            "image/png",
+            Png(37),
+            1,
+            1
+        );
+        string extra = Path.Combine(
+            ImageAttachmentStore.GetAttachmentsDir(_dataRoot, Ws, SessB),
+            "note.txt"
+        );
+        File.WriteAllText(extra, "hello");
+
+        var manager = StoragePathManager.Initialize(
+            Path.Combine(_tempRoot, "bootstrap.json"),
+            _dataRoot,
+            Path.Combine(_tempRoot, "fallback")
+        );
+        var breakdown = manager.GetStorageBreakdown();
+
+        Assert.Contains("attachments", StoragePathManager.ManagedSubDirectoryNames);
+        Assert.Contains("attachments", StoragePathManager.MigratableSubDirectoryNames);
+        var global = Assert.Single(breakdown.Items.Where(i => i.Name == "attachments"));
+        Assert.Equal(2, global.FileCount);
+        Assert.Equal(Png(36).Length + Png(37).Length, global.SizeBytes);
+        Assert.Null(global.SessionAttachmentBytes);
+        Assert.Null(global.SessionAttachmentFileCount);
+
+        var sessions = Assert.Single(breakdown.Items.Where(i => i.Name == "sessions"));
+        Assert.Equal(3, sessions.SessionAttachmentFileCount);
+        Assert.Equal(Png(36).Length + Png(37).Length + 5, sessions.SessionAttachmentBytes);
+        Assert.Equal(breakdown.Items.Sum(i => i.SizeBytes), breakdown.TotalBytes);
+        Assert.True(
+            File.Exists(ImageAttachmentStore.FindImagePath(_dataRoot, Ws, SessA, ra.ImageId)!)
+        );
+        Assert.True(
+            File.Exists(ImageAttachmentStore.FindImagePath(_dataRoot, Ws, SessB, rb.ImageId)!)
+        );
     }
 
     // ===== E4：类型决策（GIF/SVG 均不进视觉链路，SVG 走 read_file） =====

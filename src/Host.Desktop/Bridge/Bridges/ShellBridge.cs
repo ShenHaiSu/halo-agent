@@ -197,10 +197,16 @@ public sealed partial class HostBridgeFacade
     /// <summary>
     /// 附件清理入口（只统计不删为默认，避免误删）。
     /// 只清附件文件与空目录，不触碰消息与时间轴数据。
+    /// `workspaceId` 非空时只清该工作区会话附件（不动全局 blob 区），`deleteAll` 控制是否全清；
+    /// 非 scoped 时由 `includeGlobalBlobs` / `includeSessionAttachments` 决定扫描范围。
     /// </summary>
     public Task<HaloAgent.Bridge.Contracts.BridgeResponse<string>> CleanupImageAttachments(
         int retentionDays = 30,
-        bool dryRun = true
+        bool dryRun = true,
+        string? workspaceId = null,
+        bool deleteAll = false,
+        bool includeGlobalBlobs = true,
+        bool includeSessionAttachments = true
     )
     {
         try
@@ -209,17 +215,32 @@ public sealed partial class HostBridgeFacade
             var report = ImageAttachmentCleanup.CleanupAttachments(
                 _storageManager.CurrentDataRoot,
                 dryRun: dryRun,
-                retentionDays: days
+                retentionDays: days,
+                workspaceId: workspaceId,
+                deleteAll: deleteAll,
+                includeGlobalBlobs: includeGlobalBlobs,
+                includeSessionAttachments: includeSessionAttachments
             );
             string payload = JsonSerializer.Serialize(
                 report,
                 new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }
             );
+            string scopeText = !string.IsNullOrWhiteSpace(workspaceId)
+                ? $"工作区 {workspaceId} 的会话附件"
+                : includeGlobalBlobs && !includeSessionAttachments
+                    ? "全局 blob 区"
+                    : includeSessionAttachments
+                        ? "全局 blob 区与会话附件区"
+                        : "空作用域";
             string msg = dryRun
-                ? $"统计完成：共 {report.ScannedFiles} 个附件（{report.ScannedBytes} 字节），其中 {report.ExpiredFiles} 个超期（{report.ExpiredBytes} 字节，超过 {days} 天），未删除。"
-                : $"清理完成：删除 {report.DeletedFiles} 个超期附件，释放 {report.ExpiredBytes} 字节。";
+                ? $"统计完成：{scopeText}共 {report.ScannedFiles} 个附件（{report.ScannedBytes} 字节），其中 {report.ExpiredFiles} 个待清理（{report.ExpiredBytes} 字节{(deleteAll ? "，全清模式" : $"，超过 {days} 天")}），未删除。"
+                : deleteAll
+                    ? $"清理完成：{scopeText}删除 {report.DeletedFiles} 个附件，释放 {report.ExpiredBytes} 字节。"
+                    : $"清理完成：{scopeText}删除 {report.DeletedFiles} 个超期附件，释放 {report.ExpiredBytes} 字节。";
             HaloLogger.App.Info(
-                $"[HostBridge] CleanupImageAttachments dryRun={dryRun} days={days}"
+                $"[HostBridge] CleanupImageAttachments dryRun={dryRun} days={days} "
+                    + $"workspaceId={workspaceId ?? "-"} deleteAll={deleteAll} "
+                    + $"includeGlobalBlobs={includeGlobalBlobs} includeSessionAttachments={includeSessionAttachments}"
             );
             return Task.FromResult(
                 HaloAgent.Bridge.Contracts.BridgeResponse<string>.Success(payload, msg)

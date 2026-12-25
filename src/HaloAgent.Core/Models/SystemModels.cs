@@ -149,6 +149,12 @@ public sealed class StorageBreakdownItem
     /// 仅 sessions 行填充：每个工作区主库的页级明细。不存在时为 null，老前端忽略。
     /// </summary>
     public List<WorkspaceDatabaseStorageDetail>? DatabaseDetails { get; init; }
+
+    /// <summary>仅 sessions 行填充：各会话 attachments 目录的物理字节总和。</summary>
+    public long? SessionAttachmentBytes { get; init; }
+
+    /// <summary>仅 sessions 行填充：各会话 attachments 目录的文件总数。</summary>
+    public int? SessionAttachmentFileCount { get; init; }
 }
 
 /// <summary>

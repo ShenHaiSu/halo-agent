@@ -44,14 +44,18 @@ public static class ImageAttachmentCleanup
     }
 
     /// <summary>
-    /// S7-E3 §4.3：附件清理入口。扫**全局 blob 区 + 全部会话附件区**，按 `LastWriteTimeUtc` 判定超期。
+    /// 附件清理入口：按作用域收集全局 blob 区与会话附件区，按 `LastWriteTimeUtc` 判定超期；
+    /// `deleteAll=true` 时不做时间过滤，直接全清。
     ///
     /// 安全边界：
     /// ① 只删附件文件与清理后变空的目录，不触碰消息与时间轴数据；
-    /// ② `dryRun=true` 时只统计不删（验收 E3-1 的口径：先给出 total size / count 再让用户决定）；
-    /// ③ 单个文件删除失败（占用/权限）只记数跳过，不中断整轮清理。
+    /// ② `dryRun=true` 时只统计不删，先给出 total size / count 再让用户决定；
+    /// ③ 单个文件删除失败（占用/权限）只记数跳过，不中断整轮清理；
+    /// ④ `workspaceId` 非空时仅扫描该工作区（或指定会话）的 `attachments`，绝不触碰全局 blob 区，
+    ///    且工作区/会话 ID 经路径段校验，非法输入返回全零报告。
     ///
     /// `olderThan` 可为空：为 null 时用 `RetentionDays`（默认 30）。传 `TimeSpan.Zero` 即“全部视为超期”，供测试用。
+    /// `includeGlobalBlobs` / `includeSessionAttachments` 仅在非 scoped 分支决定 roots 收集范围。
     /// </summary>
     public static AttachmentCleanupReport CleanupAttachments(
         string dataRoot,
@@ -59,7 +63,10 @@ public static class ImageAttachmentCleanup
         int retentionDays = DefaultRetentionDays,
         TimeSpan? olderThan = null,
         string? workspaceId = null,
-        string? sessionId = null
+        string? sessionId = null,
+        bool deleteAll = false,
+        bool includeGlobalBlobs = true,
+        bool includeSessionAttachments = true
     )
     {
         int days = retentionDays > 0 ? retentionDays : DefaultRetentionDays;
@@ -68,23 +75,54 @@ public static class ImageAttachmentCleanup
         var report = new AttachmentCleanupReport { DryRun = dryRun, RetentionDays = days, };
         string root = string.IsNullOrWhiteSpace(dataRoot) ? Path.GetTempPath() : dataRoot;
 
-        // 收集待扫描根：全局 blob 区 + 会话附件区（限定 workspace/session 时只扫该会话，不碰全局区——
-        // 全局 blob 是跨会话共享内容，单会话清理无权决定其去留，交由全局扫描处理）。
+        // 收集待扫描根：
+        // scoped（workspaceId 非空）只扫该工作区各会话（或指定会话）的 attachments，强制不碰全局 blob 区——
+        // 全局 blob 是跨会话共享内容，按工作区清理无权决定其去留；
+        // 非 scoped 时由 includeGlobalBlobs / includeSessionAttachments 决定两类 roots 是否纳入。
         var roots = new List<string>();
-        bool scoped =
-            !string.IsNullOrWhiteSpace(workspaceId) && !string.IsNullOrWhiteSpace(sessionId);
+        bool scoped = !string.IsNullOrWhiteSpace(workspaceId);
         string globalDir = ImageAttachmentStore.GetGlobalAttachmentsDir(root);
-        if (!scoped && Directory.Exists(globalDir))
+        if (!scoped && includeGlobalBlobs && Directory.Exists(globalDir))
             roots.Add(globalDir);
         try
         {
             if (scoped)
             {
-                string one = ImageAttachmentStore.GetAttachmentsDir(root, workspaceId!, sessionId!);
-                if (Directory.Exists(one))
-                    roots.Add(one);
+                string sessionsDir = Path.Combine(root, "sessions");
+                if (
+                    !SessionDirectoryDeletion.TryResolveChildDirectory(
+                        sessionsDir,
+                        workspaceId,
+                        out string wsDir
+                    )
+                )
+                    return report;
+                if (!string.IsNullOrWhiteSpace(sessionId))
+                {
+                    if (
+                        SessionDirectoryDeletion.TryResolveChildDirectory(
+                            wsDir,
+                            sessionId,
+                            out string sessDir
+                        )
+                    )
+                    {
+                        string one = Path.Combine(sessDir, "attachments");
+                        if (Directory.Exists(one))
+                            roots.Add(one);
+                    }
+                }
+                else if (Directory.Exists(wsDir))
+                {
+                    foreach (string sess in Directory.GetDirectories(wsDir))
+                    {
+                        string att = Path.Combine(sess, "attachments");
+                        if (Directory.Exists(att))
+                            roots.Add(att);
+                    }
+                }
             }
-            else
+            else if (includeSessionAttachments)
             {
                 string sessionsDir = Path.Combine(root, "sessions");
                 if (Directory.Exists(sessionsDir))
@@ -139,7 +177,7 @@ public static class ImageAttachmentCleanup
                 {
                     continue;
                 }
-                bool expired = fi.LastWriteTimeUtc < cutoffUtc;
+                bool expired = deleteAll || fi.LastWriteTimeUtc < cutoffUtc;
                 report.ScannedFiles++;
                 report.ScannedBytes += fi.Length;
                 if (!expired)
@@ -174,8 +212,11 @@ public static class ImageAttachmentCleanup
         try
         {
             HaloLogger.App.Info(
-                $"[Image] TTL cleanup dryRun={dryRun} days={days} scanned={report.ScannedFiles} "
-                    + $"({report.ScannedBytes}B) expired={report.ExpiredFiles} ({report.ExpiredBytes}B) "
+                $"[Image] cleanup dryRun={dryRun} days={days} deleteAll={deleteAll} "
+                    + $"workspaceId={workspaceId ?? "-"} sessionId={sessionId ?? "-"} "
+                    + $"global={includeGlobalBlobs} sessions={includeSessionAttachments} "
+                    + $"scanned={report.ScannedFiles} ({report.ScannedBytes}B) "
+                    + $"expired={report.ExpiredFiles} ({report.ExpiredBytes}B) "
                     + $"deleted={report.DeletedFiles}"
             );
         }

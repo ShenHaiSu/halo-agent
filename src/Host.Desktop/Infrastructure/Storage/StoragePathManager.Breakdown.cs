@@ -29,19 +29,23 @@ public sealed partial class StoragePathManager
         foreach (var subDirectory in ManagedSubDirectories)
         {
             var (bytes, count) = SafeSumDirectory(Path.Combine(root, subDirectory));
+            bool isSessions = string.Equals(
+                subDirectory,
+                "sessions",
+                StringComparison.OrdinalIgnoreCase
+            );
+            var (sessionAttachmentBytes, sessionAttachmentFileCount) = isSessions
+                ? SafeSumSessionAttachments(Path.Combine(root, "sessions"))
+                : (0, 0);
             items.Add(
                 new StorageBreakdownItem
                 {
                     Name = subDirectory,
                     SizeBytes = bytes,
                     FileCount = count,
-                    DatabaseDetails = string.Equals(
-                        subDirectory,
-                        "sessions",
-                        StringComparison.OrdinalIgnoreCase
-                    )
-                        ? databaseDetails?.ToList()
-                        : null
+                    DatabaseDetails = isSessions ? databaseDetails?.ToList() : null,
+                    SessionAttachmentBytes = isSessions ? sessionAttachmentBytes : null,
+                    SessionAttachmentFileCount = isSessions ? sessionAttachmentFileCount : null
                 }
             );
             total += bytes;
@@ -85,6 +89,53 @@ public sealed partial class StoragePathManager
         {
             return false;
         }
+    }
+
+    /// <summary>汇总各会话 attachments 目录的物理占用；目录枚举异常吞掉继续，不向上抛。</summary>
+    private static (long Bytes, int Count) SafeSumSessionAttachments(string sessionsRoot)
+    {
+        long bytes = 0;
+        var count = 0;
+        if (!Directory.Exists(sessionsRoot))
+        {
+            return (0, 0);
+        }
+
+        try
+        {
+            foreach (string ws in Directory.GetDirectories(sessionsRoot))
+            {
+                try
+                {
+                    foreach (string sess in Directory.GetDirectories(ws))
+                    {
+                        var (attBytes, attCount) = SafeSumDirectory(
+                            Path.Combine(sess, "attachments")
+                        );
+                        bytes += attBytes;
+                        count += attCount;
+                    }
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    // 单个工作区目录遍历被拒：跳过，继续统计其余工作区。
+                }
+                catch (IOException)
+                {
+                    // 单个工作区目录枚举 IO 异常：跳过，继续统计其余工作区。
+                }
+            }
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // 会话根目录遍历被拒：按 0 计，不向上抛。
+        }
+        catch (IOException)
+        {
+            // 会话根目录枚举 IO 异常：按 0 计，不向上抛。
+        }
+
+        return (bytes, count);
     }
 
     internal static (long Bytes, int Count) SafeSumDirectory(string directory)
