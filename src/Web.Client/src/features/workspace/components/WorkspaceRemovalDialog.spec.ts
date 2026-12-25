@@ -21,11 +21,6 @@ const stubs = {
     props: ['value'],
     template: '<label><slot /></label>',
   },
-  'n-input': {
-    props: ['value'],
-    emits: ['update:value'],
-    template: '<input :value="value" @input="$emit(\'update:value\', $event.target.value)" />',
-  },
   'n-button': {
     props: ['disabled', 'loading'],
     emits: ['click'],
@@ -65,23 +60,17 @@ describe('工作区移除弹窗', () => {
     expect(text).not.toContain('不会删除磁盘文件');
   });
 
-  it('Purge 强确认：名称不匹配时确认禁用，匹配后才可提交', async () => {
+  it('Purge 模式切换后即可确认，无需输入名称', async () => {
     const wrapper = mountDialog();
     const confirm = wrapper.get('[data-testid="workspace-removal-confirm-btn"]');
     expect(confirm.attributes('disabled')).toBeUndefined();
 
     await wrapper.get('[data-testid="choose-purge"]').trigger('click');
-    expect(confirm.attributes('disabled')).toBeDefined();
-
-    const input = wrapper.get('[data-testid="workspace-removal-confirm-input"]');
-    await input.setValue('文件夹名');
-    expect(confirm.attributes('disabled')).toBeDefined();
-
-    await input.setValue('别名优先');
     expect(confirm.attributes('disabled')).toBeUndefined();
+    expect(wrapper.text()).toContain('此操作不可恢复');
     await confirm.trigger('click');
 
-    expect(wrapper.emitted('confirm')).toEqual([['purge', '别名优先']]);
+    expect(wrapper.emitted('confirm')).toEqual([['purge', '']]);
   });
 
   it('宿主不支持或 busy 时禁用确认入口', () => {
@@ -91,16 +80,5 @@ describe('工作区移除弹窗', () => {
 
     const busyWrapper = mountDialog({ busy: true });
     expect(busyWrapper.get('[data-testid="workspace-removal-confirm-btn"]').attributes('disabled')).toBeDefined();
-  });
-
-  it('切换模式时清空强确认输入，避免沿用上一次的名称', async () => {
-    const wrapper = mountDialog();
-    await wrapper.get('[data-testid="choose-purge"]').trigger('click');
-    const input = wrapper.get('[data-testid="workspace-removal-confirm-input"]') as ReturnType<typeof wrapper.get>;
-    await input.setValue('别名优先');
-
-    await wrapper.get('[data-testid="choose-unbind"]').trigger('click');
-    expect(wrapper.find('[data-testid="workspace-removal-confirm-input"]').exists()).toBe(false);
-    expect(wrapper.get('[data-testid="workspace-removal-confirm-btn"]').attributes('disabled')).toBeUndefined();
   });
 });

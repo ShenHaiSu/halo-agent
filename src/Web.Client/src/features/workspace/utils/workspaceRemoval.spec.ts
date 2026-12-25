@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import type { WorkspaceInfo, WorkspaceRemovalCommandResult } from '@shared/bridge/hostBridge';
-import { isRemovalConfirmed, removalConfirmName, removalFeedback } from './workspaceRemoval';
+import type { WorkspaceRemovalCommandResult } from '@shared/bridge/hostBridge';
+import { removalFeedback } from './workspaceRemoval';
 
 function result(overrides: Partial<WorkspaceRemovalCommandResult> = {}): WorkspaceRemovalCommandResult {
   return {
@@ -16,21 +16,7 @@ function result(overrides: Partial<WorkspaceRemovalCommandResult> = {}): Workspa
   };
 }
 
-describe('工作区移除文案与确认规则', () => {
-  it('别名优先，空别名回退文件夹名', () => {
-    expect(removalConfirmName({ name: '文件夹名', alias: '别名优先' } as WorkspaceInfo)).toBe('别名优先');
-    expect(removalConfirmName({ name: '文件夹名', alias: '  ' } as WorkspaceInfo)).toBe('文件夹名');
-    expect(removalConfirmName(null)).toBe('');
-  });
-
-  it('解绑无需强确认，彻底删除要求完全匹配且非空', () => {
-    const ws = { name: '文件夹名', alias: '别名优先' } as WorkspaceInfo;
-    expect(isRemovalConfirmed('unbind', ws, '')).toBe(true);
-    expect(isRemovalConfirmed('purge', ws, '')).toBe(false);
-    expect(isRemovalConfirmed('purge', ws, '别名')).toBe(false);
-    expect(isRemovalConfirmed('purge', ws, '别名优先')).toBe(true);
-  });
-
+describe('工作区移除反馈文案', () => {
   it('每种后端结果都有对应反馈，且不使用误导性“不删磁盘文件”文案', () => {
     expect(removalFeedback(result()).text).toContain('空 .haloagent 已清理');
     expect(removalFeedback(result({ haloAgent: 'retained' })).text).toContain('已保留');

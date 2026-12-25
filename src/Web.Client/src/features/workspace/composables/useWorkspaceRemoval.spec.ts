@@ -84,20 +84,14 @@ describe('工作区双模式交互', () => {
     expect(messageMock.warning).toHaveBeenCalledWith('至少需要保留一个工作区');
   });
 
-  it('Purge 必须完全匹配显示名，名称错误或为空时确认不可用', async () => {
+  it('切到 purge 后直接确认提交', async () => {
     seedStore();
     const removal = useWorkspaceRemoval();
     removal.requestRemoval(firstId);
     removal.setMode('purge');
 
-    expect(removal.confirmValid.value).toBe(false);
-    await removal.confirmRemoval('purge', '');
-    expect(bridgeMock.removeWorkspaceV2).not.toHaveBeenCalled();
-
-    await removal.confirmRemoval('purge', '文件夹名');
-    expect(bridgeMock.removeWorkspaceV2).not.toHaveBeenCalled();
-
-    await removal.confirmRemoval('purge', displayName);
+    expect(removal.confirmValid.value).toBe(true);
+    await removal.confirmRemoval('purge');
     expect(bridgeMock.removeWorkspaceV2).toHaveBeenCalledWith(firstId, 'purge');
   });
 

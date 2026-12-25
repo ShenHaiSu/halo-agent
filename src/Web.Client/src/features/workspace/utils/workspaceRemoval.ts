@@ -1,22 +1,4 @@
-import type { WorkspaceInfo, WorkspaceRemovalCommandResult, WorkspaceRemovalMode } from '@shared/bridge/hostBridge';
-
-/** 强确认使用界面显示名：别名优先，空则回退文件夹名。 */
-export function removalConfirmName(workspace: WorkspaceInfo | null | undefined): string {
-  if (!workspace) return '';
-  const alias = (workspace.alias ?? '').trim();
-  return alias || (workspace.name ?? '').trim();
-}
-
-/** Purge 必须完全匹配且非空；解绑无需强确认。 */
-export function isRemovalConfirmed(
-  mode: WorkspaceRemovalMode,
-  workspace: WorkspaceInfo | null | undefined,
-  input: string | null | undefined
-): boolean {
-  if (mode !== 'purge') return true;
-  const expected = removalConfirmName(workspace);
-  return expected.length > 0 && (input ?? '').trim() === expected;
-}
+import type { WorkspaceRemovalCommandResult } from '@shared/bridge/hostBridge';
 
 export interface RemovalFeedback {
   level: 'success' | 'warning' | 'error' | 'info';

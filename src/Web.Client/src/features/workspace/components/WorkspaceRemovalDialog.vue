@@ -31,20 +31,7 @@
         </div>
       </n-radio-group>
 
-      <div v-if="selectedMode === 'purge'" class="space-y-2">
-        <n-alert type="error" :bordered="false">此操作不可恢复，请确认已备份需要保留的数据。</n-alert>
-        <label class="block text-[11px] text-secondary" for="workspace-removal-confirm">
-          输入工作区名称「{{ displayName }}」以确认彻底删除
-        </label>
-        <n-input
-          id="workspace-removal-confirm"
-          :value="confirmText"
-          :disabled="busy || !canRemove"
-          placeholder="请输入工作区显示名称"
-          data-testid="workspace-removal-confirm-input"
-          @update:value="onConfirmTextChange"
-        />
-      </div>
+      <n-alert v-if="selectedMode === 'purge'" type="error" :bordered="false"> 此操作不可恢复，请确认已备份需要保留的数据。 </n-alert>
     </div>
 
     <template #footer>
@@ -55,7 +42,7 @@
           :disabled="!canConfirm"
           :loading="busy"
           data-testid="workspace-removal-confirm-btn"
-          @click="emit('confirm', selectedMode, confirmText)"
+          @click="emit('confirm', selectedMode, '')"
         >
           {{ selectedMode === 'purge' ? '彻底删除' : '仅从列表移除' }}
         </n-button>
@@ -66,7 +53,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import type { WorkspaceInfo, WorkspaceRemovalMode } from '@shared/bridge/hostBridge';
-import { isRemovalConfirmed, removalConfirmName } from '../utils/workspaceRemoval';
 
 const props = defineProps<{
   open: boolean;
@@ -81,28 +67,20 @@ const emit = defineEmits<{
 }>();
 
 const selectedMode = ref<WorkspaceRemovalMode>('unbind');
-const confirmText = ref('');
-const displayName = computed(() => removalConfirmName(props.workspace));
-const canConfirm = computed(
-  () => props.canRemove && !props.busy && isRemovalConfirmed(selectedMode.value, props.workspace, confirmText.value)
-);
+const displayName = computed(() => props.workspace?.alias?.trim() || props.workspace?.name?.trim() || '');
+const canConfirm = computed(() => props.canRemove && !props.busy);
 
 watch(
   () => props.open,
   (open) => {
     if (!open) return;
     selectedMode.value = 'unbind';
-    confirmText.value = '';
   }
 );
 
 function onModeChange(value: WorkspaceRemovalMode): void {
   if (props.busy) return;
   selectedMode.value = value;
-  confirmText.value = '';
-}
-function onConfirmTextChange(value: string): void {
-  if (!props.busy) confirmText.value = value;
 }
 function onShowChange(value: boolean): void {
   if (!value) emit('cancel');
