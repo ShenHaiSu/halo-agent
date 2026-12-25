@@ -91,7 +91,14 @@ export interface HostBridgeApi {
   /** 按 mtime 清理过期工具备份（保留天数 1..365）；旧宿主缺失时由 transport 探测禁用。 */
   cleanupExpiredToolBackups: (retentionDays: number) => Promise<BridgeResponse<BackupCleanupResult>>;
   getRecentHostEvents: (limit?: number) => Promise<BridgeResponse<StorageEventDto[]>>;
-  cleanupImageAttachments: (retentionDays?: number, dryRun?: boolean) => Promise<BridgeResponse<string>>;
+  cleanupImageAttachments: (
+    retentionDays?: number,
+    dryRun?: boolean,
+    workspaceId?: string | null,
+    deleteAll?: boolean,
+    includeGlobalBlobs?: boolean,
+    includeSessionAttachments?: boolean
+  ) => Promise<BridgeResponse<string>>;
 
   // Stage 02
   getNetworkSettings: () => Promise<BridgeResponse<GlobalNetworkSettings>>;

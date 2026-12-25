@@ -178,10 +178,27 @@ export function createSystemApi(
         return { ok: false, code: 'STORAGE_UNSUPPORTED', message: '历史事件通道不可用' };
       }
     },
-    async cleanupImageAttachments(retentionDays = 30, dryRun = true) {
+    async cleanupImageAttachments(
+      retentionDays = 30,
+      dryRun = true,
+      workspaceId?: string | null,
+      deleteAll = false,
+      includeGlobalBlobs = true,
+      includeSessionAttachments = true
+    ) {
       try {
         if (!t.supports('cleanupImageAttachments')) return { ok: false, code: 'STORAGE_UNSUPPORTED', message: '附件清理通道不可用' };
-        return normalizeBridgePayload<BridgeResponse<string>>(await t.call('cleanupImageAttachments', retentionDays, dryRun));
+        return normalizeBridgePayload<BridgeResponse<string>>(
+          await t.call(
+            'cleanupImageAttachments',
+            retentionDays,
+            dryRun,
+            workspaceId ?? null,
+            deleteAll,
+            includeGlobalBlobs,
+            includeSessionAttachments
+          )
+        );
       } catch (e) {
         console.warn('[bridge] cleanupImageAttachments unsupported:', (e as Error)?.message ?? e);
         return { ok: false, code: 'STORAGE_UNSUPPORTED', message: '附件清理通道不可用' };

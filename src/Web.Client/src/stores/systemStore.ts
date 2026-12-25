@@ -163,8 +163,22 @@ export const useSystemStore = defineStore('system', () => {
     return res;
   }
 
-  async function cleanupImageAttachments(retentionDays = 30, dryRun = true) {
-    return getHostBridge().cleanupImageAttachments(retentionDays, dryRun);
+  async function cleanupImageAttachments(
+    retentionDays = 30,
+    dryRun = true,
+    workspaceId?: string | null,
+    deleteAll = false,
+    includeGlobalBlobs = true,
+    includeSessionAttachments = true
+  ) {
+    return getHostBridge().cleanupImageAttachments(
+      retentionDays,
+      dryRun,
+      workspaceId ?? null,
+      deleteAll,
+      includeGlobalBlobs,
+      includeSessionAttachments
+    );
   }
 
   function setupEventListeners() {

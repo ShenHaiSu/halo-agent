@@ -69,6 +69,10 @@ export interface StorageBreakdownItem {
   fileCount: number;
   /** 仅 sessions 行填充；缺失时老界面忽略。 */
   databaseDetails?: WorkspaceDatabaseStorageDetail[] | null;
+  /** 仅 sessions 行填充：各会话 attachments 目录的物理字节总和。 */
+  sessionAttachmentBytes?: number | null;
+  /** 仅 sessions 行填充：各会话 attachments 目录的文件总数。 */
+  sessionAttachmentFileCount?: number | null;
 }
 
 /** 单个工作区历史库的页级存储明细：逻辑占用与物理文件的双口径对照。 */

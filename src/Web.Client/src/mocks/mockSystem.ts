@@ -226,13 +226,28 @@ export function mockSystemMethods(s: MockState): Partial<HostBridgeApi> {
         message: `近期事件上限 ${limit}`,
       };
     },
-    async cleanupImageAttachments(retentionDays = 30, dryRun = true) {
+    async cleanupImageAttachments(
+      retentionDays = 30,
+      dryRun = true,
+      workspaceId?: string | null,
+      deleteAll = false,
+      includeGlobalBlobs = true,
+      includeSessionAttachments = true
+    ) {
+      const scoped = !!workspaceId?.trim();
+      const scannedFiles =
+        !scoped && !includeGlobalBlobs && !includeSessionAttachments
+          ? 0
+          : scoped || (includeGlobalBlobs && includeSessionAttachments)
+            ? 12
+            : 6;
+      const expiredFiles = deleteAll ? scannedFiles : scannedFiles > 0 ? Math.min(3, scannedFiles) : 0;
       const report = {
-        scannedFiles: 12,
-        scannedBytes: 4096,
-        expiredFiles: 3,
-        expiredBytes: 1024,
-        deletedFiles: dryRun ? 0 : 3,
+        scannedFiles,
+        scannedBytes: scannedFiles > 0 ? 4096 : 0,
+        expiredFiles,
+        expiredBytes: expiredFiles > 0 ? 1024 : 0,
+        deletedFiles: dryRun ? 0 : expiredFiles,
         dryRun,
         retentionDays,
       };

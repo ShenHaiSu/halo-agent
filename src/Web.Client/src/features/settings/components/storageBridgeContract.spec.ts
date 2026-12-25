@@ -24,7 +24,7 @@ describe('存储增强桥契约一致性', () => {
 
     call.mockResolvedValue({ ok: true, data: '{}' });
     await api.cleanupImageAttachments(10, false);
-    expect(call).toHaveBeenLastCalledWith('cleanupImageAttachments', 10, false);
+    expect(call).toHaveBeenLastCalledWith('cleanupImageAttachments', 10, false, null, false, true, true);
 
     call.mockResolvedValue({ ok: true, data: { rootPath: 'D:\\Data', totalBytes: 0, items: [] } });
     await api.getStorageBreakdown();
@@ -41,6 +41,37 @@ describe('存储增强桥契约一致性', () => {
     call.mockResolvedValue({ ok: true, data: [] });
     await api.getRecentHostEvents(5);
     expect(call).toHaveBeenLastCalledWith('getRecentHostEvents', 5);
+  });
+
+  it('附件清理的工作区、全清与作用域开关参数原样透传', async () => {
+    const call = vi.fn().mockResolvedValue({ ok: true, data: '{}' });
+    const api = createSystemApi(fakeTransport(call));
+
+    await api.cleanupImageAttachments(30, false, 'ws_target', true, false, true);
+    expect(call).toHaveBeenLastCalledWith('cleanupImageAttachments', 30, false, 'ws_target', true, false, true);
+
+    await api.cleanupImageAttachments(30, true, null, false, true, false);
+    expect(call).toHaveBeenLastCalledWith('cleanupImageAttachments', 30, true, null, false, true, false);
+
+    await api.cleanupImageAttachments(14, false, null, true, true, false);
+    expect(call).toHaveBeenLastCalledWith('cleanupImageAttachments', 14, false, null, true, true, false);
+  });
+
+  it('全局 blob 统计、按天数清理与一键清空的默认及显式参数透传一致', async () => {
+    const call = vi.fn().mockResolvedValue({ ok: true, data: '{}' });
+    const api = createSystemApi(fakeTransport(call));
+
+    await api.cleanupImageAttachments();
+    expect(call).toHaveBeenLastCalledWith('cleanupImageAttachments', 30, true, null, false, true, true);
+
+    await api.cleanupImageAttachments(30, true, null, false, true, false);
+    expect(call).toHaveBeenLastCalledWith('cleanupImageAttachments', 30, true, null, false, true, false);
+
+    await api.cleanupImageAttachments(14, false, null, false, true, false);
+    expect(call).toHaveBeenLastCalledWith('cleanupImageAttachments', 14, false, null, false, true, false);
+
+    await api.cleanupImageAttachments(30, false, null, true, true, false);
+    expect(call).toHaveBeenLastCalledWith('cleanupImageAttachments', 30, false, null, true, true, false);
   });
 
   it('后端不支持新方法时返回 ok=false 而不抛', async () => {
@@ -68,6 +99,12 @@ describe('存储增强桥契约一致性', () => {
     const report = JSON.parse(cleanup.data ?? '{}');
     expect(report.expiredFiles).toBe(3);
     expect(report.dryRun).toBe(false);
+
+    const scopedCleanup = await api.cleanupImageAttachments(30, false, 'ws_target', true, false, true);
+    expect(scopedCleanup.ok).toBe(true);
+    const scopedReport = JSON.parse(scopedCleanup.data ?? '{}');
+    expect(scopedReport.scannedFiles).toBe(scopedReport.expiredFiles);
+    expect(scopedReport.deletedFiles).toBe(scopedReport.scannedFiles);
 
     const breakdown = await api.getStorageBreakdown();
     expect(breakdown.ok).toBe(true);
