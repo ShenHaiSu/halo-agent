@@ -119,3 +119,149 @@ describe('存储增强桥契约一致性', () => {
     expect(backupCleanup.data?.success).toBe(true);
   });
 });
+
+describe('孤儿历史库桥方法契约', () => {
+  it('三个新方法以 camelCase 直调并原样透传参数', async () => {
+    const call = vi.fn().mockResolvedValue({ ok: true, data: {} });
+    const api = createSystemApi(fakeTransport(call));
+
+    await api.scanOrphanWorkspaceHistory();
+    await api.deleteOrphanWorkspaceHistory('ws_0123456789');
+    await api.snoozeOrphanWorkspaceHistory('ws_0123456789', 7);
+    await api.snoozeOrphanWorkspaceHistory('ws_0123456789', 0);
+
+    expect(call.mock.calls.map((c) => c[0])).toEqual([
+      'scanOrphanWorkspaceHistory',
+      'deleteOrphanWorkspaceHistory',
+      'snoozeOrphanWorkspaceHistory',
+      'snoozeOrphanWorkspaceHistory',
+    ]);
+    expect(call).toHaveBeenNthCalledWith(1, 'scanOrphanWorkspaceHistory');
+    expect(call).toHaveBeenNthCalledWith(2, 'deleteOrphanWorkspaceHistory', 'ws_0123456789');
+    expect(call).toHaveBeenNthCalledWith(3, 'snoozeOrphanWorkspaceHistory', 'ws_0123456789', 7);
+    expect(call).toHaveBeenNthCalledWith(4, 'snoozeOrphanWorkspaceHistory', 'ws_0123456789', 0);
+  });
+
+  it('supports=false 时三方法零报错返回 ORPHAN_HISTORY_UNSUPPORTED 且不发桥调用', async () => {
+    const call = vi.fn();
+    const api = createSystemApi(fakeTransport(call, false));
+
+    const scan = await api.scanOrphanWorkspaceHistory();
+    const del = await api.deleteOrphanWorkspaceHistory('ws_0123456789');
+    const snooze = await api.snoozeOrphanWorkspaceHistory('ws_0123456789', 7);
+
+    for (const res of [scan, del, snooze]) {
+      expect(res.ok).toBe(false);
+      expect(res.code).toBe('ORPHAN_HISTORY_UNSUPPORTED');
+    }
+    expect(call).not.toHaveBeenCalled();
+  });
+
+  it('normalizeBridgePayload 把 PascalCase 与 Date 回包归一为 camelCase ISO 字符串', async () => {
+    const call = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        data: {
+          Items: [
+            {
+              WorkspaceId: 'ws_0123456789',
+              SizeBytes: 128,
+              ConsecutiveFailureCount: 1,
+              ForceAlert: false,
+            },
+          ],
+          Snoozes: {},
+          ScannedAtUtc: new Date('2026-12-25T00:00:00.000Z'),
+          SkippedReason: null,
+        },
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        data: {
+          Deleted: false,
+          AlreadyAbsent: false,
+          WorkspaceId: 'ws_0123456789',
+          FailedPaths: ['D:\\Data\\sessions\\ws_0123456789'],
+          ConsecutiveFailureCount: 2,
+          ForceAlert: false,
+          ErrorCode: 'SESSION_DELETE_FAILED',
+        },
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        data: {
+          WorkspaceId: 'ws_0123456789',
+          Days: 7,
+          SnoozedUntilUtc: new Date('2027-01-01T00:00:00.000Z'),
+        },
+      });
+    const api = createSystemApi(fakeTransport(call));
+
+    const scan = await api.scanOrphanWorkspaceHistory();
+    expect(scan.ok).toBe(true);
+    expect(scan.data).toMatchObject({
+      items: [
+        {
+          workspaceId: 'ws_0123456789',
+          sizeBytes: 128,
+          consecutiveFailureCount: 1,
+          forceAlert: false,
+        },
+      ],
+      scannedAtUtc: '2026-12-25T00:00:00.000Z',
+      skippedReason: null,
+    });
+
+    const del = await api.deleteOrphanWorkspaceHistory('ws_0123456789');
+    expect(del.ok).toBe(true);
+    expect(del.data).toMatchObject({
+      deleted: false,
+      alreadyAbsent: false,
+      workspaceId: 'ws_0123456789',
+      failedPaths: ['D:\\Data\\sessions\\ws_0123456789'],
+      consecutiveFailureCount: 2,
+      forceAlert: false,
+      errorCode: 'SESSION_DELETE_FAILED',
+    });
+
+    const snooze = await api.snoozeOrphanWorkspaceHistory('ws_0123456789', 7);
+    expect(snooze.ok).toBe(true);
+    expect(snooze.data).toMatchObject({
+      workspaceId: 'ws_0123456789',
+      days: 7,
+      snoozedUntilUtc: '2027-01-01T00:00:00.000Z',
+    });
+  });
+
+  it('mock 实现三个新方法且经 MockTransport 回包与真实形状一致', async () => {
+    const mockApi = mockSystemMethods({ mockDataRoot: 'D:\\Data' } as never);
+    expect(typeof mockApi.scanOrphanWorkspaceHistory).toBe('function');
+    expect(typeof mockApi.deleteOrphanWorkspaceHistory).toBe('function');
+    expect(typeof mockApi.snoozeOrphanWorkspaceHistory).toBe('function');
+
+    const api = createSystemApi(new MockTransport(mockApi as HostBridgeApi));
+    const scan = await api.scanOrphanWorkspaceHistory();
+    expect(scan.ok).toBe(true);
+    expect(scan.data).toMatchObject({ items: [], snoozes: {} });
+    expect(Number.isNaN(Date.parse(scan.data?.scannedAtUtc ?? ''))).toBe(false);
+
+    const del = await api.deleteOrphanWorkspaceHistory('ws_0123456789');
+    expect(del.ok).toBe(true);
+    expect(del.data).toMatchObject({
+      deleted: true,
+      alreadyAbsent: true,
+      workspaceId: 'ws_0123456789',
+      failedPaths: [],
+      consecutiveFailureCount: 0,
+      forceAlert: false,
+      errorCode: null,
+    });
+
+    const snooze = await api.snoozeOrphanWorkspaceHistory('ws_0123456789', 7);
+    expect(snooze.ok).toBe(true);
+    expect(snooze.data?.workspaceId).toBe('ws_0123456789');
+    expect(snooze.data?.days).toBe(7);
+    expect(Number.isNaN(Date.parse(snooze.data?.snoozedUntilUtc ?? ''))).toBe(false);
+  });
+});

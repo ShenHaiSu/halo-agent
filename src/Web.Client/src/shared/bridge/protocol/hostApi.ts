@@ -2,6 +2,9 @@
 import type {
   BackupCleanupResult,
   BridgeResponse,
+  OrphanWorkspaceHistoryDeleteResult,
+  OrphanWorkspaceHistoryScanResult,
+  OrphanWorkspaceHistorySnoozeResult,
   StorageBreakdown,
   StorageConfigInfo,
   StorageEventDto,
@@ -82,6 +85,12 @@ export interface HostBridgeApi {
   writeDiagnosticLog: (channel: string, message: string) => Promise<BridgeResponse<boolean>>;
   setWindowTitle: (title: string) => Promise<BridgeResponse<boolean>>;
   getStorageBreakdown: () => Promise<BridgeResponse<StorageBreakdown>>;
+  /** 只读扫描未登记工作区历史库；旧宿主缺失时由 transport 探测降级。 */
+  scanOrphanWorkspaceHistory: () => Promise<BridgeResponse<OrphanWorkspaceHistoryScanResult>>;
+  /** 确认后删除单个孤儿历史库目录；领域失败信封保留 data 明细。 */
+  deleteOrphanWorkspaceHistory: (workspaceId: string) => Promise<BridgeResponse<OrphanWorkspaceHistoryDeleteResult>>;
+  /** 按工作区静默启动角标 1 / 7 / 30 天，days=0 清除静默。 */
+  snoozeOrphanWorkspaceHistory: (workspaceId: string, days: number) => Promise<BridgeResponse<OrphanWorkspaceHistorySnoozeResult>>;
   /** 手动压实工作区历史库；旧宿主缺失时由 transport 探测禁用。 */
   compactWorkspaceHistory: (workspaceId: string) => Promise<BridgeResponse<WorkspaceCompactionResult>>;
   /** 手动清理工作区历史库备份；旧宿主缺失时由 transport 探测禁用。 */

@@ -149,6 +149,42 @@ export interface StorageMigrationResult {
   message: string;
 }
 
+/** 未登记工作区历史库目录的只读诊断项。 */
+export interface OrphanWorkspaceHistoryItem {
+  workspaceId: string;
+  databasePath: string;
+  sizeBytes: number;
+  detectedAtUtc: string;
+  consecutiveFailureCount: number;
+  forceAlert: boolean;
+}
+
+/** 扫描快照：items 由后端按索引差集算出，snoozes 为后端静默状态投影（键为小写 workspaceId）。 */
+export interface OrphanWorkspaceHistoryScanResult {
+  items: OrphanWorkspaceHistoryItem[];
+  snoozes: Record<string, { snoozedUntilUtc: string; days: number }>;
+  scannedAtUtc: string;
+  skippedReason?: string | null;
+}
+
+/** 删除结果：领域失败时信封 ok=false 但保留 data 明细（failedPaths / errorCode）。 */
+export interface OrphanWorkspaceHistoryDeleteResult {
+  deleted: boolean;
+  alreadyAbsent: boolean;
+  workspaceId: string;
+  failedPaths: string[];
+  consecutiveFailureCount: number;
+  forceAlert: boolean;
+  errorCode?: string | null;
+  message?: string | null;
+}
+
+export interface OrphanWorkspaceHistorySnoozeResult {
+  workspaceId: string;
+  days: number;
+  snoozedUntilUtc: string;
+}
+
 export interface HostEventEnvelope<T = unknown> {
   type: string;
   payload: T;

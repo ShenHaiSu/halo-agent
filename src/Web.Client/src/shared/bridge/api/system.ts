@@ -5,6 +5,9 @@ import type {
   BackupCleanupResult,
   BridgeResponse,
   HostBridgeApi,
+  OrphanWorkspaceHistoryDeleteResult,
+  OrphanWorkspaceHistoryScanResult,
+  OrphanWorkspaceHistorySnoozeResult,
   SkillMemoryDetail,
   SkillMemoryKind,
   SkillMemoryListItem,
@@ -47,6 +50,9 @@ export function createSystemApi(
   | 'writeDiagnosticLog'
   | 'setWindowTitle'
   | 'getStorageBreakdown'
+  | 'scanOrphanWorkspaceHistory'
+  | 'deleteOrphanWorkspaceHistory'
+  | 'snoozeOrphanWorkspaceHistory'
   | 'compactWorkspaceHistory'
   | 'deleteWorkspaceBackup'
   | 'cleanupAllToolBackups'
@@ -126,6 +132,25 @@ export function createSystemApi(
         console.warn('[bridge] getStorageBreakdown unsupported:', (e as Error)?.message ?? e);
         return { ok: false, code: 'STORAGE_UNSUPPORTED', message: '存储分布通道不可用' };
       }
+    },
+    async scanOrphanWorkspaceHistory() {
+      if (!t.supports('scanOrphanWorkspaceHistory'))
+        return { ok: false, code: 'ORPHAN_HISTORY_UNSUPPORTED', message: '孤儿历史库通道不可用' };
+      return normalizeBridgePayload<BridgeResponse<OrphanWorkspaceHistoryScanResult>>(await t.call('scanOrphanWorkspaceHistory'));
+    },
+    async deleteOrphanWorkspaceHistory(workspaceId: string) {
+      if (!t.supports('deleteOrphanWorkspaceHistory'))
+        return { ok: false, code: 'ORPHAN_HISTORY_UNSUPPORTED', message: '孤儿历史库通道不可用' };
+      return normalizeBridgePayload<BridgeResponse<OrphanWorkspaceHistoryDeleteResult>>(
+        await t.call('deleteOrphanWorkspaceHistory', workspaceId ?? '')
+      );
+    },
+    async snoozeOrphanWorkspaceHistory(workspaceId: string, days: number) {
+      if (!t.supports('snoozeOrphanWorkspaceHistory'))
+        return { ok: false, code: 'ORPHAN_HISTORY_UNSUPPORTED', message: '孤儿历史库通道不可用' };
+      return normalizeBridgePayload<BridgeResponse<OrphanWorkspaceHistorySnoozeResult>>(
+        await t.call('snoozeOrphanWorkspaceHistory', workspaceId ?? '', days)
+      );
     },
     async compactWorkspaceHistory(workspaceId: string) {
       try {

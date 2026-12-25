@@ -189,6 +189,27 @@ export function mockSystemMethods(s: MockState): Partial<HostBridgeApi> {
         },
       };
     },
+    async scanOrphanWorkspaceHistory() {
+      return { ok: true, data: { items: [], snoozes: {}, scannedAtUtc: new Date().toISOString(), skippedReason: null } };
+    },
+    async deleteOrphanWorkspaceHistory(workspaceId: string) {
+      return {
+        ok: true,
+        data: {
+          deleted: true,
+          alreadyAbsent: true,
+          workspaceId,
+          failedPaths: [],
+          consecutiveFailureCount: 0,
+          forceAlert: false,
+          errorCode: null,
+          message: null,
+        },
+      };
+    },
+    async snoozeOrphanWorkspaceHistory(workspaceId: string, days: number) {
+      return { ok: true, data: { workspaceId, days, snoozedUntilUtc: new Date(Date.now() + days * 86400000).toISOString() } };
+    },
     async compactWorkspaceHistory(workspaceId: string) {
       return {
         ok: true,
