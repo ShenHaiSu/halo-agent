@@ -195,7 +195,7 @@
                 filterable
                 clearable
                 :options="maintenanceWorkspaceOptions"
-                placeholder="选择或搜索工作区（名称 / ID），默认首个已测量工作区"
+                placeholder="选择或搜索工作区（名称 / ID），维护默认首个已测量工作区，彻底删除需显式选择"
                 class="min-w-52 flex-1"
                 data-testid="maintenance-workspace-input"
               />
@@ -203,7 +203,7 @@
                 size="small"
                 secondary
                 :loading="compacting"
-                :disabled="!canCompact || compacting || cleaningBackup || !activeMaintenanceWorkspaceId"
+                :disabled="!canCompact || busy || !activeMaintenanceWorkspaceId || directPurge.busy"
                 data-testid="compact-history-btn"
                 @click="handleCompactHistory"
               >
@@ -213,11 +213,40 @@
                 size="small"
                 secondary
                 :loading="cleaningBackup"
-                :disabled="!canDeleteBackup || compacting || cleaningBackup || !activeMaintenanceWorkspaceId"
+                :disabled="!canDeleteBackup || busy || !activeMaintenanceWorkspaceId || directPurge.busy"
                 data-testid="cleanup-backup-btn"
                 @click="handleCleanupBackup"
               >
                 清理备份…
+              </n-button>
+              <n-button
+                size="small"
+                secondary
+                type="warning"
+                :loading="cleaningWorkspaceAttachments"
+                :disabled="!canCleanupAttachments || busy || !activeMaintenanceWorkspaceId || directPurge.busy"
+                data-testid="cleanup-workspace-attachments-btn"
+                @click="handleCleanupWorkspaceAttachments"
+              >
+                清理工作区图片附件…
+              </n-button>
+              <n-button
+                size="small"
+                type="error"
+                :ghost="!isDirectPurgeArmed"
+                :loading="directPurge.busy"
+                :disabled="!directPurge.canRemove || !maintenanceWorkspaceId || directPurge.busy || busy"
+                :data-armed="isDirectPurgeArmed ? 'true' : 'false'"
+                :title="
+                  isDirectPurgeArmed
+                    ? '再次点击彻底删除（3s 内有效，含全部会话数据与 .haloagent）'
+                    : '点击一次进入确认，再次点击彻底删除工作区'
+                "
+                data-testid="settings-workspace-purge-btn"
+                @click="handleDirectPurgeClick"
+              >
+                <template #icon><Trash2 class="w-3.5 h-3.5" /></template>
+                {{ isDirectPurgeArmed ? '再次点击彻底删除' : '彻底删除工作区' }}
               </n-button>
             </div>
             <div v-if="!canCompact || !canDeleteBackup" class="text-[11px] text-secondary" data-testid="maintenance-unsupported-tip">
@@ -362,8 +391,9 @@
         </div>
       </div>
     </n-card>
-    <!-- 4. 用量库状态 + 附件清理 -->
+    <!-- 4. 用量库状态 + 图片附件存储清理 -->
     <StorageDiagnosticCard />
+    <AttachmentCleanupCard :breakdown="breakdown" @refreshed="loadBreakdown" />
 
     <!-- 5. 最近存储事件（内存态 + 可加载持久历史） -->
     <StorageEventTimelineCard />
@@ -455,7 +485,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
+import { ref, reactive, computed, watch, onMounted, onUnmounted } from 'vue';
 import { useMessage, useDialog } from 'naive-ui';
 import {
   FolderSync,
@@ -495,6 +525,8 @@ import {
   sortWorkspaceStorageByOccupancy,
 } from '../composables/workspaceStorageList';
 import { copyTextToClipboard } from '@features/session/utils/historyAnchor';
+import { useWorkspaceDirectPurge } from '@features/settings/composables/useWorkspaceDirectPurge';
+import AttachmentCleanupCard from './AttachmentCleanupCard.vue';
 import StorageDiagnosticCard from './StorageDiagnosticCard.vue';
 import StorageEventTimelineCard from './StorageEventTimelineCard.vue';
 
@@ -503,18 +535,22 @@ const workspaceStore = useWorkspaceStore();
 const message = useMessage();
 const dialog = useDialog();
 const maintenance = useStorageMaintenance();
-const { compacting, cleaningBackup, cleaningAllBackup, cleaningExpiredBackup, canCompact, canDeleteBackup, canCleanupBackup, busy } =
-  maintenance;
+const {
+  compacting,
+  cleaningBackup,
+  cleaningAllBackup,
+  cleaningExpiredBackup,
+  cleaningWorkspaceAttachments,
+  canCompact,
+  canDeleteBackup,
+  canCleanupBackup,
+  canCleanupAttachments,
+  busy,
+} = maintenance;
 const maintenanceWorkspaceId = ref('');
 
 const databaseDetails = computed(() => selectDatabaseDetails(breakdown.value));
 const maintenanceSummary = computed(() => summarizeDatabaseDetails(databaseDetails.value));
-const activeMaintenanceWorkspaceId = computed(() => {
-  const input = (maintenanceWorkspaceId.value ?? '').trim();
-  if (input) return input;
-  const firstMeasured = databaseDetails.value.find((d) => d.measured);
-  return firstMeasured?.workspaceId ?? databaseDetails.value[0]?.workspaceId ?? '';
-});
 
 const storageSearchQuery = ref('');
 const storageListExpanded = ref(false);
@@ -535,15 +571,34 @@ interface WorkspaceOption {
   value: string;
 }
 
-const maintenanceWorkspaceOptions = computed<WorkspaceOption[]>(() =>
-  sortedDatabaseDetails.value.map((d) => {
-    const title = displayNameOf(d.workspaceId, workspaceNameMap.value);
-    return {
-      label: title === d.workspaceId ? d.workspaceId : `${title}（${d.workspaceId}）`,
-      value: d.workspaceId,
-    };
-  })
-);
+// 维护与彻底删除共用同一工作区列表：以全部工作区为主，合并历史库明细中尚未登记的 id。
+const maintenanceWorkspaceOptions = computed<WorkspaceOption[]>(() => {
+  const occupancyOrder = new Map(sortedDatabaseDetails.value.map((d, index) => [d.workspaceId, index]));
+  const workspaceIds = new Set<string>();
+  for (const ws of workspaceStore.workspaces || []) {
+    if (ws.id) workspaceIds.add(ws.id);
+  }
+  for (const d of databaseDetails.value) {
+    if (d.workspaceId) workspaceIds.add(d.workspaceId);
+  }
+  return [...workspaceIds]
+    .sort((a, b) => (occupancyOrder.get(a) ?? Number.MAX_SAFE_INTEGER) - (occupancyOrder.get(b) ?? Number.MAX_SAFE_INTEGER))
+    .map((id) => {
+      const title = displayNameOf(id, workspaceNameMap.value);
+      return { label: title === id ? id : `${title}（${id}）`, value: id };
+    });
+});
+
+const activeMaintenanceWorkspaceId = computed(() => {
+  const input = (maintenanceWorkspaceId.value ?? '').trim();
+  if (input && maintenanceWorkspaceOptions.value.some((option) => option.value === input)) return input;
+  const firstMeasured = databaseDetails.value.find((d) => d.measured);
+  return firstMeasured?.workspaceId ?? databaseDetails.value[0]?.workspaceId ?? '';
+});
+
+const directPurge = reactive(useWorkspaceDirectPurge());
+const isDirectPurgeArmed = computed(() => directPurge.armedId === maintenanceWorkspaceId.value && !!maintenanceWorkspaceId.value);
+watch(maintenanceWorkspaceId, () => directPurge.cancel());
 
 const showMigrationDialog = ref(false);
 const pendingTargetPath = ref('');
@@ -792,6 +847,41 @@ function handleCleanupBackup() {
       }
     },
   });
+}
+
+function handleCleanupWorkspaceAttachments(): void {
+  const target = activeMaintenanceWorkspaceId.value;
+  if (!target) {
+    message.warning('请先选择要维护的工作区 ID');
+    return;
+  }
+  dialog.warning({
+    title: '清理工作区图片附件',
+    content: `将删除工作区 ${target} 下各会话 attachments 目录中的全部图片附件（不含全局 blob 区）。该工作区历史消息中的图片将无法再显示，确认继续？`,
+    positiveText: '确认清理',
+    negativeText: '取消',
+    onPositiveClick: async () => {
+      const res = await maintenance.cleanupWorkspaceAttachments(target, false);
+      if (res.ok && res.data) {
+        message.success(`已清理 ${res.data.deletedFiles} 个附件，释放 ${formatBytes(res.data.expiredBytes)}`);
+        await systemStore.refreshAll();
+        await loadBreakdown();
+      } else {
+        message.error(res.message || '工作区附件清理失败');
+      }
+    },
+  });
+}
+
+async function handleDirectPurgeClick(): Promise<void> {
+  const target = maintenanceWorkspaceId.value;
+  if (busy.value || !target) return;
+  const purged = await directPurge.handleClick(target);
+  if (!purged) return;
+  maintenanceWorkspaceId.value = '';
+  await workspaceStore.loadWorkspaces();
+  await systemStore.refreshAll();
+  await loadBreakdown();
 }
 
 function handleCleanupAllBackups() {

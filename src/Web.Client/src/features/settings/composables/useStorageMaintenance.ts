@@ -8,6 +8,7 @@ import type {
 } from '@shared/bridge/hostBridge';
 import { supportsHostBridgeMethod } from '@shared/bridge/hostBridge';
 import { useSystemStore } from '@/stores/systemStore';
+import { parseAttachmentReport, type AttachmentReportView } from './storageDisplay';
 
 export interface StorageMaintenanceSummary {
   totalPhysicalBytes: number;
@@ -131,6 +132,7 @@ export function useStorageMaintenance() {
   const cleaningBackup = ref(false);
   const cleaningAllBackup = ref(false);
   const cleaningExpiredBackup = ref(false);
+  const cleaningWorkspaceAttachments = ref(false);
 
   const canCompact = computed(() => {
     try {
@@ -153,8 +155,22 @@ export function useStorageMaintenance() {
       return false;
     }
   });
+  const canCleanupAttachments = computed(() => {
+    try {
+      return supportsHostBridgeMethod('cleanupImageAttachments');
+    } catch {
+      return false;
+    }
+  });
   // 任一维护动作进行中即忙，按钮互斥（对齐既有 compacting || cleaningBackup 写法）。
-  const busy = computed(() => compacting.value || cleaningBackup.value || cleaningAllBackup.value || cleaningExpiredBackup.value);
+  const busy = computed(
+    () =>
+      compacting.value ||
+      cleaningBackup.value ||
+      cleaningAllBackup.value ||
+      cleaningExpiredBackup.value ||
+      cleaningWorkspaceAttachments.value
+  );
 
   async function compactWorkspace(workspaceId: string): Promise<MaintenanceCallResult<WorkspaceCompactionResult>> {
     const id = (workspaceId ?? '').trim();
@@ -258,14 +274,47 @@ export function useStorageMaintenance() {
       cleaningExpiredBackup.value = false;
     }
   }
+  async function cleanupWorkspaceAttachments(workspaceId: string, dryRun: boolean): Promise<MaintenanceCallResult<AttachmentReportView>> {
+    const id = (workspaceId ?? '').trim();
+    if (!id) {
+      return { ok: false, code: 'INVALID_WORKSPACE_ID', message: '工作区 ID 不能为空' };
+    }
+    if (!canCleanupAttachments.value) {
+      return {
+        ok: false,
+        code: 'STORAGE_UNSUPPORTED',
+        message: describeMaintenanceError('STORAGE_UNSUPPORTED', '附件清理通道不可用'),
+      };
+    }
+    if (busy.value) {
+      return {
+        ok: false,
+        code: 'STORAGE_MAINTENANCE_BUSY',
+        message: describeMaintenanceError('STORAGE_MAINTENANCE_BUSY', '附件清理进行中'),
+      };
+    }
+    cleaningWorkspaceAttachments.value = true;
+    try {
+      const res = await systemStore.cleanupImageAttachments(30, dryRun, id, true, false, true);
+      if (!res.ok) {
+        return { ok: false, code: res.code, message: res.message || '附件清理失败' };
+      }
+      return { ok: true, data: parseAttachmentReport(res.data) };
+    } finally {
+      cleaningWorkspaceAttachments.value = false;
+    }
+  }
+
   return {
     compacting,
     cleaningBackup,
     cleaningAllBackup,
     cleaningExpiredBackup,
+    cleaningWorkspaceAttachments,
     canCompact,
     canDeleteBackup,
     canCleanupBackup,
+    canCleanupAttachments,
     busy,
     selectDatabaseDetails,
     summarizeDatabaseDetails,
@@ -274,5 +323,6 @@ export function useStorageMaintenance() {
     deleteWorkspaceBackup,
     cleanupAllBackups,
     cleanupExpiredBackups,
+    cleanupWorkspaceAttachments,
   };
 }
