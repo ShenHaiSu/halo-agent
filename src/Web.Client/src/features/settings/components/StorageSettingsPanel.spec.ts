@@ -832,16 +832,19 @@ describe('StorageSettingsPanel（存储与日志面板展示增强）', () => {
     expect(row.text()).not.toContain('（ws_low）');
   });
 
-  it('维护入口为可筛选下拉，选项覆盖全量工作区', async () => {
+  it('维护入口为可筛选下拉，选项只覆盖已登记工作区，未登记历史库仍全量展示', async () => {
     bridgeStub.getStorageBreakdown.mockResolvedValue({ ok: true, data: breakdownWith(fiveWorkspaceDetails) });
     const wrapper = await mountPanel(pinia);
     const select = wrapper.findComponent(NSelect);
     expect(select.exists()).toBe(true);
     const options = select.props('options') as { label: string; value: string }[];
-    expect(options).toHaveLength(5);
-    expect(options.map((o) => o.value)).toEqual(['ws_top', 'ws_second', 'ws_mid', 'ws_low', 'ws_unmeasured']);
+    expect(options).toHaveLength(4);
+    expect(options.map((o) => o.value)).toEqual(['ws_top', 'ws_second', 'ws_mid', 'ws_low']);
     expect(options.some((o) => o.label === '最高占用（ws_top）')).toBe(true);
-    expect(options.some((o) => o.label === 'ws_unmeasured')).toBe(true);
+    expect(options.some((o) => o.value === 'ws_unmeasured')).toBe(false);
+    await wrapper.find('[data-testid="storage-list-toggle"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-testid="database-detail-ws_unmeasured"]').exists()).toBe(true);
   });
 
   it('下拉可按名称或 ID 检索（filterable，label 含名称与 ID）', async () => {
@@ -942,6 +945,19 @@ describe('StorageSettingsPanel（存储与日志面板展示增强）', () => {
     await select.vm.$emit('update:value', 'ws_no_history');
     await flushPromises();
     expect(purgeBtn().attributes('disabled')).toBeUndefined();
+  });
+
+  it('维护下拉只列已登记工作区，孤儿 id 不混入彻底删除入口但明细仍全量展示', async () => {
+    const orphanId = 'ws_0123456789';
+    bridgeStub.getStorageBreakdown.mockResolvedValue({
+      ok: true,
+      data: breakdownWith([makeDetail({ workspaceId: 'ws_low' }), makeDetail({ workspaceId: orphanId, usedPageBytes: 4096 })]),
+    });
+    const wrapper = await mountPanel(pinia);
+    const options = wrapper.findComponent(NSelect).props('options') as { label: string; value: string }[];
+    expect(options.map((o) => o.value)).toEqual(workspaceFixtures.map((ws) => ws.id));
+    expect(options.some((o) => o.value === orphanId)).toBe(false);
+    expect(wrapper.find(`[data-testid="database-detail-${orphanId}"]`).exists()).toBe(true);
   });
 
   it('选中无历史库工作区时压缩提示未知且不报错', async () => {

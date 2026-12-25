@@ -66,6 +66,17 @@
                   <Network class="w-3.5 h-3.5 text-sky-400" />
                   <span>代理: {{ configStore.globalProxySummaryText }}</span>
                 </span>
+                <button
+                  v-if="orphanBadgeVisible"
+                  type="button"
+                  class="flex items-center gap-1 shrink-0 cursor-pointer text-amber-400 hover:text-primary"
+                  title="点击查看未登记的历史库"
+                  data-testid="orphan-history-badge"
+                  @click="openOrphanHistorySettings"
+                >
+                  <AlertTriangle class="w-3.5 h-3.5" />
+                  <span>孤儿历史库 {{ health.alertCount }}</span>
+                </button>
                 <span class="flex items-center gap-1">
                   <Hash class="w-3.5 h-3.5 text-amber-400" />
                   <span>SessionHash: {{ activeSessionHash }}</span>
@@ -83,9 +94,9 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue';
+import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue';
 import { darkTheme, zhCN, dateZhCN } from 'naive-ui';
-import { Monitor, HardDrive, Network, Hash } from 'lucide-vue-next';
+import { Monitor, HardDrive, Network, Hash, AlertTriangle } from 'lucide-vue-next';
 import { buildHaloThemeOverrides } from '@shared/ui/appearance';
 import { useAppearanceStore } from '@/stores/appearanceStore';
 import { useSystemStore } from '@/stores/systemStore';
@@ -99,7 +110,9 @@ import SettingsCenterDrawer from '@features/settings/components/SettingsCenterDr
 import { isBridgeMock } from '@shared/bridge/hostBridge';
 import { negotiate } from '@shared/bridge/proxy';
 import { ensureAgentWiring } from '@/stores/agentWiring';
+import { useWorkspaceHealthStore } from '@/stores/workspaceHealthStore';
 
+const health = useWorkspaceHealthStore();
 const systemStore = useSystemStore();
 const appearanceStore = useAppearanceStore();
 const configStore = useConfigStore();
@@ -118,6 +131,14 @@ function openSettingsModal(tab: 'appearance' | 'providers' | 'network' | 'storag
   showSettingsModal.value = true;
 }
 
+function openOrphanHistorySettings(): void {
+  openSettingsModal('storage');
+  void nextTick(() => {
+    const panel = document.querySelector('[data-testid="orphan-history-panel"]');
+    if (panel && typeof panel.scrollIntoView === 'function') panel.scrollIntoView({ block: 'nearest' });
+  });
+}
+
 const activeTheme = computed(() => (systemStore.themeMode === 'dark' ? darkTheme : null));
 const activeThemeOverrides = computed(() => buildHaloThemeOverrides(appearanceStore.settings, appearanceStore.themeMode));
 
@@ -131,6 +152,14 @@ function handleSplitChange(val: number) {
 }
 // need22-P3 G5：Mock 横幅状态（isBridgeMock 由桥接 init 显式标记）
 const bridgeMock = ref(false);
+const orphanBadgeVisible = computed(
+  () =>
+    !bridgeMock.value &&
+    health.scanState !== 'idle' &&
+    health.scanState !== 'unsupported' &&
+    health.scanState !== 'failed' &&
+    health.alertCount > 0
+);
 function refreshBridgeMockFlag(): void {
   try {
     bridgeMock.value = isBridgeMock();
@@ -167,6 +196,12 @@ function finishBoot(): void {
 
 onMounted(async () => {
   const startedAt = performance.now();
+  // 孤儿历史库轻量扫描独立 fire-and-forget：不进 Promise.all，不延迟撤 veil；失败静默
+  try {
+    void health.scan().catch(() => undefined);
+  } catch {
+    /* 扫描通道不可用：静默跳过 */
+  }
   try {
     await appearanceStore.loadAndApply();
     systemStore.setupEventListeners();

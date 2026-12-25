@@ -1,5 +1,7 @@
 <template>
   <div class="space-y-4 min-w-0 max-w-full overflow-x-hidden">
+    <OrphanHistoryPanel />
+
     <!-- 1. 存储路径管理卡片 -->
     <n-card title="数据与日志根目录配置" size="small">
       <div class="space-y-3">
@@ -529,6 +531,7 @@ import { useWorkspaceDirectPurge } from '@features/settings/composables/useWorks
 import AttachmentCleanupCard from './AttachmentCleanupCard.vue';
 import StorageDiagnosticCard from './StorageDiagnosticCard.vue';
 import StorageEventTimelineCard from './StorageEventTimelineCard.vue';
+import OrphanHistoryPanel from './OrphanHistoryPanel.vue';
 
 const systemStore = useSystemStore();
 const workspaceStore = useWorkspaceStore();
@@ -571,15 +574,12 @@ interface WorkspaceOption {
   value: string;
 }
 
-// 维护与彻底删除共用同一工作区列表：以全部工作区为主，合并历史库明细中尚未登记的 id。
+// 维护与彻底删除只列已登记工作区；未登记孤儿由 OrphanHistoryPanel 承载（彻底删除要求 id 必须存在于索引内）。
 const maintenanceWorkspaceOptions = computed<WorkspaceOption[]>(() => {
   const occupancyOrder = new Map(sortedDatabaseDetails.value.map((d, index) => [d.workspaceId, index]));
   const workspaceIds = new Set<string>();
   for (const ws of workspaceStore.workspaces || []) {
     if (ws.id) workspaceIds.add(ws.id);
-  }
-  for (const d of databaseDetails.value) {
-    if (d.workspaceId) workspaceIds.add(d.workspaceId);
   }
   return [...workspaceIds]
     .sort((a, b) => (occupancyOrder.get(a) ?? Number.MAX_SAFE_INTEGER) - (occupancyOrder.get(b) ?? Number.MAX_SAFE_INTEGER))
